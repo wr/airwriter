@@ -1,7 +1,8 @@
 # Statistics
 
-2026-11-29. `W-1161 Opt-in printer statistics: a public printers leaderboard, and stars that come
-off by themselves`. The issue's shape of 2026-11-15 stands except where Wells
+2026-11-29. `W-1161 Anonymous printer statistics: counts from each AirWriter, and a public page`
+(until this design, "Opt-in printer statistics: a public printers leaderboard, and stars that
+come off by themselves"). The issue's shape of 2026-11-15 stands except where Wells
 changed it on 2026-11-29: on by default with a checkbox in setup, published on a page like
 Mojito's instead of the wiki, and as little in the firmware as will do it (a checkbox, no page of
 its own). Stars coming off by themselves are left out of this design (Wells: skip). Lines marked "my call" are technical choices Wells hasn't seen.
@@ -73,7 +74,8 @@ One JSON body, under 1 KB, `POST https://stats.airwriter.wells.ee/ingest`:
  "printers":[
   {"model":"ImageWriter II", "conn":"port", "first":true,
    "pages":12, "done":5, "canceled":1,
-   "failed":{"paper":1, "jam":0, "offline":0, "cut_short":0, "error":0}}
+   "failed":{"paper":1, "jam":0, "cartridge":0, "cover":0, "offline":0, "cut_short":0,
+             "error":0}}
  ]}
 ```
 
@@ -90,8 +92,8 @@ One JSON body, under 1 KB, `POST https://stats.airwriter.wells.ee/ingest`:
 - `pages`, `done`, `canceled`: pages printed, jobs finished, jobs the person canceled. Test
   pages count.
 - `failed`: jobs that ended on a fault, by the printer's status when the job ended, as
-  `printer_state` already has it: out of paper, a jam, offline or switched off, the sender gone
-  before the end, anything else `error`. No new fault codes are added to the job paths for
+  the board already has it (`PR_FAULT_*`): out of paper, a jam, the cartridge, a cover open,
+  offline or switched off, the sender gone before the end, anything else `error`. No new fault codes are added to the job paths for
   this.
 
 Never sent: a printer's name, the host name, the network's name, any address, the serial, the
