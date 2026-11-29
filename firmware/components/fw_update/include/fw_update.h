@@ -5,6 +5,10 @@
 // both write through esp_ota_*, whose esp_ota_end refuses an image not signed
 // with the key that signed the running one (SPEC.md 3.12). The decisions are
 // the pure code in fw_update_core.h.
+//
+// W-1161: the task also sends the day's statistics report (stats.h, SPEC.md
+// 3.21), so that the board never holds two TLS connections at once. A report
+// takes no job lock and nothing waits on it.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -17,8 +21,11 @@ typedef struct {
     int     (*job_waiting)(void);       // a job found the lock taken since the last clear
     void    (*job_waiting_clear)(void);
     int64_t (*last_job_s)(void);        // uptime seconds of the last job begin or end, -1 never
+    int     (*job_busy)(void);          // W-1161: a job is on or just ended, read without the lock
     int       setup_mode;               // on the setup AP: GitHub is out of reach
     int       auto_on;                  // the stored setting
+    const char *board;                  // W-1161: "rev-a", "2026.11" or "2026.11-lc", for the
+                                        // statistics report; a string that outlives the task
 } fw_update_cfg_t;
 
 // Reads which key signed the running image and starts the task (not in setup

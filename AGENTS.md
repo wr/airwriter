@@ -87,6 +87,11 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   (`tools/bench`) and printed on its label. The setup network takes it and the settings page
   signs in with it; printing never asks. A board with none burned (rev A, a dev board) is open
   until its owner sets one. Nothing has run on a burned board yet.
+- **Statistics.** Each board counts pages and jobs by printer model and, about once a day when
+  idle, posts the counts to `stats-worker/`'s server with nothing that identifies it (W-1161,
+  SPEC §3.21). On until a person unchecks **Share anonymous statistics**, on setup's Wi-Fi step
+  or in About. Only a release signed with the release key reports. Host-tested; nothing has
+  reported from a board yet, and the server isn't deployed.
 - **Not built:** Mini vMac (LToUDP), PWG raster, HP LaserJets over serial (designed), AirPrint to
   an AppleTalk ImageWriter, colour on a colour LaserWriter (it prints gray), a StyleWriter's
   fast mode, a Select 300's PhotoGrade and its lower cassette, vintage Macs printing to a
@@ -115,6 +120,7 @@ Where things are (`firmware/components/` unless a path is given):
 | Cable test, TashTalk flashing | `cable_test`, `pic_prog` | |
 | Settings page | `webui`; sources in `tools/webui` | settings-redesign design |
 | Password and sign-in, the bench | `auth`, `webui_auth.c`; `tools/bench` | SPEC §3.20, setup-password design |
+| Statistics: the counts, the daily report, its server | `stats`; `fw_update` sends it (`FWU_STATS`); `stats-worker/` | SPEC §3.21, statistics design |
 | Rev 2026.11's sockets: each one's job, what's plugged in, the port sense | `ports` (`port_detect_core.c`); main's `psock_t` | SPEC §3.19, rev 2026.11 board design, port-sense design |
 
 The web UI and API are on port 80: `/api/status`, `/api/general` (settings), `/update` (OTA
@@ -129,7 +135,8 @@ signs in (`tools/webui/signin.py` for curl). The page's own addresses
 `tools/webui/preview.py`. Some settings have no control on the
 page: Top margin (`{"top_margin":N}`, 1/144 in, -216 to 144, default -144), dot gain
 (`{"gain":N}`, 0–45, default 0) and, on rev 2026.11, each socket's job (`{"port1":"auto"}`,
-`"printer"` or `"localtalk"`, and `port2`; default auto). A board with no Wi-Fi credentials runs its setup network,
+`"printer"` or `"localtalk"`, and `port2`; default auto). `{"stats":false}` unchecks Share
+anonymous statistics. A board with no Wi-Fi credentials runs its setup network,
 `AirWriter-xxxx` (WPA2 with AirWriter's password; open on a board with none), at
 http://192.168.4.1/.
 
@@ -188,7 +195,8 @@ http://192.168.4.1/.
     local sdkconfig, and publishes `airwriter-esp32s3.bin`, `airwriter-2026.11.bin` and
     `airwriter.json`. The release that first ships sign-in sets `FWU_SIGNIN_FLOOR`
     (`fw_update_core.h`) to its own tag first; `tools/release/floor_check.py` refuses a release
-    below the floor, or a floor at or below a release without sign-in
+    below the floor, or a floor at or below a release without sign-in, and a release built
+    with `CONFIG_AIRWRITER_STATS_URL` off its default
   - a bench board's password: `CONFIG_AIRWRITER_TEST_PASSWORD` in the local sdkconfig (AirWriter
     menu) stands in for a burned one. Never burn board 1
 - **Signing.** Every build is signed. `sdkconfig.defaults` signs with
@@ -280,6 +288,12 @@ http://192.168.4.1/.
   preview; `python3.14 -m unittest tools/bench/test_labels.py tools/bench/test_sheet.py` (Pillow
   and numpy) holds the book, the block, a sheet through the rip and `qdfake.py` dot for dot, a
   Print-Job to `ippcap.py` and a burn against a stand-in espefuse.
+- **Statistics** (W-1161): `make -C tools/rip test` holds the counts, the report, an accepted
+  report and when the task sends, and that no record's name reaches a report;
+  `cd stats-worker && node --test` holds the server's counting, and fails if its list of port
+  models differs from the firmware's. To watch a board report, a bench build with
+  `CONFIG_AIRWRITER_STATS_URL` at a local `wrangler dev` (`stats-worker/README.md`); its log
+  says `stats: sent`.
 - **Log:** `make -C tools/rip test` holds the rings, the reader and the name removal, and fails
   if a log statement carries a document or person's name. On a board, `GET /api/log?n=500` after a
   restart or a power cut: the sequence numbers carry on across it, and repeated answers are the
@@ -362,6 +376,8 @@ tools/bench/          bench.py: label sheets on the Personal LaserWriter 300, an
                       serial and password burned into its chip (W-1156)
 tools/stackcheck/     stackcheck.py: worst-case stack of the tasks that make ESP-IDF's deep calls
 fixtures/             captured URF samples and expected streams
+stats-worker/         the statistics server (W-1161): a Cloudflare Worker and D1 database,
+                      deployed by hand with wrangler, never by a firmware build or a release
 enclosure/            3D printed case (build123d): tray, LC frame and lid, Pro lattice; out/*.stl committed
 ```
 

@@ -1422,7 +1422,9 @@ $('su-list').addEventListener('change',e=>{
 });
 $('su-list').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('[data-rename]')) e.target.blur(); });
 $('su-look').onclick=suLook;
-$('su-next').onclick=()=>{ suStep(2); openNets(); };
+/* W-1161: the Wi-Fi step is shown bare, so its checkbox is seen before the network sheet
+   covers it; Choose a Network… opens the sheet. */
+$('su-next').onclick=()=>suStep(2);
 $('su-back').onclick=()=>suStep(1);
 $('su-nets').onclick=openNets;
 
@@ -1725,6 +1727,7 @@ function drawBoard(s){
   const name=s.lc?'AirWriter LC':'AirWriter';
   $('brand').textContent=$('about-name').textContent=document.title=name;
   if(!rbBusy) $('rainbow').checked=!!s.rainbow;
+  if(!stBusy) $('su-stats').checked=$('ab-stats').checked=s.stats!==false;
   if(typeof s.theme==='string'&&!thBusy) setTheme(s.theme);
 }
 /* About's Appearance: the page's colours, kept on the board. */
@@ -1745,5 +1748,16 @@ $('rainbow').onchange=async()=>{
   if(r.error){ $('rainbow').checked=!on; say('about-say',r.error,1); }
 };
 
+
+/* W-1161: Share anonymous statistics, the same checkbox on setup's Wi-Fi step and in About.
+   Checked unless the board says otherwise. */
+let stBusy=false;
+for(const id of ['su-stats','ab-stats']) $(id).onchange=async()=>{
+  const on=$(id).checked; stBusy=true;
+  $('su-stats').checked=$('ab-stats').checked=on;
+  const r=await postJSON('/api/general',{stats:on});
+  stBusy=false;
+  if(r.error){ $('su-stats').checked=$('ab-stats').checked=!on; if(id==='ab-stats') say('about-say',r.error,1); }
+};
 
 let rt; addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(pane==='printers'&&sel!==null) render(); },150); });

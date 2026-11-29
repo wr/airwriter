@@ -7,7 +7,7 @@ licence that fits it; the full texts are in [`LICENSES/`](LICENSES/).
 
 | Path | What it is | Licence |
 |---|---|---|
-| `firmware/`, `tools/`, `fixtures/` | ESP32 firmware, host tools and their test data | [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt) |
+| `firmware/`, `tools/`, `fixtures/`, `stats-worker/` | ESP32 firmware, host tools and their test data, and the statistics server | [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt) |
 | `hardware/`, `enclosure/` | KiCad board and panel, case CAD and its printable outputs | [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt) |
 | `docs/`, `AGENTS.md`, `CLAUDE.md`, the wiki | Documentation | [CC-BY-SA-4.0](LICENSES/CC-BY-SA-4.0.txt) |
 

@@ -72,6 +72,9 @@ esp_err_t settings_load(settings_t *out, const char *mac_suffix)
         if (nvs_get_u8(h, "ribbon", &rb) == ESP_OK && rb <= 2) out->ribbon = rb;
         uint8_t rw = 0;
         if (nvs_get_u8(h, "rainbow", &rw) == ESP_OK) out->rainbow = rw ? 1 : 0;
+        uint8_t st = 1;                 // W-1161: on until a person unchecks it
+        nvs_get_u8(h, "stats", &st);
+        out->stats = st ? 1 : 0;
         uint8_t th = 0;
         if (nvs_get_u8(h, "theme", &th) == ESP_OK && th < SET_THEME_COUNT) out->theme = th;
         uint8_t ap = 1, lt = 0xFF;
@@ -102,6 +105,7 @@ esp_err_t settings_load(settings_t *out, const char *mac_suffix)
         strncpy(out->dither, "atkinson", sizeof out->dither - 1);
         out->gain = CONFIG_AIRWRITER_DOT_GAIN;
         out->airprint = 1;
+        out->stats = 1;
         out->lt_port = 1;
         out->top_margin = CONFIG_AIRWRITER_TOP_MARGIN;
     }
@@ -184,6 +188,17 @@ esp_err_t settings_save_auto_update(int on)
     err = nvs_commit(h);
     nvs_close(h);
     ESP_LOGI(TAG, "auto-update %s", on ? "on" : "off");
+    return err;
+}
+
+esp_err_t settings_save_stats(int on)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    nvs_set_u8(h, "stats", on ? 1 : 0);
+    err = nvs_commit(h);
+    nvs_close(h);
     return err;
 }
 

@@ -109,6 +109,7 @@ static int       s_look_now;
 // The relay (W-1088): whose printer, the Mac's link and node, the job lock.
 static SemaphoreHandle_t s_relay_mx;
 static volatile int s_relay_id = -1, s_relay_mac_link = -1;
+static volatile int s_relay_jobs;       // the jobs the relay's last connection carried (W-1161)
 static const lt_node_t *volatile s_relay_node;
 static int       s_relay_locked;
 
@@ -715,6 +716,7 @@ static void relay_act(uint64_t now)
         unlock();
         if (s_relay_locked) {
             s_relay_locked = 0;
+            s_relay_jobs = (int)r->jobs;
             if (s_cfg.relay) s_cfg.relay(0);
         }
     }
@@ -1319,4 +1321,10 @@ int laser_saved(laser_saved_t *out)
     if (nvs_get_u8(h, "gain", &v) == ESP_OK) out->gain = v;
     nvs_close(h);
     return share ? 0 : -1;
+}
+
+int laser_relay_last(int *id)
+{
+    if (id) *id = s_relay_id;
+    return s_relay_jobs;
 }

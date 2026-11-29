@@ -67,15 +67,14 @@ privately which models fail and how.
 
 ### What is sent
 
-One JSON body, under 1 KB, `POST https://stats.airwriter.wells.ee/ingest`:
+One JSON body, under 2 KB, `POST https://stats.airwriter.wells.ee/ingest`:
 
 ```json
 {"v":1, "fw":"v0.6.0", "board":"rev-a", "last":20421,
  "printers":[
   {"model":"ImageWriter II", "conn":"port", "first":true,
    "pages":12, "done":5, "canceled":1,
-   "failed":{"paper":1, "jam":0, "cartridge":0, "cover":0, "offline":0, "cut_short":0,
-             "error":0}}
+   "failed":{"paper":1}}
  ]}
 ```
 
@@ -84,17 +83,18 @@ One JSON body, under 1 KB, `POST https://stats.airwriter.wells.ee/ingest`:
   sent one. The server answers each report with today's number and the board keeps it. It is
   how the server counts AirWriters without telling them apart (below).
 - `printers`: one entry per model and connection that has anything to count since the last
-  accepted report, at most 6. `model` is the board's own name for a port printer (the fourteen
+  accepted report, at most 6. `model` is the board's own name for a port printer (the thirteen
   in `printers_core.h`) or an AppleTalk printer's product name as the printer gives it, cut to
   32 printable characters. `conn` is `port` or `appletalk`. Two printers of one model on one
   connection are one entry.
 - `first`: this board has never before reported a printed page on this model.
 - `pages`, `done`, `canceled`: pages printed, jobs finished, jobs the person canceled. Test
-  pages count.
+  pages count. A vintage Mac's job counts as a job with no pages: its driver makes the pages
+  and the board doesn't see them.
 - `failed`: jobs that ended on a fault, by the printer's status when the job ended, as
   the board already has it (`PR_FAULT_*`): out of paper, a jam, the cartridge, a cover open,
-  offline or switched off, the sender gone before the end, anything else `error`. No new fault codes are added to the job paths for
-  this.
+  offline or switched off, the sender gone before the end, anything else `error`. Only the
+  reasons that happened are listed. No new fault codes are added to the job paths for this.
 
 Never sent: a printer's name, the host name, the network's name, any address, the serial, the
 password, anything from the log, a time, or anything about a document. The body is built only
@@ -116,14 +116,16 @@ So a week's `weekly` sum is the exact number of AirWriters that reported that we
 `new` summed over all time is the number that have ever reported, with no row per board. A
 board switched off and on five times in a day reports five times and counts once. `first` works
 the same way per model: the server adds it to that model's `boards`, the number of AirWriters
-that have printed on it. The board remembers which printers it has reported as first, one bit
-on each printer's saved record. Erasing all settings forgets both, so a board erased and set up again counts as new once more. That is
+that have printed on it. The board remembers which models it has reported as first, in a
+list beside the counters (built so: a bit on each printer's saved record would have changed the
+printer list's stored form, and two records of one model would have counted twice). Erasing all settings forgets both, so a board erased and set up again counts as new once more. That is
 accepted.
 
 ### On the board
 
-- **Counters** live in NVS (`stats` namespace) and change only when a job ends, on the job
-  paths' existing end points: one small write per job. Each saturates at 65535.
+- **Counters** change only when a job ends, on the job paths' existing end points, and are
+  saved to NVS (`stats` namespace) within 30 seconds while no job is on, never during one, as
+  the log leaves flash alone. Each saturates at 65535.
 - **Sending** runs on the update check's task and timer, with no task of its own, and by its
   rules (SPEC §3.12): 10 minutes after
   the first Wi-Fi join, then every 24 hours of uptime; only when the board has had no job for
@@ -141,7 +143,7 @@ accepted.
   option on, or a fork's build counts locally and never sends. `CONFIG_AIRWRITER_STATS_URL`
   points a bench build at a local Worker.
 - **Unchecked** stops both the counting and the sending and clears the counters. Checked again
-  starts from zero.
+  starts from zero, but not as a new AirWriter: the day of the last report is kept.
 
 ### The checkbox
 
@@ -152,10 +154,13 @@ one style, used in both places.
 
 - **In setup,** on the Wi-Fi step, under the title and above **Choose a Network…**, so it is
   seen before anything is tapped and saved while the phone is still on the setup
-  network. Nothing is sent until 10 minutes after the board joins Wi-Fi, so nobody's AirWriter
+  network. Built so: **Continue** used to open the network sheet over this step at once, which
+  would have hidden the checkbox, so the step now shows bare and **Choose a Network…** opens
+  the sheet (one more tap in setup; Wells hasn't seen this yet). Nothing is sent until 10 minutes after the board joins Wi-Fi, so nobody's AirWriter
   reports before they have seen it. The setup network has no internet, so there is no link: one
   line under the label carries what is shared.
-- **In About,** the same checkbox, last on the pane, with **Learn More…** to the public page.
+- **In About,** the same checkbox, under Rainbow status lights, with **Learn More…** to the
+  public page.
 
 That is all the page gets: no pane, no row that opens anything, no view of what is waiting to be
 sent. Wells chose the Wi-Fi step from mocks of both places; they are not in the repo.
@@ -176,7 +181,7 @@ Tables, each keyed by day: `totals_daily` (`active`, `new`, `weekly`, `monthly`,
 `jobs`), `dim_daily` (firmware version, board), `printer_daily` (model, connection: `boards`,
 `pages`, `done`, `canceled`), `failed_daily` (model, connection, reason).
 
-- **Model names.** A port printer's name must be one of the board's fourteen. An AppleTalk
+- **Model names.** A port printer's name must be one of the board's thirteen. An AppleTalk
   product name is published only if it is on a list of Apple's models kept in the Worker;
   anything else is counted publicly as "Other LaserWriter" and kept under its own name
   privately, so the list can grow. Anyone can post to `/ingest`, and this keeps made-up names
@@ -213,11 +218,14 @@ Worker and `stats.json` run without a page.
   32 KB largest block. Jobs alone have left about 40 KB at their lowest, so the two together
   would leave roughly 16 KB by arithmetic. Measure it on the built code; if a job is at risk,
   the job's start closes the connection.
-- That a release build carries ESP-IDF's full certificate bundle. Cloudflare's chain for a
-  wells.ee host ends at GTS Root R4, which is in it.
+- The report itself on a board, and the deployed server: both are built and tested on the
+  host only.
 - That Worker and D1 use stays inside Cloudflare's free plan at AirWriter's scale.
-- That every job path (AirPrint, PAP, the StyleWriter adapter, the relay) has one end point
-  that knows the model, the page count and the reason.
+- That the pages of a job that stopped short are right on each printer: they are the pages
+  whose last byte reached the printer, read from the same count the phone's "Printing 1 of 5"
+  uses.
+- The AppleTalk product names in the Worker's list against real printers. They are the names
+  Apple's Printer Descriptions give; only the Personal LaserWriter NTR's has been read off one.
 - What the EU's rules ask of statistics that are on by default. Not checked here; on by default
   is Wells's decision, and the design keeps no identifier and no address so there is nothing
   about a person on the server.

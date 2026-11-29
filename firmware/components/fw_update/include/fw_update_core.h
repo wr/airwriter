@@ -71,12 +71,25 @@ typedef struct {
     int newer_rolled_back;  // and it is the version the bootloader last rolled back
     int install_tried;      // an install was tried since the last check
     int check_failed;       // the last check got no answer
+    int stats_on;           // W-1161: Share anonymous statistics is checked
+    int stats_any_build;    // a bench build with a statistics server of its own
+    int stats_failed;       // the last report got no answer
+    int stats_busy;         // a job is on, or an update or upload is running
     int64_t now_s, joined_s, last_check_s, last_job_s;
+    int64_t last_stats_s;   // the last report tried, -1 none since the restart
 } fwu_inputs_t;
 
-typedef enum { FWU_WAIT, FWU_CHECK, FWU_INSTALL } fwu_action_t;
+typedef enum { FWU_WAIT, FWU_CHECK, FWU_INSTALL, FWU_STATS } fwu_action_t;
 
-// What auto-update does now. Off, it does nothing: a person checks from the
-// web page. It never replaces a dev build, never retries the version that
-// rolled back, and tries an install once per check.
+// What the task does now. Auto-update, when it is on: a check when one is
+// due, an install when the board is idle. It never replaces a dev build,
+// never retries the version that rolled back, and tries an install once per
+// check; off, a person checks from the web page.
+//
+// W-1161: when auto-update has nothing to do, the statistics report, on the
+// same clock: first_s after the join, then every interval_s (retry_s after
+// one that failed), and only with no job for idle_s. It goes whether or not
+// auto-update is on, and only from a release signed with the release key (or
+// a bench build with a server of its own), so a dev build or a fork's is
+// never counted as an AirWriter in use.
 fwu_action_t fwu_policy(const fwu_inputs_t *in, const fwu_timing_t *tm);

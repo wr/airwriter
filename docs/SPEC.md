@@ -726,6 +726,9 @@ print; `/update` answers 409. Not while the last update is on trial, never in se
 (GitHub path), never into the running or the known-good slot (§3.11; `esp_https_ota` gets the
 slot as `partition.staging`).
 
+The update task also sends the day's statistics report, when no check or install is due
+(§3.21), so the two never hold a TLS connection at once.
+
 **Auto-update** (`airwriter`/`autoupd` in NVS, off by default, the web page's auto key). Off,
 the board never contacts GitHub by itself; opening the web page checks at most hourly. On, it
 checks 10 minutes after the first Wi-Fi join and every 24 hours of uptime (a failed check
@@ -2432,6 +2435,94 @@ its edge.
   in one tab), `signin.py` against the preview, and the bench tool (the book, the block, a sheet
   through the rip and `qdfake.py` dot for dot, a Print-Job to `ippcap.py`, a burn against a
   stand-in espefuse). Both builds and both stack checks. Not yet on a board; no chip is burned.
+
+### 3.21 Statistics (W-1161)
+
+`W-1161 Anonymous printer statistics: counts from each AirWriter, and a public page`; design in
+`docs/superpowers/specs/2026-11-29-statistics-design.md`. Each AirWriter counts what it prints
+and, about once a day, posts the counts to a server Wells runs (`stats-worker/`). Nothing in a
+report says which AirWriter it came from, and nothing a person typed is in it.
+
+**What is counted**, in the `stats` component (`stats_core.c`, pure and host-tested, and
+`stats.c`): for each printer model and connection, pages, jobs finished, jobs canceled, and
+failed jobs by reason. A count is made once where each job path ends in main.c (an AirPrint job
+to an ImageWriter, a StyleWriter, a QuickDraw LaserWriter or an AppleTalk LaserWriter; a vintage
+Mac's job to the port's ImageWriter, through the StyleWriter adapter, or relayed to a
+LaserWriter; each printer's test page). A port printer's model is the board's own name for it
+(`pr_model_name`); an AppleTalk printer's is the product name it answered with, cut to 32
+characters with anything that isn't plain printable ASCII replaced. A record's name, its NBP
+name, the host name, the network's name, addresses, the serial and the log have no way in: the
+core takes a model string and numbers and nothing else, and a host test holds it to that.
+
+- **Pages** are the pages a job printed: all of them for a job that finished, and for one that
+  stopped short, the pages whose last byte had reached the printer. A vintage Mac's job counts
+  as a job with no pages, because its driver makes the pages and the board doesn't see them.
+- **Why a job failed** is the printer's own status as the job ended (`PR_FAULT_*`): `paper`,
+  `jam`, `cartridge`, `cover`; with none, `cut_short` when the sender went away, `offline` when
+  the printer stopped answering, and `error` for the rest. An ImageWriter can't say why it
+  stopped, so its stalls count as `offline`.
+- **First.** A model's entry carries `first` until a report with it is accepted, once in the
+  board's life per model and connection (16 remembered). It is how the server counts AirWriters
+  per model.
+- Six models at most between reports, each count stopping at 65535. An empty job (a Mac that
+  opened and closed) and a "Something else" record count nothing.
+
+The counts live in RAM and are saved to NVS (`stats`/`counts`, `stats`/`seen`) at the update
+task's next tick while no job is on, never during one, as the log leaves flash alone (§3.17). A
+power cut within 30 s of a job's end loses that job's count.
+
+**The report** is the body below, under 2 KB, `POST`ed to `CONFIG_AIRWRITER_STATS_URL`
+(`https://stats.airwriter.wells.ee/ingest`) as `application/json`:
+
+```json
+{"v":1,"fw":"v0.6.0","board":"rev-a","last":20421,"printers":[
+ {"model":"ImageWriter II","conn":"port","first":true,"pages":12,"done":5,"canceled":1,
+  "failed":{"paper":1}}]}
+```
+
+`board` is `rev-a`, `2026.11` or `2026.11-lc`. `last` is the server's day number from this
+board's last accepted report, 0 for none; the server answers `{"day":N}` with today's, and from
+the two it counts AirWriters by day, week and month with no identifier. `failed` lists only the
+reasons that happened. A model with nothing to report is left out, and a report with no printers
+still goes, so an AirWriter that is on but not printing counts as in use.
+
+**Sending** is an action of the update task (§3.12, `FWU_STATS` in `fwu_policy`), so the board
+never holds two TLS connections: 10 minutes after the first Wi-Fi join, then every 24 hours of
+uptime, an hour after one that failed; only with no job for 10 minutes, none on now, no update
+or upload running and no update on trial; never in setup mode; and after any update check or
+install that is due. It takes no job lock, and a job that arrives prints at once. An answer of
+200 with a day number takes what was sent off the counts, so a job that ended meanwhile stays
+counted; anything else leaves them to go again. The log gets one line either way (`stats: sent`,
+`stats: not sent, <why>`), never the body. Nothing shows on the panel or the page.
+
+Only a release (`vX.Y.Z` exactly) signed with the release key reports. A dev build, a fork's
+build or a board on another key counts and never sends. A bench build that names another server
+in `CONFIG_AIRWRITER_STATS_URL` reports to it whatever its version and key, and `release.sh`
+refuses a release built that way.
+
+**The checkbox.** `airwriter`/`stats` in NVS, on until a person unchecks it;
+`POST /api/general {"stats":false}`; `"stats"` in `/api/status`. **Share anonymous statistics**
+is on setup's Wi-Fi step, which now shows before the network sheet opens so the checkbox is seen
+first, and in About with **Learn More…** to the public page. Unchecked, nothing is counted or
+sent and the counts are thrown away; the day of the last report and the models already reported
+as first are kept, so checking it again doesn't count the AirWriter as new. Erase All Settings
+and both test-button erases wipe NVS: the box is checked again and the board counts as new.
+
+**The server** (`stats-worker/`, a Cloudflare Worker and D1 database, deployed by hand and no
+part of a firmware build) keeps per-day totals and no row per board or per address. It refuses
+a report whose version isn't a release's, clamps what one report can add (500 pages and 100 jobs
+a printer), takes a port model only from the board's own list, and publishes an AppleTalk
+product name only from a list of Apple's, counting any other as "Other LaserWriter".
+`GET /api/stats.json` is the public totals; failures and unlisted names are read only with
+`stats-worker/report.sh`.
+
+**Checked:** on the host, the counts, the report for each printer mix, an accepted report with
+jobs landed meanwhile, a failed one, names, and when the task sends (`make -C tools/rip test`);
+the Worker's counting under `node --test` and with posted samples against `wrangler dev`; the
+checkbox in the preview at both widths and schemes. Both builds and both stack checks. On board
+1, idle: three update checks, the same kind of connection on the same task, cost about 24 KB of
+internal RAM at their peak and left 107 KB free. Not yet on a board: the report itself, a job
+that starts during it, and the deployed server.
 
 ---
 

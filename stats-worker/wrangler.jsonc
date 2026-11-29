@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "airwriter-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  // Keep the *.workers.dev address beside the custom domain.
+  "workers_dev": true,
+
+  // Made with: wrangler d1 create airwriter_stats
+  // Paste the database_id it prints over the placeholder, then run the schema
+  // (README). `wrangler dev` and `--local` work with the placeholder.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "airwriter_stats",
+      "database_id": "REPLACE-WITH-THE-ID-FROM-wrangler-d1-create"
+    }
+  ],
+
+  // AirWriters post here and the public page fetches from here. wells.ee has
+  // to be a Cloudflare zone; the deploy makes the DNS record and certificate.
+  "routes": [
+    { "pattern": "stats.airwriter.wells.ee", "custom_domain": true }
+  ]
+}

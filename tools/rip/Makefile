@@ -208,6 +208,20 @@ build/test_qd_testpage: test/test_qd_testpage.c $(SRCS) | build
 build/printers_core.o: $(COMP)/printers/printers_core.c | build
 	$(CC) $(CFLAGS) $(INCS) -I$(COMP)/printers/include -I$(LT)/include -c -o $@ $<
 
+# W-1161: the statistics core, beside the printer list's so a test can hold that no record's
+# name reaches a report; and the same no-writable-statics rule (below).
+ST := $(COMP)/stats
+build/test_stats: test/test_stats.c $(ST)/stats_core.c $(COMP)/printers/printers_core.c $(COMP)/laser/lw_caps.c \
+                  $(COMP)/laser/lw_query.c $(COMP)/printer_caps/printer_caps.c $(LT)/lt_proto.c \
+                  $(COMP)/stylewriter/sw_model.c $(COMP)/halftone/apple_tables.c \
+                  $(COMP)/qdlaser/qd_model.c $(COMP)/qdlaser/qd_status.c \
+                  $(COMP)/halftone/apple_tables_lw.c | build
+	$(CC) $(CFLAGS) $(INCS) -I$(ST)/include -I$(COMP)/printers/include -I$(COMP)/ipp_server/include -I$(LT)/include -Itest \
+	      -DICON_DIR='"$(abspath $(COMP)/ipp_server/icons)"' -o $@ $^
+
+build/stats_core.o: $(ST)/stats_core.c | build
+	$(CC) $(CFLAGS) -I$(ST)/include -c -o $@ $<
+
 # The port policy (W-1103) is the same: pure, no state of its own, the caller passes the clock.
 build/port_policy.o: $(COMP)/printers/port_policy.c | build
 	$(CC) $(CFLAGS) $(INCS) -c -o $@ $<
@@ -243,9 +257,9 @@ QD_OBJS := build/qd_model.o build/qd_wire.o build/qd_status.o build/qd_page.o bu
 build/qd_%.o: $(COMP)/qdlaser/qd_%.c | build
 	$(CC) $(CFLAGS) $(INCS) -c -o $@ $<
 
-test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/adsp.o build/sw_adapter.o build/sw_pipe.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
+test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/stats_core.o build/adsp.o build/sw_adapter.o build/sw_pipe.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
 	@fail=0; for t in $(TESTBIN); do ./$$t || fail=1; done; \
-	for o in printers_core port_policy logbook_core auth_core adsp sw_adapter sw_pipe $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
+	for o in printers_core port_policy logbook_core auth_core stats_core adsp sw_adapter sw_pipe $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
 	  if nm build/$$o.o | grep -E ' [bBdD] ' | grep -v ' ltmp'; then \
 	    echo "FAIL $$o: writable statics (above)"; fail=1; \
 	  else echo "ok  $$o: no writable statics"; fi; \

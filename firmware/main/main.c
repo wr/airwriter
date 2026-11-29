@@ -52,6 +52,7 @@
 #include "qd_status.h"
 #include "ota_health.h"
 #include "fw_update.h"
+#include "stats.h"
 #include "cable_test.h"
 #include "testpage.h"
 #include "tp_iw.h"
@@ -182,6 +183,9 @@ static char   s_last_job[64];
 static int32_t s_last_job_id;          // what the log calls it: it never holds the name (W-1136)
 static int    s_printing;
 static size_t s_last_pages, s_last_bytes;
+// W-1161: pages whose last byte has reached the printer in the AirPrint job now printing
+// (pipe_page_out): what a job that stops short has printed, for its count.
+static volatile int s_stats_pages;
 // W-1132: what s_printing is busy with is a print-head cleaning (sw_clean_web to the end of
 // sw_clean_task): the settings page says Cleaning for the StyleWriter, not Printing.
 static volatile int s_cleaning;
@@ -685,6 +689,10 @@ static void general_saved(void *ctx)
         s_set.rainbow = fresh.rainbow;
         led_grid_set_gamer(s_set.rainbow);
     }
+    if (fresh.stats != s_set.stats) {        // W-1161: unchecked, what was counted goes
+        s_set.stats = fresh.stats;
+        stats_set_on(s_set.stats);
+    }
     s_set.theme = fresh.theme;
     // W-1179: a socket set to a job takes it as soon as no job holds the lock (sock_jobs_tick).
     for (int i = 0; i < 2; i++) {
@@ -1121,6 +1129,7 @@ static esp_err_t doc_begin(void *ctx, const char *format, const char *name,
     wifi_ap_record_t ap;
     int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
     s_last_job_id = opts ? opts->job_id : 0;
+    s_stats_pages = 0;
     // W-1173: a banner app's job asks for the continuous roll by the length it cut.
     int roll = opts && printer_caps_wants_roll(&printer_caps_imagewriter, opts->media_len,
                                                opts->media_roll);
@@ -1163,6 +1172,42 @@ static void doc_cancel(void *ctx)
     job_pipe_abort();
 }
 
+// ------------------------------------------------------------- statistics
+// W-1161: each job's end is counted once, for the printer's model: its pages, how it ended,
+// and for one that failed, why, by what the printer last said. Nothing of the job itself, and
+// no name anybody typed: a port printer's model is the board's own name for it, an AppleTalk
+// printer's the product name it answered with. The count takes no flash and no lock a job
+// holds (stats.h); SPEC 3.21.
+
+static stats_why_t port_why(const psock_t *p, int gone)
+{
+    int fault = PR_FAULT_NONE, offline = s_printer_failed;
+    if (p->fam == PR_FAM_STYLEWRITER) {
+        fault = pr_fault_from_sw(p->sw_state);
+        offline = p->sw_state == SWS_OFFLINE;
+    } else if (p->fam == PR_FAM_QDLASER) {
+        fault = pr_fault_from_qd(p->qd_state);
+        offline = p->qd_state == QDS_OFFLINE;
+    }
+    return stats_why_of(fault, offline, gone);
+}
+
+static void stats_port(int model, int pages, stats_end_t end, stats_why_t why)
+{
+    stats_note(pr_model_name(model), 0, pages, end, why);
+}
+
+static void stats_laser(int id, int pages, stats_end_t end, int gone)
+{
+    char name[4], product[STATS_MODEL_MAX] = "", version[4];
+    if (printers_describe(id, name, sizeof name, product, sizeof product, version,
+                          sizeof version))
+        return;
+    laser_state_t ls = { 0 };
+    int offline = laser_state(id, &ls) != 0 || !ls.online;
+    stats_note(product, 1, pages, end, stats_why_of(PR_FAULT_NONE, offline, gone));
+}
+
 // The job is over: ripped and written, or abandoned. Runs on the pipeline
 // task once it has finished with the document (or on the IPP worker, if the
 // pipeline never started), and is what ends the job everywhere -- the panel,
@@ -1177,7 +1222,10 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
     // anything else may have stopped mid-strip.
     int clean = st->rc == 0 && ok && !s_printer_failed;
 
+    int model = printers_record_model(s_port_job_record);
     if (!clean) {
+        stats_port(model, s_stats_pages, s_job_cancelled ? STATS_CANCELED : STATS_FAILED,
+                   port_why(P, !ok && !s_printer_failed));
         iw_link_job_end(&P->link, 0);
         // The rip may have stopped between writes, leaving up to a FIFO of
         // the dead job queued behind a paused printer. The printer task has
@@ -1215,6 +1263,8 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
     // A purged tail is a cut stream too, so the link is settled only here.
     iw_link_job_end(&P->link, flushed == ESP_OK);
     if (flushed != ESP_OK) {
+        stats_port(model, s_stats_pages, s_job_cancelled ? STATS_CANCELED : STATS_FAILED,
+                   STATS_WHY_OFFLINE);
         serial_out_purge();
         if (s_job_cancelled) {
             ESP_LOGI(TAG, "job canceled with its last bytes still queued");
@@ -1229,6 +1279,7 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
         return;
     }
     printer_state_post(PS_EV_JOB_DONE);
+    stats_port(model, st->pages, STATS_DONE, 0);
 
     if (AW_LOOPBACK) {
         size_t got; uint32_t crc;
@@ -1270,11 +1321,15 @@ static void pipe_page_out(void *ctx, int pages)
     (void)ctx;
     if (s_laser_owns) {
         // After a PostScript error the printer throws the rest of the job away.
-        if (!laser_job_ps_error()) ipp_server_job_pages_for(s_laser_slot, pages);
+        if (!laser_job_ps_error()) {
+            ipp_server_job_pages_for(s_laser_slot, pages);
+            s_stats_pages = pages;
+        }
     } else if (s_ipp_owns) {
         // A 300's page too big for its memory was skipped: no sheet came out for it.
         if (s_job_fam == PR_FAM_QDLASER) pages -= s_qd_skipped;
         ipp_server_job_pages_for(s_port_job_slot, pages);
+        s_stats_pages = pages;
     }
 }
 
@@ -1345,6 +1400,7 @@ static void doc_end(void *ctx, int ok)
 // printer. The sink's ctx is (slot << 8 | record id), the printer list's.
 
 static int s_laser_pipe_ok;
+static int s_laser_job_id;              // the record its job prints to, for its count (W-1161)
 
 static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name,
                                  const ipp_job_opts_t *opts)
@@ -1354,7 +1410,9 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
     s_laser_owns = 1;                   // doc_claim took s_job_lock
     memdiag_mark("job start");          // W-1094
     s_laser_slot = (int)((intptr_t)ctx >> 8);
+    s_laser_job_id = id;
     s_last_job_id = opts ? opts->job_id : 0;
+    s_stats_pages = 0;
     ESP_LOGI(TAG, "LaserWriter job %d for printer %d format %s", (int)s_last_job_id, id,
              format[0] ? format : "(unspecified)");
     s_job_error[0] = '\0';
@@ -1388,6 +1446,8 @@ static void laser_doc_cancel(void *ctx)
 static void laser_finished(const job_pipe_stats_t *st, int ok)
 {
     int printed = laser_job_end(st->rc == 0 && ok && !s_job_cancelled);
+    stats_laser(s_laser_job_id, printed ? st->pages : s_stats_pages,
+                printed ? STATS_DONE : s_job_cancelled ? STATS_CANCELED : STATS_FAILED, !ok);
     s_printing = 0;
     job_touch();
     memdiag_mark("job done");           // W-1094
@@ -1456,6 +1516,11 @@ static int laser_relay(int take)
         return 0;
     }
     printer_state_post(s_relay_stopped ? PS_EV_JOB_CANCELLED : PS_EV_JOB_DONE);
+    // W-1161: a Mac's jobs to a LaserWriter, carried here. Its pages are the Mac's own
+    // PostScript and are not counted; a connection that carried no job is no job.
+    int relay_id = -1;
+    if (laser_relay_last(&relay_id) > 0)
+        stats_laser(relay_id, 0, s_relay_stopped ? STATS_CANCELED : STATS_DONE, 0);
     s_printing = 0;
     s_laser_owns = 0;
     job_touch();
@@ -1480,6 +1545,7 @@ static esp_err_t sw_doc_begin(const char *format, const char *name, const ipp_jo
     // or the port is quiet, and the session's own `?` must name this model before any page byte.
     sw_model_t m = pr_model_to_sw(printers_record_model(s_port_job_record));
     s_last_job_id = opts ? opts->job_id : 0;
+    s_stats_pages = 0;
     ESP_LOGI(TAG, "StyleWriter job %d format %s, quality %d", (int)s_last_job_id,
              format[0] ? format : "(unspecified)", opts ? opts->quality : 0);
     memdiag_mark("job start");          // W-1094
@@ -1537,6 +1603,8 @@ static void sw_finished(const job_pipe_stats_t *st, int ok)
     }
     printer_state_post(printed ? PS_EV_JOB_DONE : cancelled ? PS_EV_JOB_CANCELLED
                                                             : PS_EV_JOB_FAILED);
+    stats_port(printers_record_model(s_port_job_record), printed ? st->pages : s_stats_pages,
+               printed ? STATS_DONE : cancelled ? STATS_CANCELED : STATS_FAILED, port_why(P, !ok));
     // A job that stopped short reset the printer, which takes 2 s to settle: the port task's
     // next `1` and `2` are due in 10 s, not now, or a printer still starting reads as gone.
     P->last_status_ms = uptime_ms();
@@ -1578,6 +1646,7 @@ static esp_err_t qd_doc_begin(const char *format, const char *name, const ipp_jo
     // An LS has no manual source of its own: a sheet by hand goes in its tray, as any page.
     int manual = opts && opts->manual && qd_spec(m) && qd_spec(m)->src_manual;
     s_last_job_id = opts ? opts->job_id : 0;
+    s_stats_pages = 0;
     ESP_LOGI(TAG, "%s job %d format %s, source %s", qd_spec(m) ? qd_spec(m)->name : "?",
              (int)s_last_job_id,
              format[0] ? format : "(unspecified)", manual ? "manual" : "main");
@@ -1666,6 +1735,9 @@ static void qd_finished(const job_pipe_stats_t *st, int ok)
              (unsigned)ls.fail_got, (unsigned)ls.fail_want, (int)ls.fail_took_us, (int)ls.fail_due_us);
     printer_state_post(printed ? PS_EV_JOB_DONE : cancelled ? PS_EV_JOB_CANCELLED
                                                             : PS_EV_JOB_FAILED);
+    stats_port(printers_record_model(s_port_job_record),
+               printed ? st->pages - s_qd_skipped : s_stats_pages,
+               printed ? STATS_DONE : cancelled ? STATS_CANCELED : STATS_FAILED, port_why(P, !ok));
     P->last_qd_ms = uptime_ms();         // its status was just in the job: the next in 3 s
     s_job_fam = PR_FAM_NONE;
     s_ipp_owns = 0;
@@ -2325,6 +2397,13 @@ static int lt_print_end(void *ctx, int normal)
     iw_link_job_end_at(&P->link, flushed == ESP_OK, iw_scan_at_tof(&s_lt_scan));
     s_last_bytes = s_lt_bytes;
     s_last_pages = 0;
+    // W-1161: a Mac's job to the port's ImageWriter. Its pages are fed by line and are not
+    // counted; a Mac that opened and closed sent no job.
+    if (s_lt_bytes)
+        stats_port(printers_port_model(SK), 0,
+                   flushed == ESP_OK ? STATS_DONE : !s_printer_failed && cancelled ? STATS_CANCELED
+                                                                               : STATS_FAILED,
+                   s_printer_failed ? STATS_WHY_OFFLINE : STATS_WHY_CUT_SHORT);
     // In the link's log too (/api/lt, /api/et): the console is not always attached.
     char line[100];
     snprintf(line, sizeof line, "job %s: %u bytes, crc32 %08x",
@@ -2585,6 +2664,12 @@ static void swa_port_close(void *ctx, const at_swa_end_t *e)
     // What reached the printer, not what the Mac had queued behind it.
     s_last_bytes = e->reached;
     s_last_pages = 0;
+    // W-1161: a Mac's own driver's job. The driver makes the pages, so they are not counted;
+    // a job that reached a printer which said nothing all the way went nowhere.
+    if (e->reached)
+        stats_port(printers_record_model(s_swa_id), 0,
+                   e->stopped ? STATS_CANCELED : clean && s_swa_heard ? STATS_DONE : STATS_FAILED,
+                   e->failed ? STATS_WHY_ERROR : clean ? STATS_WHY_OFFLINE : STATS_WHY_CUT_SHORT);
     ESP_LOGI(TAG, "adapter job: %u bytes to the printer, %u back, %s%s", (unsigned)e->reached,
              (unsigned)e->up,
              clean ? (e->reached ? "printed" : "empty") : e->failed ? "the port failed"
@@ -3140,6 +3225,9 @@ static void test_page_task(void *arg)
     // A cancel that came too late to cut anything is a page that printed.
     printer_state_post(flushed == ESP_OK ? PS_EV_JOB_DONE
                        : cancelled ? PS_EV_JOB_CANCELLED : PS_EV_JOB_FAILED);
+    stats_port(pm, flushed == ESP_OK, flushed == ESP_OK ? STATS_DONE : cancelled ? STATS_CANCELED
+                                                                             : STATS_FAILED,
+               STATS_WHY_OFFLINE);        // W-1161: its printer never answered, or stopped taking it
     stylewriter_link_record();
     s_printing = 0;
     job_touch();
@@ -3174,6 +3262,7 @@ static void test_page_locked(int id)
 // W-1088: a LaserWriter's test page (laser_test_page, W-1140: the page every
 // printer prints, as PostScript), on its own task: the printer takes its time. s_job_lock is held; the task gives it back.
 static volatile int s_ps_test_running;
+static volatile int s_ps_test_stopped;  // the test button stopped it, for its count (W-1161)
 
 static void ps_test_task(void *arg)
 {
@@ -3187,6 +3276,7 @@ static void ps_test_task(void *arg)
     ESP_LOGI(TAG, "test page to printer %d: %s; %u bytes of stack to spare", id,
              printed ? "printed" : "not printed", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     printer_state_post(printed ? PS_EV_JOB_DONE : PS_EV_JOB_FAILED);
+    stats_laser(id, printed, printed ? STATS_DONE : s_ps_test_stopped ? STATS_CANCELED : STATS_FAILED, 0);
     s_ps_test_running = 0;
     s_printing = 0;
     s_laser_owns = 0;
@@ -3202,6 +3292,7 @@ static void ps_test_locked(int id)
     strncpy(s_last_job, "Test page", sizeof s_last_job - 1);
     s_printing = 1;
     s_laser_owns = 1;
+    s_ps_test_stopped = 0;
     s_ps_test_running = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
@@ -3247,6 +3338,8 @@ static void sw_test_task(void *arg)
     s_test_cancel = 0;
     portEXIT_CRITICAL(&s_tap_mux);
     printer_state_post(rc == SW_OK ? PS_EV_JOB_DONE : cancelled ? PS_EV_JOB_CANCELLED : PS_EV_JOB_FAILED);
+    stats_port(printers_record_model(id), rc == SW_OK,
+               rc == SW_OK ? STATS_DONE : cancelled ? STATS_CANCELED : STATS_FAILED, port_why(P, 0));
     // The session spoke to the printer and may have reset it: `1` and `2` are due in 10 s, not now.
     P->last_status_ms = uptime_ms();
     s_printing = 0;
@@ -3322,6 +3415,8 @@ static void qd_test_task(void *arg)
     portEXIT_CRITICAL(&s_tap_mux);
     s_last_pages = rc == QD_OK;         // the page's count, not the job's before it
     printer_state_post(rc == QD_OK ? PS_EV_JOB_DONE : cancelled ? PS_EV_JOB_CANCELLED : PS_EV_JOB_FAILED);
+    stats_port(printers_record_model(id), rc == QD_OK,
+               rc == QD_OK ? STATS_DONE : cancelled ? STATS_CANCELED : STATS_FAILED, port_why(P, 0));
     P->last_qd_ms = uptime_ms();         // its status was just in the page: the next in 3 s
     s_printing = 0;
     job_touch();
@@ -3474,6 +3569,7 @@ static int stop_printing(void)
 {
     if (s_ps_test_running) {                   // W-1088: a LaserWriter's page
         ESP_LOGI(TAG, "test button: cancelling the test page");
+        s_ps_test_stopped = 1;
         laser_job_cancel();
         return 1;
     }
@@ -4033,7 +4129,7 @@ static void status_json(void *ctx, char *buf, size_t cap)
         "\"model\":\"%s\",\"pic\":%s,"
         "\"pmodel\":\"%s\",\"pname\":\"%s\",\"phost\":\"%s\",\"airprint\":%s,"
         "\"lt_port\":%d,\"lt\":%s,\"lt_chip\":\"%s\",\"board\":\"%s\",\"lc\":%s,"
-        "\"board_ok\":%s,\"rainbow\":%s,\"theme\":\"%s\",\"ap\":\"AirWriter-%s\",\"pw\":\"%s\","
+        "\"board_ok\":%s,\"rainbow\":%s,\"stats\":%s,\"theme\":\"%s\",\"ap\":\"AirWriter-%s\",\"pw\":\"%s\","
         "\"laser\":%s,\"printers\":%s,\"fresh\":%s,\"internal\":{\"free\":%u,\"lowest\":%u}%s,"
         "\"pipe\":{\"in\":%u,\"out\":%u,\"queued\":%u,\"upload_ms\":%u,\"rip_ms\":%u,\"ms\":%u}}",
         state_text(v.state),
@@ -4065,7 +4161,8 @@ static void status_json(void *ctx, char *buf, size_t cap)
         json_esc(e_phost, sizeof e_phost, s_saved_host), s_set.airprint ? "true" : "false", s_set.lt_port,
         localtalk_serving() ? "true" : "false", lt_chip_name(lt_chip_shown()),
         BOARD_NAME, s_board_lc ? "true" : "false", s_board_ok ? "true" : "false",
-        s_set.rainbow ? "true" : "false", settings_theme_name(s_set.theme), s_suffix, auth_kind_name(),
+        s_set.rainbow ? "true" : "false", s_set.stats ? "true" : "false",
+        settings_theme_name(s_set.theme), s_suffix, auth_kind_name(),
         laser, printers,
         settings_fresh() ? "true" : "false",
         // Internal RAM is what Wi-Fi and lwIP live on: below ~20 KB, replies stall.
@@ -4911,6 +5008,9 @@ static void fwu_start(int setup_mode)
         .try_lock = fwu_try_lock, .unlock = fwu_unlock,
         .job_waiting = fwu_waiting, .job_waiting_clear = fwu_wait_clear,
         .last_job_s = fwu_last_job, .setup_mode = setup_mode, .auto_on = s_set.auto_update,
+        .job_busy = job_busy,
+        // W-1161: the board as the statistics report names it.
+        .board = AW_BOARD_2026_11 && s_board_lc ? BOARD_NAME "-lc" : BOARD_NAME,
     };
     ESP_ERROR_CHECK(fw_update_start(&fc));
 }
@@ -5055,6 +5155,7 @@ void app_main(void)
     settings_load(&s_set, s_suffix);
     logbook_set_names(s_set.ssid, s_set.hostname);
     led_grid_set_gamer(s_set.rainbow);
+    ESP_ERROR_CHECK(stats_start(s_set.stats, job_busy));    // W-1161: before any job can end
     printers_cfg_t pc = {
         .epoch = CONFIG_AIRWRITER_LASER_UUID_EPOCH, .updated_board = updated,
         .legacy = { .model = s_set.model, .name = s_set.name, .airprint = s_set.airprint,

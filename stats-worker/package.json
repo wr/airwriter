@@ -1,0 +1,20 @@
+{
+  "name": "airwriter-stats-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "description": "Cloudflare Worker and D1 database for AirWriter's anonymous statistics.",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create airwriter_stats",
+    "db:init:local": "wrangler d1 execute airwriter_stats --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute airwriter_stats --remote --file=./schema.sql",
+    "report": "./report.sh"
+  },
+  "devDependencies": {
+    "wrangler": "^4.156.0"
+  }
+}

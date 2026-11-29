@@ -66,6 +66,9 @@
       </div>
       <div id=su-2 class=hide>
         <div class=hero><span class="ic c"><svg><use href="#g-wifi"/></svg></span><h2>Wi-Fi</h2><p>Choose the network your phones and computers use.</p></div>
+        <!-- W-1161: seen before anything is tapped, and saved while the phone is still on the
+             setup network. No link here: this network has no internet. -->
+        <label class=chk><input type=checkbox id=su-stats checked><span>Share anonymous statistics<small>Printer models and page counts, with nothing that identifies you.</small></span></label>
         <div class="btnrow one"><button class=btn type=button id=su-back><svg class=bi><use href="#g-off"/></svg>Back</button><button class="btn primary" type=button id=su-nets><svg class=bi><use href="#g-wifi"/></svg>Choose a Network…</button></div>
       </div>
       <!-- Wells: the test button, not an address to copy and open -->
@@ -211,6 +214,7 @@
           </div>
         </div>
         <div class=box><div class=row><span class=txt>Rainbow status lights</span><label class=sw><input type=checkbox role=switch id=rainbow aria-label="Rainbow status lights"><span></span></label></div></div>
+        <label class=chk><input type=checkbox id=ab-stats checked><span>Share anonymous statistics<small>Printer models and page counts. <a href="https://airwriter.wells.ee/stats" target=_blank rel=noopener>Learn&nbsp;More…</a></small></span></label>
         <div class=box>
           <a class="row link" href="https://github.com/wr/airwriter/wiki/Status-Lights" target=_blank rel=noopener><span class=txt>Status lights</span><span class=out aria-hidden=true>↗</span></a>
           <a class="row link" href="https://github.com/wr/airwriter/wiki/Troubleshooting" target=_blank rel=noopener><span class=txt>Troubleshooting</span><span class=out aria-hidden=true>↗</span></a>

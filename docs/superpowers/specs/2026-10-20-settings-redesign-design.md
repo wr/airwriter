@@ -154,6 +154,19 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 ## Amendments
 
+- **2026-11-29, a checkbox** (`W-1161 Anonymous printer statistics: counts from each AirWriter,
+  and a public page`; SPEC §3.21). **Share anonymous statistics** is the page's first checkbox,
+  where its other settings are switches: Wells asked for a checkbox, and for as little on the
+  page as would do. One style (`.chk`): a key-style box, the accent when checked, a label and
+  one small line under it. It is in two places and nowhere else. On setup's Wi-Fi step, between
+  the title and the buttons, with "Printer models and page counts, with nothing that identifies
+  you." and no link, since the setup network has no internet; **Continue** from the Printers
+  step now shows this step bare, and **Choose a Network…** opens the sheet, where before the
+  sheet opened over it at once. In About, under Rainbow status lights, with "Printer models and
+  page counts." and **Learn More…** to airwriter.wells.ee/stats. Chosen from mocks of the Wi-Fi
+  step and the network sheet; "You’re All Set" can’t hold it, because the board is leaving its
+  setup network as that step shows.
+
 - **2026-11-25, colour themes** (`W-1198 Settings page: colour themes, with Platinum as its own
   look`; SPEC §3.19). The page comes in four cases, picked from four tiles under **Appearance**
   on About, above Rainbow status lights. Each tile is a small window in that theme's sidebar,
