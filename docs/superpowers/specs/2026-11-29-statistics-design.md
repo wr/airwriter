@@ -207,11 +207,14 @@ Worker and `stats.json` run without a page.
 
 ## Unverified
 
-- That a TLS connection to Cloudflare fits beside everything else in internal RAM when the
-  board is idle with AppleTalk running, and what happens when a job starts during one. Measure
-  with `/api/mem` on board 1 before anything else is built; if a job is at risk, the job's
-  start closes the connection.
-- That the certificate bundle the update check uses covers Cloudflare's certificates.
+- What a print job that starts during the connection leaves in internal RAM. Idle, it fits
+  with room: on board 1 (rev A, AppleTalk and EtherTalk on) three update checks, the same kind
+  of connection on the same task, cost about 24 KB at their peak and left 107 KB free with a
+  32 KB largest block. Jobs alone have left about 40 KB at their lowest, so the two together
+  would leave roughly 16 KB by arithmetic. Measure it on the built code; if a job is at risk,
+  the job's start closes the connection.
+- That a release build carries ESP-IDF's full certificate bundle. Cloudflare's chain for a
+  wells.ee host ends at GTS Root R4, which is in it.
 - That Worker and D1 use stays inside Cloudflare's free plan at AirWriter's scale.
 - That every job path (AirPrint, PAP, the StyleWriter adapter, the relay) has one end point
   that knows the model, the page count and the reason.
