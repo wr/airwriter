@@ -75,5 +75,5 @@ int  stats_parse_day(const char *json, uint32_t *day);
 
 // Why a failed job failed. `fault` is the printer's status as the job ended
 // (printers_core.h's pr_fault_t, by number so this file needs none of it);
-// with none, the sender going away or a printer that stopped answering.
+// with none, a printer that stopped answering, then the sender going away.
 stats_why_t stats_why_of(int fault, int offline, int sender_gone);

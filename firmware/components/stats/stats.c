@@ -15,6 +15,7 @@ static stats_t      s_t;
 static stats_seen_t s_seen;
 static int          s_on;
 static int          s_dirty, s_seen_dirty;
+static unsigned     s_epoch, s_report_epoch;    // unchecking starts the counts again
 static int        (*s_busy)(void);
 
 #define LOCK()   xSemaphoreTake(s_mx, portMAX_DELAY)
@@ -70,6 +71,7 @@ void stats_set_on(int on)
             stats_reset(&s_t);
             s_t.last_day = day;
             s_dirty = 1;
+            s_epoch++;
         }
     }
     UNLOCK();
@@ -123,6 +125,7 @@ int stats_report_begin(const char *fw, const char *board, char *body, size_t cap
     LOCK();
     int on = s_on;
     *sent = s_t;
+    s_report_epoch = s_epoch;
     UNLOCK();
     return on ? stats_body(sent, fw, board, body, cap) : -1;
 }
@@ -131,9 +134,10 @@ void stats_report_done(const stats_t *sent, uint32_t day)
 {
     if (!s_mx) return;
     LOCK();
-    // Unchecked while the report was on its way: the counts are gone, and
-    // nothing of the report is taken from what is counted after.
-    if (s_on) {
+    // Unchecked while the report was on its way, checked again or not: the
+    // counts it carried are gone, and nothing of it is taken from what is
+    // counted after.
+    if (s_on && s_report_epoch == s_epoch) {
         if (stats_sent(&s_t, &s_seen, sent, day)) s_seen_dirty = 1;
         s_dirty = 1;
     }

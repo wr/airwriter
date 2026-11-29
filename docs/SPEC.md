@@ -2458,12 +2458,14 @@ core takes a model string and numbers and nothing else, and a host test holds it
   stopped short, the pages whose last byte had reached the printer. A vintage Mac's job counts
   as a job with no pages, because its driver makes the pages and the board doesn't see them.
 - **Why a job failed** is the printer's own status as the job ended (`PR_FAULT_*`): `paper`,
-  `jam`, `cartridge`, `cover`; with none, `cut_short` when the sender went away, `offline` when
-  the printer stopped answering, and `error` for the rest. An ImageWriter can't say why it
+  `jam`, `cartridge`, `cover`; with none, `offline` when the printer stopped answering or was
+  never there, `cut_short` when the sender went away, and `error` for the rest. An ImageWriter can't say why it
   stopped, so its stalls count as `offline`.
 - **First.** A model's entry carries `first` until a report with it is accepted, once in the
-  board's life per model and connection (16 remembered). It is how the server counts AirWriters
+  board's life per model and connection (16 remembered; a seventeenth is never first). It is how the server counts AirWriters
   per model.
+- **A relayed connection** carries any number of a Mac's jobs: each the printer answered is a
+  job finished, and the rest failed, but for one the test button stopped.
 - Six models at most between reports, each count stopping at 65535. An empty job (a Mac that
   opened and closed) and a "Something else" record count nothing.
 

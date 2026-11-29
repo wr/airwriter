@@ -1225,7 +1225,8 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
     int model = printers_record_model(s_port_job_record);
     if (!clean) {
         stats_port(model, s_stats_pages, s_job_cancelled ? STATS_CANCELED : STATS_FAILED,
-                   port_why(P, !ok && !s_printer_failed));
+                   // a pipeline that never started is the board's failure, not the sender's
+                   port_why(P, !ok && !s_printer_failed && s_job_pipe_ok));
         iw_link_job_end(&P->link, 0);
         // The rip may have stopped between writes, leaving up to a FIFO of
         // the dead job queued behind a paused printer. The printer task has
@@ -1516,11 +1517,17 @@ static int laser_relay(int take)
         return 0;
     }
     printer_state_post(s_relay_stopped ? PS_EV_JOB_CANCELLED : PS_EV_JOB_DONE);
-    // W-1161: a Mac's jobs to a LaserWriter, carried here. Its pages are the Mac's own
-    // PostScript and are not counted; a connection that carried no job is no job.
-    int relay_id = -1;
-    if (laser_relay_last(&relay_id) > 0)
-        stats_laser(relay_id, 0, s_relay_stopped ? STATS_CANCELED : STATS_DONE, 0);
+    // W-1161: a Mac's jobs to a LaserWriter, carried here: one connection, any number of
+    // jobs. Each the printer answered is done; of the rest, the one the test button stopped
+    // is canceled and the others failed. Their pages are the Mac's own PostScript and are not
+    // counted; a connection that carried no job is no job.
+    int relay_id = -1, relay_ok = 0;
+    int relay_jobs = laser_relay_last(&relay_id, &relay_ok);
+    if (relay_jobs > 20) relay_jobs = 20;
+    for (int i = 0; i < relay_jobs; i++)
+        stats_laser(relay_id, 0, i < relay_ok ? STATS_DONE
+                                 : s_relay_stopped && i == relay_ok ? STATS_CANCELED
+                                                                    : STATS_FAILED, 0);
     s_printing = 0;
     s_laser_owns = 0;
     job_touch();

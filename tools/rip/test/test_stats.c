@@ -165,13 +165,13 @@ static void sent(void)
     snap = T;
     assert(stats_sent(&T, &SEEN, &snap, 20424) == 0 && T.last_day == 20424);
 
-    // A full seen list: the model goes as first once and not on the next report.
+    // A full seen list: a new model is never first, or it would be with every report.
     fresh();
     SEEN.n = STATS_SEEN;
     for (int i = 0; i < STATS_SEEN; i++) snprintf(SEEN.e[i].model, STATS_MODEL_MAX, "M%d", i);
     stats_job(&T, &SEEN, "ImageWriter LQ", 0, 1, STATS_DONE, 0);
     stats_job(&T, &SEEN, "M3", 0, 1, STATS_DONE, 0);
-    assert(T.s[0].first == 1 && T.s[1].first == 0);
+    assert(T.s[0].first == 0 && T.s[1].first == 0);
     snap = T;
     stats_job(&T, &SEEN, "ImageWriter LQ", 0, 1, STATS_DONE, 0);
     assert(stats_sent(&T, &SEEN, &snap, 5) == 0 && SEEN.n == STATS_SEEN);
@@ -217,10 +217,12 @@ static void why(void)
     assert(stats_why_of(PR_FAULT_WASTE, 0, 0) == STATS_WHY_ERROR);
     assert(stats_why_of(PR_FAULT_OTHER, 0, 0) == STATS_WHY_ERROR);
     assert(PR_FAULT_OTHER == 8);        // a new fault needs a line in stats_why_of
-    // The printer's own word comes first; then the sender going away; then silence.
+    // The printer's own word comes first; then its silence; then the sender going away (a
+    // phone gives up on a LaserWriter that isn't there: that is the printer, not the phone).
     assert(stats_why_of(PR_FAULT_PAPER, 1, 1) == STATS_WHY_PAPER);
-    assert(stats_why_of(PR_FAULT_NONE, 1, 1) == STATS_WHY_CUT_SHORT);
+    assert(stats_why_of(PR_FAULT_NONE, 1, 1) == STATS_WHY_OFFLINE);
     assert(stats_why_of(PR_FAULT_NONE, 1, 0) == STATS_WHY_OFFLINE);
+    assert(stats_why_of(PR_FAULT_NONE, 0, 1) == STATS_WHY_CUT_SHORT);
     assert(stats_why_of(PR_FAULT_NONE, 0, 0) == STATS_WHY_ERROR);
 }
 

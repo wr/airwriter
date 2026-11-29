@@ -94,8 +94,8 @@ int       laser_job_active(void);
 // cancelled and the Mac's ends with it. 1 if there was one to stop. Any task, not blocking.
 int       laser_relay_stop(void);
 // W-1161: the relay's last connection, as the relay callback's end is called: the record it
-// went to in *id and the jobs it carried.
-int       laser_relay_last(int *id);
+// went to in *id, the jobs it carried (the Mac's EOFs) and how many of them the printer answered.
+int       laser_relay_last(int *id, int *answered);
 // W-1141: the job in progress has had a PostScript error back from the printer, which then
 // reads the rest of the job and throws it away: its pages from here on do not print. Any task.
 int       laser_job_ps_error(void);

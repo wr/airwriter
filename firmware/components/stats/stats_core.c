@@ -95,8 +95,10 @@ void stats_job(stats_t *t, const stats_seen_t *seen, const char *model, int appl
     else if (end == STATS_CANCELED) add(&s->canceled, 1);
     else add(&s->failed[why >= 0 && why < STATS_WHY_N ? why : STATS_WHY_ERROR], 1);
     // A job that finished printed, whether or not its pages were counted (a
-    // vintage Mac's are not).
-    if ((pages > 0 || end == STATS_DONE) && !seen_has(seen, m, appletalk)) s->first = 1;
+    // vintage Mac's are not). With the seen list full it could not be remembered as sent, and
+    // would go as first with every report: it is not first at all.
+    if ((pages > 0 || end == STATS_DONE) && seen->n < STATS_SEEN && !seen_has(seen, m, appletalk))
+        s->first = 1;
 }
 
 static int slot_empty(const stats_slot_t *s)
@@ -174,8 +176,6 @@ int stats_sent(stats_t *t, stats_seen_t *seen, const stats_t *sent, uint32_t day
         sub(&s->done, o->done);
         sub(&s->canceled, o->canceled);
         for (int w = 0; w < STATS_WHY_N; w++) sub(&s->failed[w], o->failed[w]);
-        // With the seen list full the model was sent as first and can't be
-        // remembered: it is not sent as first twice in a row all the same.
         if (o->first) s->first = 0;
         if (slot_empty(s)) memset(s, 0, sizeof *s);
     }
@@ -209,6 +209,6 @@ stats_why_t stats_why_of(int fault, int offline, int sender_gone)
         case 7: case 8: return STATS_WHY_ERROR;
         default: break;
     }
-    if (sender_gone) return STATS_WHY_CUT_SHORT;
-    return offline ? STATS_WHY_OFFLINE : STATS_WHY_ERROR;
+    if (offline) return STATS_WHY_OFFLINE;
+    return sender_gone ? STATS_WHY_CUT_SHORT : STATS_WHY_ERROR;
 }
