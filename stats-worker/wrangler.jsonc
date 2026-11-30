@@ -19,9 +19,11 @@
     }
   ],
 
-  // AirWriters post here and the public page fetches from here. wells.ee has
-  // to be a Cloudflare zone; the deploy makes the DNS record and certificate.
+  // AirWriters post to the first; people read the page at the second's /stats
+  // (W-1231). wells.ee has to be a Cloudflare zone; the deploy makes each DNS
+  // record and certificate.
   "routes": [
-    { "pattern": "stats.airwriter.wells.ee", "custom_domain": true }
+    { "pattern": "stats.airwriter.wells.ee", "custom_domain": true },
+    { "pattern": "airwriter.wells.ee", "custom_domain": true }
   ]
 }

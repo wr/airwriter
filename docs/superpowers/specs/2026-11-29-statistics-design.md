@@ -195,8 +195,18 @@ Tables, each keyed by day: `totals_daily` (`active`, `new`, `weekly`, `monthly`,
 
 ### The public page
 
-airwriter.wells.ee/stats, in the landing page's repo and its look, built as Mojito's is:
-static, sample numbers baked into the markup, replaced by `stats.json` when the fetch succeeds.
+airwriter.wells.ee/stats, in the landing page's look.
+
+**Amended 2026-11-30** (`W-1231 Statistics: a public page at airwriter.wells.ee/stats`): v0.6.0
+shipped About's **Learn More…** before the landing page had a repo, so the Worker draws the
+page itself (`stats-worker/src/page.js`) on a second hostname, airwriter.wells.ee, from the
+totals `stats.json` gives. It shows real numbers or zeros, never samples, runs no script and
+loads nothing. `/` there goes to the shop's AirWriter page, and `/ingest` answers only on
+stats.airwriter.wells.ee, where the rate limit is. When the landing page has a repo it takes
+the hostname and the page moves there. Its headline type is the mock's Apple Garamond where a
+reader has it installed, a system serif otherwise, until the landing page's type is picked.
+The plan before this: in the landing page's repo, built as Mojito's is, static with sample
+numbers baked in and replaced by `stats.json` when the fetch succeeds.
 
 - **Tiles:** AirWriters printing (this month), pages printed (all time), printer models in use.
 - **Printers:** a row per model, most pages first: the model, how it connects, AirWriters that
@@ -207,8 +217,8 @@ static, sample numbers baked into the markup, replaced by `stats.json` when the 
 - **Not shown:** failures in any form, and "Other LaserWriter" names.
 
 With a handful of boards the page shows small numbers; no long-tail trim, because a model on
-one AirWriter is the interesting row. The landing page isn't live yet, so until it is the
-Worker and `stats.json` run without a page.
+one AirWriter is the interesting row. No row is shown for versions or boards
+until an AirWriter has reported this month.
 
 ## Unverified
 
