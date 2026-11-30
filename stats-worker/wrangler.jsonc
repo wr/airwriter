@@ -4,17 +4,18 @@
   "name": "airwriter-stats",
   "main": "src/index.js",
   "compatibility_date": "2025-01-01",
-  // Keep the *.workers.dev address beside the custom domain.
-  "workers_dev": true,
+  // No *.workers.dev address: the rate limit (README) is on the custom domain
+  // alone.
+  "workers_dev": false,
 
-  // Made with: wrangler d1 create airwriter_stats
-  // Paste the database_id it prints over the placeholder, then run the schema
-  // (README). `wrangler dev` and `--local` work with the placeholder.
+  // Made with: wrangler d1 create airwriter_stats. A deployment of your own
+  // needs its own: paste the database_id that prints here, then run the schema
+  // (README).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "airwriter_stats",
-      "database_id": "REPLACE-WITH-THE-ID-FROM-wrangler-d1-create"
+      "database_id": "89867d29-e4b3-4e82-8a82-05f7b9f756f5"
     }
   ],
 
