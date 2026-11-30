@@ -26,7 +26,7 @@
 #include "sw_model.h"
 
 // What the printer's state is, for the panel and for IPP. During a job the session
-// reports it through sw_ops_t.state as it changes: SWS_PRINTING from the start, a fault
+// reports it through sw_ops_t.state as it changes: SWS_PRINTING once the printer first answers, a fault
 // while it holds the job, SWS_PRINTING again once it clears, SWS_OFFLINE when the printer
 // goes silent, SWS_READY at a job's end. Idle, sw_ask_status gives it.
 //   SWS_NO_PAPER      `2` 04       SWS_JAM          `2` 08
@@ -155,6 +155,10 @@ typedef struct {
     int        quality;     // print-quality: 3 draft, 4 normal, 5 best; 0 (none sent) is normal
     int        colour_job;  // the job's pages are sRGB, to print in colour when the cartridge allows
     uint32_t   stall_ms;    // 600000 (0 also means that)
+    // The printer was not showing itself when the job was taken: sw_session_begin waits this
+    // long for it to turn up (plugged in, switched on) before it gives the job up, and does
+    // not keep resetting a printer that is not there. 0: it is there, begin as below.
+    uint32_t   await_ms;
 } sw_job_cfg_t;
 
 typedef struct sw_session sw_session_t;
@@ -167,7 +171,10 @@ sw_session_t *sw_session_new(const sw_ops_t *o, const sw_job_cfg_t *c);
 // Resets the printer, lets it settle (2 s; 8 s for the original), waits for `1` and `2` to
 // show no fault, asks `?` and holds its answer to the model, then `D` (the colour models)
 // or `N` (the 1200), `B`, `H` (all but the original), and sends the model's setup for the
-// quality and the cartridge. SW_OK, or one of the results above.
+// quality and the cartridge. SW_OK, or one of the results above. With cfg.await_ms: one reset
+// (it wakes a 2500 that is there and dark), then `1` once a second, nothing else sent, until
+// the printer answers or await_ms is up (SW_E_SILENT). A printer that turns up after the
+// reset's 10 s never had it, so it is then reset and begun as any other.
 int sw_session_begin(sw_session_t *s);
 
 // The frames of sw_page.h, split anywhere: a page's start, each rect (after `1` and `2`

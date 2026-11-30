@@ -40,6 +40,11 @@ typedef struct {
     // port record is offline, W-1116). W-1179: socket `sock`'s (0 port 1, 1 port 2); all zero for
     // a socket doing LocalTalk. No list lock is taken in it.
     void (*port_live)(int sock, pr_live_t *out);
+    // The port record whose job is at socket `sock` now, or whose failure still shows there;
+    // 0 for none, or for a job that is the socket's own printer's (a Mac's ImageWriter job).
+    // The socket's state is that record's meanwhile (pr_port_live_job). Optional. No list lock
+    // is taken in it.
+    int  (*port_job)(int sock);
     void (*port_screen)(const char *dither, int gain);  // its halftone was changed
     void (*look)(void);              // "Look for printers": ask the port again
     void (*changed)(void);           // names, sharing or the port's kind changed

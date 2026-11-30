@@ -174,6 +174,35 @@ int main(void)
     ps_post(&ps, PS_EV_JOB_START, 45000);
     assert(st(&ps, 45000) == PS_ATTENTION);
 
+    // A job taken for a StyleWriter or a QuickDraw LaserWriter that has not answered is held
+    // out of sight: Offline all the while, never Printing or Attention. Its first answer
+    // shows it printing, and its failure shows as any job's.
+    up_and_ready(&ps, 0);
+    ps_post(&ps, PS_EV_LINE_NOT_READY, 5000);
+    assert(st(&ps, 45000) == PS_OFFLINE);
+    ps_post(&ps, PS_EV_JOB_START, 45000);
+    ps_post(&ps, PS_EV_JOB_UNHEARD, 45000);
+    assert(st(&ps, 45000) == PS_OFFLINE);
+    assert(st(&ps, 94000) == PS_OFFLINE);
+    ps_post(&ps, PS_EV_JOB_HEARD, 94500);      // an answer with no LINE_READY (a Mac's adapter job)
+    assert(st(&ps, 94500) != PS_OFFLINE);
+    ps_post(&ps, PS_EV_LINE_READY, 95000);
+    assert(st(&ps, 95000) == PS_PRINTING);
+    ps_post(&ps, PS_EV_JOB_DONE, 96000);
+    assert(st(&ps, 96000) == PS_READY);
+    ps_post(&ps, PS_EV_LINE_NOT_READY, 100000);
+    ps_post(&ps, PS_EV_JOB_START, 110000);
+    ps_post(&ps, PS_EV_JOB_UNHEARD, 110000);
+    assert(st(&ps, 160000) == PS_OFFLINE);
+    ps_post(&ps, PS_EV_JOB_FAILED, 163000);
+    assert(st(&ps, 163000) == PS_FAILED);
+    assert(st(&ps, 163000 + 60000) == PS_OFFLINE);
+    // With no job it says nothing, and the next job starts as any does.
+    ps_post(&ps, PS_EV_JOB_UNHEARD, 230000);
+    ps_post(&ps, PS_EV_JOB_START, 231000);
+    assert(st(&ps, 231000) == PS_ATTENTION);
+    ps_post(&ps, PS_EV_JOB_DONE, 232000);
+
     // A job started while the line is already down has no printer to wait
     // for -- after an idle spell the printer's buffer is empty, so it is off,
     // unplugged or deselected -- and asks for attention after the offline

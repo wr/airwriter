@@ -3,6 +3,17 @@
 Linear: W-1037. Written 2026-10-14, after rev A bring-up. Supersedes the "States" bullet of
 `2026-08-20-dot-panel-cover-design.md` §5 and the teal-only material model in its §1 table.
 
+**Amended 2026-11-30** (`W-1230 A job to a printer that isn't there shows Printing, on the
+wrong printer`): Wells's rule, "it should never show as connected if there is no real
+connection". Printing is entered when the job's printer answers, not when the job starts. A job
+started for a StyleWriter or QuickDraw LaserWriter that is not answering leaves the panel and
+the page in Printer offline (`PS_EV_JOB_UNHEARD`); the first answer cuts to Printing with no
+moment between, and with no answer the job ends in Job failed. Not designed yet: a panel that
+was Ready for a shared LaserWriter plays Printer gone as such a job starts, and a cancel while
+it waits plays Printer back. Row 6 below reads "a job
+starts" for the ImageWriter, whose line is its answer; its row 4 (a line down at the start,
+Needs attention after 3 s) is unchanged. Approved on board 1 with the Color StyleWriter 2500.
+
 **Amended 2026-11-16** (`W-1165 A tap of the test button stops any print job`): a tap stops
 whatever prints, anyone's job and not only the test page, and the panel shows Cancelled at the
 tap, though a sheet already in the printer still comes out; Busy is for a tap the board can't act

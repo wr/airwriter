@@ -1066,7 +1066,10 @@ read back is a list made again). At most 8 records.
   records there, or converts an "Unknown printer" or "Something else" record; a model already
   listed is refused, and so is a record's Model set to one another record has, or to
   Something else while another port record is one (one per port). The one on the port (the
-  record that answered last) shows its state; every other port record is Offline. An
+  record that answered last) shows its state; every other port record is Offline. While a job
+  is on the port, and while its failure shows, the one is the record the job was sent to
+  (`pr_port_live_job`, `pr_port_say_job`), whichever answered last
+  (`W-1230 A job to a printer that isn't there shows Printing, on the wrong printer`). An
   ImageWriter record reads Ready only once `ESC ?` has named its model since the line came up
   (never from the line alone), so the page never shows the wrong ImageWriter for a moment. A
   line-up mid-job (a paper reload drops the line) keeps the name, and so does one while the
@@ -1181,7 +1184,15 @@ read back is a list made again). At most 8 records.
   line (a StyleWriter has none: its answers to `1` and `2`); during a LaserWriter job, the
   LaserWriter's. The port's own state belongs to one record (`pr_port_live_id`, W-1116): the
   printer on the port, or the Something else record while one is listed; every other port
-  record's live state is offline, on the page, to phones and in the box's state alike.
+  record's live state is offline, on the page, to phones and in the box's state alike. A job
+  sent to a StyleWriter or QuickDraw LaserWriter record that is not answering is held as
+  Offline (W-1230; `PS_EV_JOB_UNHEARD`, `s_job_unheard`): the box stays offline and the
+  record reads Offline, not Printing, until the printer's first answer, which starts Printing,
+  or the job's failure; a box that was ready (a shared LaserWriter's) goes offline for it. An
+  original StyleWriter, and a 2200, 2400 or 2500 taken to be asleep, read ready while silent
+  (3.16), so their jobs show Printing from the start, as before. An ImageWriter job on a line
+  already down still reads Needs attention after the offline debounce. A LaserWriter job's
+  failure is no port record's.
 - **Test page.** The button and the page's Print Test Page (without an id) go to the
   printer on the port (`pr_port_current`, an ImageWriter, StyleWriter or Personal LaserWriter 300 record) while it is
   present, else the first shared printer that is ready, else that port record (the button then
@@ -1553,6 +1564,15 @@ SE/30 has printed to board 1's 2500 through it.
   scripted printer on a fake clock). A job: the reset, the settle, `1` and `2` clear (up to
   three resets, each given `1` twice, 5 s each, the second and third with the long settle, so a
   printer that answers none fails the job after about 53 s), `?`
+  (W-1230: an AirPrint job to a record that was not answering when it began waits instead,
+  `await_ms` 48 s: one reset, the 2 s settle, then `1` once a second and nothing else. An
+  answer inside the long settle goes straight on, a later one takes the reset sequence above
+  first, and none fails the job 48 s after the settle, with the abort's `E` and reset. So a
+  printer plugged in or switched on during the wait is met by a quiet line, not a reset every
+  16 s. The cost: a printer that is there, dark and not known to be asleep (a 2500 asleep
+  across a board restart) gets one reset where it had three. The session reports Printing at
+  the first answer, on either path, never before. The test page and a cleaning keep the three
+  resets.)
   (which must name the record's model, else the job fails with nothing further sent), then `D`
   (the colour models), or `N` (the 1200), `B`, `H` (all but the original: CS 0x81 colour and
   0x01 black, the 1500 bit 0x80), and the model's setup string for the quality and the

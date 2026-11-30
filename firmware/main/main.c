@@ -555,6 +555,14 @@ static int sock_prints(int k)
 // until it clears): set where a job, test page, cleaning or vintage Mac's job begins, with its
 // socket selected under the job lock.
 static volatile int s_job_sock;
+// That job's printer answers for itself (a StyleWriter, a QuickDraw LaserWriter) and had not
+// answered when the job was taken: until it does, nothing shows it printing or there
+// (job_start_post, port_live). Set or cleared where each job begins, before the job shows as
+// on, and cleared by the printer's first answer; read only while a job is on.
+static volatile int s_job_unheard;
+// The port record that job was sent to (a phone's, a test page, a cleaning, a Mac's through the
+// StyleWriter adapter); 0 for a Mac's ImageWriter job, which is the socket's own printer's.
+static volatile int s_job_rec;
 
 // A job, test page or cleaning is at socket k's printer now.
 static int job_on(int k)
@@ -578,7 +586,15 @@ static void job_sock_take(int id)
     if (!sock_prints(k)) k = ports_with(PORT_JOB_PRINTER);
     printer_sock_select(k);
     s_job_sock = SK;
+    s_job_rec = id;
+    s_job_unheard = 0;
 }
+
+// A StyleWriter's or a QuickDraw LaserWriter's job begins at socket k, its family the socket's
+// already: the panel is told, and that the printer has not answered if it is not showing
+// itself now (as port_live reads present), so the job is held with the port still Offline.
+static void job_start_post(int k);
+static int job_unheard_at(int k);
 
 static pr_family_t port_fam_of_mode(port_mode_t m)
 {
@@ -1409,6 +1425,8 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
     (void)opts;
     int id = (int)((intptr_t)ctx & 0xFF);
     s_laser_owns = 1;                   // doc_claim took s_job_lock
+    s_job_rec = 0;                      // not a port record's: its failure is no port printer's
+    s_job_unheard = 0;
     memdiag_mark("job start");          // W-1094
     s_laser_slot = (int)((intptr_t)ctx >> 8);
     s_laser_job_id = id;
@@ -1510,6 +1528,8 @@ static int laser_relay(int take)
         s_relay_stopped = 0;
         s_printing = 1;
         s_laser_owns = 1;
+        s_job_rec = 0;                  // not a port record's job
+        s_job_unheard = 0;
         job_touch();
         led_grid_set_source(LG_SRC_LOCALTALK);
         line_source();
@@ -1561,11 +1581,12 @@ static esp_err_t sw_doc_begin(const char *format, const char *name, const ipp_jo
     s_last_job[sizeof s_last_job - 1] = '\0';
     s_printer_failed = 0;
     s_job_cancelled = 0;
+    s_job_unheard = job_unheard_at(SK);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(SK);
     // The job's record's screen, with Apple's tone curve under it (stylewriter.c).
     char screen[sizeof s_set.dither];
     int gain = 0;
@@ -1663,11 +1684,12 @@ static esp_err_t qd_doc_begin(const char *format, const char *name, const ipp_jo
     s_last_job[sizeof s_last_job - 1] = '\0';
     s_printer_failed = 0;
     s_job_cancelled = 0;
+    s_job_unheard = job_unheard_at(SK);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(SK);
     char screen[sizeof s_set.dither];
     int gain = 0;
     ht_algo_t algo = HT_ATKINSON;
@@ -1761,6 +1783,31 @@ static void qd_finished(const job_pipe_stats_t *st, int ok)
 
 // W-1179: socket k's; nothing for a socket doing LocalTalk. The panel's attention and failure
 // are the job's, so they are the socket's only while its printer has the job.
+// printers' port_job: the record socket k's job was sent to, while it prints and while its
+// failure still shows, so both show on that printer and not on whichever answered last (on a
+// port quiet since power-up, the oldest record).
+static int port_job(int k)
+{
+    int id = s_job_rec;
+    if (id <= 0 || k != s_job_sock) return 0;
+    if (job_on(k)) return id;
+    return s_line_src == LINE_IW && printer_state_view().state == PS_FAILED ? id : 0;
+}
+
+static int job_unheard_at(int k)
+{
+    const psock_t *p = &s_ps[k];
+    return !(p->answering || (p->fam == PR_FAM_STYLEWRITER && p->iw_ready == 1));
+}
+
+// A port job that answers for itself begins: s_job_unheard is set first, before s_printing,
+// so no reader sees the job printing ahead of it.
+static void job_start_post(int k)
+{
+    printer_state_post(PS_EV_JOB_START);
+    if (s_job_unheard) printer_state_post(PS_EV_JOB_UNHEARD);
+}
+
 static void port_live(int k, pr_live_t *o)
 {
     memset(o, 0, sizeof *o);
@@ -1772,7 +1819,7 @@ static void port_live(int k, pr_live_t *o)
     // line came up, so the page never shows the wrong ImageWriter while the line is up but the
     // self-ID has not come back yet (about 2-3 s).
     o->present = o->ready = p->iw_ready == 1 && p->iw_named;
-    o->printing = job_on(k);
+    o->printing = job_on(k) && !s_job_unheard;
     o->cleaning = o->printing && s_cleaning;
     o->attention = mine && v.state == PS_ATTENTION;
     o->failed = mine && v.state == PS_FAILED;
@@ -1933,6 +1980,7 @@ static void sw_state_cb(sw_state_t st)
         }
     }
     P->iw_ready = sw_state_ready(st);
+    if (st != SWS_OFFLINE) s_job_unheard = 0;
     if (s_printing) {
         printer_state_post(sw_state_fault(st) ? PS_EV_FAULT_ON : PS_EV_FAULT_OFF);
         printer_state_post(st == SWS_OFFLINE ? PS_EV_LINE_NOT_READY : PS_EV_LINE_READY);
@@ -2004,6 +2052,7 @@ static void qd_state_cb(qd_state_t st)
     P->qd_state = st;
     P->answering = st != QDS_OFFLINE;
     P->iw_ready = qd_state_ready(st);
+    if (st != QDS_OFFLINE) s_job_unheard = 0;
     if (s_printing) {
         printer_state_post(qd_state_fault(st) ? PS_EV_FAULT_ON : PS_EV_FAULT_OFF);
         printer_state_post(st == QDS_OFFLINE ? PS_EV_LINE_NOT_READY : PS_EV_LINE_READY);
@@ -2100,6 +2149,8 @@ static void sw_confirm(void)
 }
 
 // The selected socket's record is a StyleWriter: the StyleWriter glue's link follows it.
+static int sw_job_unheard(void) { return s_job_unheard; }
+
 static int sw_record_is_sw(void)
 {
     return printers_port_is_stylewriter(SK);
@@ -2168,11 +2219,12 @@ static int sw_clean_web(int id)
     }
     printer_state_post(PS_EV_ACTIVITY);          // a person asked: wake the panel
     s_cleaning = 1;
+    s_job_unheard = job_unheard_at(SK);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(SK);
     if (xTaskCreate(sw_clean_task, "sw_clean", 4096, (void *)(intptr_t)m, 3, NULL) != pdPASS) {
         ESP_LOGE(TAG, "cleaning: could not create task");
         printer_state_post(PS_EV_JOB_FAILED);
@@ -2340,6 +2392,8 @@ static int lt_print_begin(void *ctx, at_link_t link)
         return 1;
     }
     s_job_sock = SK;
+    s_job_rec = 0;
+    s_job_unheard = 0;
     stylewriter_link(0);
     s_job_error[0] = '\0';
     strncpy(s_last_job, lt_job_name(link), sizeof s_last_job - 1);
@@ -2544,6 +2598,7 @@ static void swa_port_begin(void *ctx)
     (void)ctx;
     psock_t *p = &s_ps[s_swa_sock];
     s_job_sock = s_swa_sock;
+    s_job_rec = s_swa_id;
     s_job_error[0] = '\0';
     strncpy(s_last_job, lt_job_name(s_swa_link), sizeof s_last_job - 1);
     s_printer_failed = 0;
@@ -2553,11 +2608,12 @@ static void swa_port_begin(void *ctx)
     portEXIT_CRITICAL(&s_tap_mux);
     p->sw_job_silent = 0;                // as a session's start: what the job finds is the state
     p->sw_was_answering = p->answering;
+    s_job_unheard = job_unheard_at(s_swa_sock);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_LOCALTALK);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(s_swa_sock);
     printer_state_post(PS_EV_ACTIVITY);
     ESP_LOGI(TAG, "job from a Mac's StyleWriter driver on %s", port_tag(s_swa_sock));
 }
@@ -2612,6 +2668,8 @@ static int swa_port_read(void *ctx, uint8_t *buf, size_t cap, int idle)
         P->sw_asleep = 0;                // awake: the driver's reset woke it
         P->sw_state = SWS_READY;
         P->iw_ready = 1;
+        s_job_unheard = 0;
+        printer_state_post(PS_EV_JOB_HEARD);
         line_source();
         port_push(printer_state_view().state);
     }
@@ -3299,6 +3357,8 @@ static void ps_test_locked(int id)
     strncpy(s_last_job, "Test page", sizeof s_last_job - 1);
     s_printing = 1;
     s_laser_owns = 1;
+    s_job_rec = 0;                      // not a port record's job
+    s_job_unheard = 0;
     s_ps_test_stopped = 0;
     s_ps_test_running = 1;
     job_touch();
@@ -3363,11 +3423,12 @@ static void sw_test_locked(int id)
     P->sw_was_answering = P->answering;
     s_job_error[0] = '\0';
     strncpy(s_last_job, "Test page", sizeof s_last_job - 1);
+    s_job_unheard = job_unheard_at(SK);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(SK);
     portENTER_CRITICAL(&s_tap_mux);
     s_test_running = 1;
     s_sw_test_running = 1;
@@ -3438,11 +3499,12 @@ static void qd_test_locked(int id)
     s_job_error[0] = '\0';
     strncpy(s_last_job, "Test page", sizeof s_last_job - 1);
     s_last_pages = 0;
+    s_job_unheard = job_unheard_at(SK);
     s_printing = 1;
     job_touch();
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
-    printer_state_post(PS_EV_JOB_START);
+    job_start_post(SK);
     portENTER_CRITICAL(&s_tap_mux);
     s_test_running = 1;
     s_sw_test_running = 1;              // a session: the button's cancel never aborts a write
@@ -5172,7 +5234,7 @@ void app_main(void)
                        .cancel = doc_cancel, .ctx = NULL },
         .at_sink   = { .claim = doc_claim, .begin = laser_doc_begin, .data = doc_data,
                        .end = laser_doc_end, .cancel = laser_doc_cancel },
-        .port_live = port_live, .port_screen = port_screen, .look = printers_look,
+        .port_live = port_live, .port_job = port_job, .port_screen = port_screen, .look = printers_look,
         .changed = printers_changed, .placed = port_placed,          // W-1116: placed
         .port_model = port_model_changed,                            // W-1116: R10's re-ask
         .clean = sw_clean_web, .confirm_sw = sw_confirm_queue,      // W-1103
@@ -5289,7 +5351,7 @@ void app_main(void)
     }
     cable_cfg_apply();
     // W-1103: the StyleWriter's line, over the port serial_out just brought up.
-    stylewriter_cfg_t swc = { .record_is_sw = sw_record_is_sw, .state = sw_state_cb,
+    stylewriter_cfg_t swc = { .record_is_sw = sw_record_is_sw, .unheard = sw_job_unheard, .state = sw_state_cb,
                               .cart = sw_cart_seen, .cancelled = sw_cancelled,
                               .swapped = sw_swapped, .reset_sent = sw_reset_sent_cb };
     stylewriter_start(&swc);
