@@ -106,6 +106,9 @@ for board in $BOARDS; do
     for opt in AIRWRITER_DEV_MODE AIRWRITER_LT_BENCH AIRWRITER_UART_LOOPBACK; do
         grep -q "^CONFIG_$opt=y" "$CFG" && bad "$key: CONFIG_$opt is on"
     done
+    # W-1161: a release reports its statistics to the one server, or it would report to a bench's.
+    grep -q '^CONFIG_AIRWRITER_STATS_URL="https://stats.airwriter.wells.ee/ingest"$' "$CFG" ||
+        bad "$key: CONFIG_AIRWRITER_STATS_URL is not the release's"
     grep -q '^CONFIG_AIRWRITER_WIFI_SSID=""' "$CFG" || bad "$key: the release sdkconfig has a Wi-Fi SSID"
     grep -q '^CONFIG_AIRWRITER_WIFI_PASSWORD=""' "$CFG" || bad "$key: the release sdkconfig has a Wi-Fi password"
 

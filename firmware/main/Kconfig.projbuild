@@ -467,4 +467,14 @@ config AIRWRITER_UPDATE_IDLE_MIN
     int "Auto-update: minutes without a job before installing"
     default 10
 
+config AIRWRITER_STATS_URL
+    string "Statistics: where the daily report goes"
+    default "https://stats.airwriter.wells.ee/ingest"
+    help
+        W-1161: the server that takes the anonymous counts (stats-worker/).
+        Only a release signed with the release key reports to the default. A
+        bench build that names another server here (a local wrangler dev,
+        http://<this Mac>:8787/ingest) reports to it whatever its version and
+        key; release.sh refuses to cut a release with this changed.
+
 endmenu

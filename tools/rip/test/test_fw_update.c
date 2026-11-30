@@ -131,6 +131,62 @@ static void policy(int64_t base)
     g.now_s = base + 4220; assert(fwu_policy(&g, &TM) == FWU_CHECK);
 }
 
+// W-1161: the statistics report, when auto-update has nothing to do.
+static void stats(int64_t base)
+{
+    fwu_inputs_t in = fresh(base);
+    in.stats_on = 1;
+    in.last_stats_s = -1;
+
+    // A check due at the same tick goes first; the report follows it.
+    in.now_s = base + 619;
+    assert(fwu_policy(&in, &TM) == FWU_WAIT);
+    in.now_s = base + 620;
+    assert(fwu_policy(&in, &TM) == FWU_CHECK);
+    in.last_check_s = base + 620;
+    in.now_s = base + 650;
+    assert(fwu_policy(&in, &TM) == FWU_STATS);
+
+    // It doesn't wait on auto-update being on.
+    fwu_inputs_t g = in;
+    g.auto_on = 0;
+    g.now_s = base + 619;     assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g.now_s = base + 620;     assert(fwu_policy(&g, &TM) == FWU_STATS);
+
+    // Unchecked, setup mode, never joined, on trial, a job on: nothing.
+    g = in; g.stats_on = 0;   assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.setup_mode = 1; assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.joined_s = -1;  assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.on_trial = 1;   assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.busy = 1;       assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.stats_busy = 1; assert(fwu_policy(&g, &TM) == FWU_WAIT);
+
+    // Review focus 5: a dev build and another key's build never report, auto-update on or
+    // off; a bench build with a server of its own does.
+    g = in; g.running_release = 0; assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.key_ok = 0;          assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.key_ok = 0; g.auto_on = 0; assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.key_ok = 0; g.running_release = 0; g.stats_any_build = 1;
+    assert(fwu_policy(&g, &TM) == FWU_STATS);
+
+    // A job 300 s ago is too recent; 600 s ago is idle enough.
+    g = in; g.last_job_s = in.now_s - 300; assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g = in; g.last_job_s = in.now_s - 600; assert(fwu_policy(&g, &TM) == FWU_STATS);
+
+    // Sent at 650: the next is a day later. One that failed comes back in an hour.
+    in.last_stats_s = base + 650;
+    in.now_s = base + 651;             assert(fwu_policy(&in, &TM) == FWU_WAIT);
+    in.last_check_s = base + 650 + 86000;   // the next day's check is done
+    in.now_s = base + 650 + 86399;     assert(fwu_policy(&in, &TM) == FWU_WAIT);
+    in.now_s = base + 650 + 86400;     assert(fwu_policy(&in, &TM) == FWU_STATS);
+    g = in; g.stats_failed = 1;
+    g.now_s = base + 650 + 3599;       assert(fwu_policy(&g, &TM) == FWU_WAIT);
+    g.now_s = base + 650 + 3600;       assert(fwu_policy(&g, &TM) == FWU_STATS);
+
+    // An install that is due goes ahead of a report.
+    g = in; g.known_newer = 1;         assert(fwu_policy(&g, &TM) == FWU_INSTALL);
+}
+
 int main(void)
 {
     ver("v1.2.3", 1, 1, 2, 3);
@@ -194,6 +250,8 @@ int main(void)
     urls();
     policy(0);
     policy(60LL * 86400);           // past the 49.7 days a 32-bit ms clock lasts
+    stats(0);
+    stats(60LL * 86400);
 
     printf("fw_update: ok\n");
     return 0;

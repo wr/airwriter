@@ -6,6 +6,7 @@
 #include "fw_update_core.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
@@ -23,6 +24,7 @@
 #include "led_grid.h"
 #include "ota_health.h"
 #include "settings.h"
+#include "stats.h"
 #include "auth.h"
 #include "sdkconfig.h"
 
@@ -65,6 +67,8 @@ static int     s_check_failed, s_install_tried;
 static int     s_auto;
 static key_t_  s_key = KEY_UNSIGNED;
 static int     s_updating;              // an install or an upload holds the job lock
+static int64_t s_last_stats_s = -1;     // W-1161: the last statistics report tried
+static int     s_stats_failed;
 
 // A request from the web page, for the task.
 static int  s_req_check, s_req_install;
@@ -506,6 +510,68 @@ fail:
     release();
 }
 
+// ------------------------------------------------------------- statistics
+// W-1161: the day's report (stats.h), a POST of under 2 KB. The server's
+// answer is today's day number; with it, what was sent comes off the counts.
+// Anything else leaves them as they were, to go again in an hour. Nothing of
+// the report is logged.
+
+#define STATS_URL_DEFAULT "https://stats.airwriter.wells.ee/ingest"
+#define STATS_TIMEOUT_MS  10000
+
+// A bench build names a server of its own (a local wrangler dev) and reports
+// to it whatever its version and key.
+static int stats_bench(void)
+{
+    return strcmp(CONFIG_AIRWRITER_STATS_URL, STATS_URL_DEFAULT) != 0;
+}
+
+static void do_stats(void)
+{
+    static stats_t sent;                // only this task comes here
+    const char *why = NULL;
+    esp_err_t err = ESP_OK;
+    int status = 0;
+    char *body = malloc(STATS_BODY_MAX);
+    int n = body ? stats_report_begin(esp_app_get_description()->version,
+                                      s_cfg.board ? s_cfg.board : "", body, STATS_BODY_MAX, &sent)
+                 : -1;
+    if (!body) why = "no memory";
+    else if (n < 0) why = "nothing to send";
+    else {
+        esp_http_client_config_t hc;
+        http_cfg(&hc, CONFIG_AIRWRITER_STATS_URL);
+        hc.timeout_ms = STATS_TIMEOUT_MS;
+        hc.keep_alive_enable = false;
+        hc.method = HTTP_METHOD_POST;
+        hc.event_handler = on_http;
+        s_body_len = 0;
+        esp_http_client_handle_t c = esp_http_client_init(&hc);
+        if (c) {
+            esp_http_client_set_header(c, "Content-Type", "application/json");
+            esp_http_client_set_post_field(c, body, n);
+            err = esp_http_client_perform(c);
+            status = esp_http_client_get_status_code(c);
+            esp_http_client_cleanup(c);
+        } else {
+            err = ESP_ERR_NO_MEM;
+        }
+        s_body[s_body_len] = '\0';
+        uint32_t day = 0;
+        if (err != ESP_OK)                          why = "no answer";
+        else if (status != 200)                     why = "refused";
+        else if (!stats_parse_day(s_body, &day))    why = "an answer with no day";
+        else stats_report_done(&sent, day);
+    }
+    free(body);
+    if (why) ESP_LOGW(TAG, "stats: not sent, %s (%s, HTTP %d)", why, esp_err_to_name(err), status);
+    else     ESP_LOGI(TAG, "stats: sent, %d bytes", n);
+    LOCK();
+    s_last_stats_s = now_s();
+    s_stats_failed = why != NULL;
+    UNLOCK();
+}
+
 static fwu_inputs_t inputs(void)
 {
     const char *app_ver = esp_app_get_description()->version;
@@ -519,6 +585,11 @@ static fwu_inputs_t inputs(void)
         .newer_rolled_back = s_latest[0] && !strcmp(s_latest, ota_health_rolled_back()),
         .install_tried = s_install_tried,
         .check_failed = s_check_failed,
+        .stats_on = stats_is_on(),
+        .stats_any_build = stats_bench(),
+        .stats_failed = s_stats_failed,
+        .stats_busy = s_updating || (s_cfg.job_busy && s_cfg.job_busy()),
+        .last_stats_s = s_last_stats_s,
         .now_s = now_s(),
         .joined_s = s_joined_s,
         .last_check_s = s_last_check_s,
@@ -551,8 +622,10 @@ static void task(void *arg)
         else switch (fwu_policy(&in, &tm)) {
             case FWU_CHECK:   do_check(); break;
             case FWU_INSTALL: do_install("", 1); break;
+            case FWU_STATS:   do_stats(); break;
             default: break;
         }
+        stats_tick();                   // W-1161: the counts, saved while no job is on
     }
 }
 

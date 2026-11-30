@@ -165,7 +165,7 @@ int fwu_asset_url(char *out, size_t cap, const char *repo, const char *tag, cons
     return n > 0 && (size_t)n < cap;
 }
 
-fwu_action_t fwu_policy(const fwu_inputs_t *in, const fwu_timing_t *tm)
+static fwu_action_t update_action(const fwu_inputs_t *in, const fwu_timing_t *tm)
 {
     if (!in->auto_on || in->setup_mode || !in->key_ok || in->joined_s < 0) return FWU_WAIT;
 
@@ -181,4 +181,25 @@ fwu_action_t fwu_policy(const fwu_inputs_t *in, const fwu_timing_t *tm)
     // been idle all along.
     int64_t idle = in->now_s - (in->last_job_s < 0 ? 0 : in->last_job_s);
     return idle >= tm->idle_s ? FWU_INSTALL : FWU_WAIT;
+}
+
+static int stats_due(const fwu_inputs_t *in, const fwu_timing_t *tm)
+{
+    if (!in->stats_on || in->setup_mode || in->joined_s < 0 || in->on_trial || in->busy ||
+        in->stats_busy)
+        return 0;
+    if (!in->stats_any_build && !(in->key_ok && in->running_release)) return 0;
+    int64_t idle = in->now_s - (in->last_job_s < 0 ? 0 : in->last_job_s);
+    if (idle < tm->idle_s) return 0;
+    int64_t due = in->last_stats_s < 0
+        ? in->joined_s + tm->first_s
+        : in->last_stats_s + (in->stats_failed ? tm->retry_s : tm->interval_s);
+    return in->now_s >= due;
+}
+
+fwu_action_t fwu_policy(const fwu_inputs_t *in, const fwu_timing_t *tm)
+{
+    fwu_action_t a = update_action(in, tm);
+    if (a != FWU_WAIT) return a;
+    return stats_due(in, tm) ? FWU_STATS : FWU_WAIT;
 }

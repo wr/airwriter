@@ -513,3 +513,17 @@ dialog::backdrop{background:var(--scrim)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}
   .scanning svg *{opacity:1}}
+
+/* W-1161: the page's one checkbox, Share anonymous statistics, on setup's Wi-Fi step and in
+   About. A key-style box, the accent when checked, a label and one small line. */
+.chk{display:flex;gap:10px;align-items:flex-start;margin:0 12px;cursor:pointer}
+.chk input{appearance:none;-webkit-appearance:none;flex:none;width:17px;height:17px;margin:1px 0 0;border-radius:var(--r-ctl);
+  background:var(--key);box-shadow:0 0 0 1px var(--key-edge),inset 0 1px 0 var(--key-hi);display:grid;place-items:center;cursor:pointer}
+.chk input:checked{background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.chk input:checked:after{content:'';width:9px;height:5px;margin-top:-2px;border:solid var(--on-accent);border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.chk input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chk small{display:block;color:var(--fg2);font-size:var(--t-small)}
+.chk a{color:inherit}
+body.setupmode .chk{font-size:17px}
+body.setupmode .chk small{font-size:14px}
+body.setupmode .chk input{width:20px;height:20px;margin-top:2px}

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "airwriter-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  // No *.workers.dev address: the rate limit (README) is on the custom domain
+  // alone.
+  "workers_dev": false,
+
+  // Made with: wrangler d1 create airwriter_stats. A deployment of your own
+  // needs its own: paste the database_id that prints here, then run the schema
+  // (README).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "airwriter_stats",
+      "database_id": "89867d29-e4b3-4e82-8a82-05f7b9f756f5"
+    }
+  ],
+
+  // AirWriters post here and the public page fetches from here. wells.ee has
+  // to be a Cloudflare zone; the deploy makes the DNS record and certificate.
+  "routes": [
+    { "pattern": "stats.airwriter.wells.ee", "custom_domain": true }
+  ]
+}

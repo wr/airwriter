@@ -417,6 +417,9 @@ static esp_err_t general_post(httpd_req_t *req)
     // W-1109: Rainbow status lights, the page's switch.
     int rainbow = json_bool(body, "rainbow");
     if (rainbow >= 0) settings_save_rainbow(rainbow);
+    // W-1161: Share anonymous statistics, the page's one checkbox.
+    int stats = json_bool(body, "stats");
+    if (stats >= 0) settings_save_stats(stats);
     if (th >= 0) settings_save_theme(th);
     int ap = json_bool(body, "airprint"), lt = json_bool(body, "localtalk");
     if (ap >= 0 || lt >= 0) settings_save_switches(ap, lt);
