@@ -502,7 +502,11 @@ Traps already explained in a code comment are listed only when the comment is ea
   more got nothing for 30 s, and the job's closing reset brought it back 70 ms later. Forum
   threads on aging StyleWriters blame power-supply capacitors that brown out when the motors
   start, which a reset does: this one may be that. A page cut short
-  (the board restarting mid-page) leaves it answering nothing but a reset as well.
+  (the board restarting mid-page) leaves it answering nothing but a reset as well. Plugged in
+  while a job's three resets were going out (2026-11-30, W-1230) it answered none of them and
+  the job failed at 53 s; the plain question found it 1 s later. An AirPrint job for a
+  StyleWriter that is not answering resets once and then only asks `1` (SPEC 3.16, the
+  session); the test page and a cleaning keep the three resets.
 
 - **A Color StyleWriter 2500 reads busy whether it is or not** (board 1, 2026-11-07): `1`
   reads 11 from a reset on and 19 once what it was sent is done, idle, cleaning and after `E`

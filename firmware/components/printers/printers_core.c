@@ -1294,6 +1294,26 @@ int pr_port_live_id(const pr_list_t *l, int s)
     return p ? p->id : -1;
 }
 
+// `job` is a port record on socket s: the record a job there was sent to.
+static int job_on_sock(const pr_list_t *l, int s, int job)
+{
+    int i = job > 0 ? pr_index(l, job) : -1;
+    return i >= 0 && l->r[i].where == PR_WHERE_PORT && pr_port_sock(l, &l->r[i]) == s;
+}
+
+int pr_port_live_job(const pr_list_t *l, int s, int job)
+{
+    return job_on_sock(l, s, job) ? job : pr_port_live_id(l, s);
+}
+
+pr_port_say_t pr_port_say_job(const pr_list_t *l, const pr_live_t live[PR_MAX], int id, int job)
+{
+    int i = pr_index(l, id);
+    if (i >= 0 && l->r[i].where == PR_WHERE_PORT && job_on_sock(l, pr_port_sock(l, &l->r[i]), job))
+        return id == job ? PR_PORT_SAY_OWN : PR_PORT_SAY_TAKEN;
+    return pr_port_say(l, live, id);
+}
+
 int pr_port_on(const pr_list_t *l, int s, const pr_live_t live[PR_MAX])
 {
     int on = port_on(l, s, live);

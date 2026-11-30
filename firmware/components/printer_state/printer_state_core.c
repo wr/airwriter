@@ -64,20 +64,26 @@ void ps_post(ps_t *ps, ps_event_t ev, uint64_t now)
     case PS_EV_LINE_READY:
         if (!ps->line_ready) { ps->line_ready = 1; ps->line_since = now; ps->kicked[0] = 0; }
         ps->job_started_low = 0;
+        ps->unheard = 0;
         break;
     case PS_EV_LINE_NOT_READY:
         if (ps->line_ready) { ps->line_ready = 0; ps->line_since = now; }
         break;
     case PS_EV_FAULT_ON:   ps->fault = 1; break;
     case PS_EV_FAULT_OFF:  ps->fault = 0; break;
+    case PS_EV_JOB_UNHEARD: ps->unheard = ps->job; break;
+    case PS_EV_JOB_HEARD:   ps->unheard = 0; break;
     case PS_EV_JOB_START:
         ps->job = 1; ps->failed = 0; ps->cancelled = 0; ps->fault = 0; ps->activity_at = now;
+        ps->unheard = 0;
         ps->job_at = now;
         ps->job_started_low = !ps->line_ready;
         break;
-    case PS_EV_JOB_DONE:   ps->job = 0; ps->fault = 0; break;
-    case PS_EV_JOB_CANCELLED: ps->job = 0; ps->fault = 0; ps->cancelled = 1; break;
-    case PS_EV_JOB_FAILED: ps->job = 0; ps->fault = 0; ps->failed = 1; ps->failed_at = now; break;
+    case PS_EV_JOB_DONE:   ps->job = 0; ps->fault = 0; ps->unheard = 0; break;
+    case PS_EV_JOB_CANCELLED: ps->job = 0; ps->fault = 0; ps->unheard = 0; ps->cancelled = 1; break;
+    case PS_EV_JOB_FAILED:
+        ps->job = 0; ps->fault = 0; ps->unheard = 0; ps->failed = 1; ps->failed_at = now;
+        break;
     case PS_EV_ACTIVITY:   ps->activity_at = now; break;
     }
 }
@@ -99,6 +105,8 @@ static ps_state_t derive(const ps_t *ps, uint64_t now)
     if (!ps->out || now - ps->out_at < ps->tm.boot_out_ms) return PS_BOOTING;
     if (ps->setup)    return PS_SETUP;
     if (!ps->wifi_up) return PS_JOINING;
+    // A job held for a printer that has not answered: no printer is there to show.
+    if (ps->job && ps->unheard) return PS_OFFLINE;
     uint64_t low_for = ps->line_ready ? 0 : now - ps->line_since;
     // Mid-page the ImageWriter drops the line constantly, so attention waits
     // 30 s. A line already down when the job began means no printer (after an

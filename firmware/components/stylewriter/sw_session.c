@@ -584,17 +584,41 @@ static int reset_and_status(sw_session_t *s, uint8_t *s1)
     return query(s, '1', s1);
 }
 
+// The job was taken with no printer showing itself (cfg.await_ms). One reset, which wakes a
+// 2500 that is there and dark, then `1` a second at a time and nothing else: resets sent
+// into a printer as it is plugged in have left it dark for the rest of the job (board 1,
+// 2026-11-30). SW_OK with its answer in *s1 and *late set when it came more than 10 s after
+// the reset: that printer turned up since and has not been reset.
+static int await_printer(sw_session_t *s, uint8_t *s1, int *late)
+{
+    s->touched = 1;
+    if (write_reset(&s->o)) { show(s, SWS_OFFLINE); return SW_E_SILENT; }
+    s->o.sleep_ms(s->o.ctx, SETTLE_MS);
+    const uint32_t t0 = ms(s);
+    for (;;) {
+        int r = ask_once(&s->o, '1', s1, IDLE_ANSWER_MS);
+        if (r < 0) { show(s, SWS_OFFLINE); return SW_E_SILENT; }
+        uint32_t waited = ms(s) - t0;
+        if (r) { s->last_heard = ms(s); *late = waited >= SETTLE_LONG_MS; return SW_OK; }
+        if (cancelled(s)) return cancel_out(s);
+        if (waited >= s->cfg.await_ms) { show(s, SWS_OFFLINE); return SW_E_SILENT; }
+    }
+}
+
 int sw_session_begin(sw_session_t *s)
 {
     if (!s || s->begun || s->aborted) return SW_E_FAULT;
     sw_model_t m = s->cfg.model;
     s->last_heard = s->active_from = ms(s);
-    show(s, SWS_PRINTING);
 
-    // Reset, settle, and the first look at the printer: `1` and `2` clear.
+    // Reset, settle, and the first look at the printer: `1` and `2` clear. Nothing is said of
+    // the printer until it has answered: a job sent to a printer that is not there must not
+    // read as one printing.
     uint8_t s1, s2, b, h = 0;
-    int rc = reset_and_status(s, &s1);
-    if (rc) return rc;
+    int rc, late = 1;
+    if (s->cfg.await_ms && (rc = await_printer(s, &s1, &late))) return rc;
+    if (late && (rc = reset_and_status(s, &s1))) return rc;
+    show(s, SWS_PRINTING);
     if ((rc = query(s, '2', &s2))) return rc;
     if ((rc = clear_loop(s, 1, s1, s2))) return rc;
 
@@ -777,7 +801,7 @@ int sw_clean(const sw_ops_t *o, sw_model_t m)
     if (!ops_ok(o) || !sp) return SW_E_MODEL;
     if (!sp->cleans) return SW_E_FAULT;                    // the original has none (job.rs:70-78)
     sw_session_t s;                                        // no frames to hold: a few hundred bytes
-    const sw_job_cfg_t c = { m, 4, 0, STALL_MS };
+    const sw_job_cfg_t c = { m, 4, 0, STALL_MS, 0 };
     init(&s, o, &c, NULL, 0);
     s.clean = 1;
     int rc = sw_session_begin(&s);

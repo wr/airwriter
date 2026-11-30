@@ -394,6 +394,14 @@ int  pr_port_on(const pr_list_t *l, int s, const pr_live_t live[PR_MAX]);
 // offline is the wiki's Offline troubleshooting row's.
 typedef enum { PR_PORT_SAY_OWN, PR_PORT_SAY_TAKEN, PR_PORT_SAY_OFFLINE } pr_port_say_t;
 pr_port_say_t pr_port_say(const pr_list_t *l, const pr_live_t live[PR_MAX], int id);
+// While a job is at socket s for port record `job` (a phone's, a test page, a cleaning, a
+// Mac's through the StyleWriter adapter), or its failure still shows, the port's state is that
+// record's, whichever record answered last: a job taken on a quiet port shows on the printer
+// it was sent to, never on the oldest record. pr_port_live_job is pr_port_live_id's then, and
+// pr_port_say_job pr_port_say's: OWN for the job's record, TAKEN for the socket's others.
+// With `job` 0, or not a port record on that socket, both are the ones above.
+int  pr_port_live_job(const pr_list_t *l, int s, int job);
+pr_port_say_t pr_port_say_job(const pr_list_t *l, const pr_live_t live[PR_MAX], int id, int job);
 // W-1116: the name vintage Macs see for the printer port (the node's own NBP name) and the
 // queue name at boot: the oldest ImageWriter record's (pr_offers' one port offer, fixed across
 // swaps so a Chooser selection keeps working), else the oldest port record's, else

@@ -27,6 +27,9 @@ typedef struct {
     // The port's record is a StyleWriter: the link J2 goes back to after a question.
     // NULL: it is not.
     int  (*record_is_sw)(void);
+    // The printer was not showing itself when the job now beginning was taken: its session
+    // waits for it to turn up (sw_job_cfg_t.await_ms). Optional.
+    int  (*unheard)(void);
     // The printer's state changed (sw_session.h's sw_state_t), during a job, a cleaning or
     // any session the board runs. From whichever task runs the session: the rip task for a
     // job's begin and end, the printer task for its pages, the cleaning's own. Keep it short.

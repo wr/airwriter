@@ -2852,6 +2852,19 @@ static void test_port_say(void)
     CHECK_EQ_INT(pr_port_say(&L, live, iw), PR_PORT_SAY_OFFLINE);
     CHECK_EQ_INT(pr_port_say(&L, live, lw), PR_PORT_SAY_OWN);    // not the port's
     CHECK_EQ_INT(pr_port_say(&L, live, 99), PR_PORT_SAY_OWN);
+    // A job taken for the II on that quiet port: the port's state is the II's while it runs
+    // and while its failure shows, and the LQ, which answered last, is the one offline. A job
+    // id that is no port record changes nothing.
+    CHECK_EQ_INT(pr_port_live_job(&L, 0, iw), iw);
+    CHECK_EQ_INT(pr_port_say_job(&L, live, iw, iw), PR_PORT_SAY_OWN);
+    CHECK_EQ_INT(pr_port_say_job(&L, live, lq, iw), PR_PORT_SAY_TAKEN);
+    CHECK_EQ_INT(pr_port_say_job(&L, live, lw, iw), PR_PORT_SAY_OWN);
+    for (int job = 0; job < 3; job++) {
+        int none = job == 0 ? 0 : job == 1 ? lw : 99;
+        CHECK_EQ_INT(pr_port_live_job(&L, 0, none), lq);
+        CHECK_EQ_INT(pr_port_say_job(&L, live, lq, none), PR_PORT_SAY_OWN);
+        CHECK_EQ_INT(pr_port_say_job(&L, live, iw, none), PR_PORT_SAY_OFFLINE);
+    }
     // The LQ is there: the port is taken for the II, whatever the LQ is called.
     live[pr_index(&L, lq)].present = 1;
     CHECK_EQ_INT(pr_port_on(&L, 0, live), lq);

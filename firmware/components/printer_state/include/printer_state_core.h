@@ -34,6 +34,12 @@ typedef enum {
     // ImageWriter that is not ready), and a job starting or ending clears it.
     PS_EV_FAULT_ON,         // the printer holds the job with a fault
     PS_EV_FAULT_OFF,        // and it cleared
+    // A job was taken for a printer that answers for itself (a StyleWriter, a QuickDraw
+    // LaserWriter) and has not answered: posted right after JOB_START. Until LINE_READY says
+    // it has, the job is held out of sight: the state is Offline, never Printing or Attention,
+    // so nothing reads as a printer that is there. The job's end shows as any job's does.
+    PS_EV_JOB_UNHEARD,
+    PS_EV_JOB_HEARD,          // that printer's first answer, where no LINE_READY says it
 } ps_event_t;
 
 typedef struct {
@@ -74,6 +80,7 @@ typedef struct {
     uint8_t     fresh;             // PS_EV_WIFI_FRESH: Wi-Fi was just saved
     uint8_t     setup, wifi_up, line_ready, job, failed, ap_stations, greeted;
     uint8_t     fault;             // PS_EV_FAULT_ON, until FAULT_OFF or the job's start or end
+    uint8_t     unheard;           // PS_EV_JOB_UNHEARD, until JOB_HEARD, LINE_READY or the job's start or end
     uint8_t     job_started_low;   // the line was down when this job began: no printer to wait for
     uint8_t     cable;             // PS_CABLE_*, the last test's result, or 0
     uint8_t     cancelled;         // the last job was cancelled, not finished

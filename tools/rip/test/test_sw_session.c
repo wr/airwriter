@@ -52,6 +52,7 @@ typedef struct {
     uint32_t done_at;                      // when 08 comes on, with shows_done
     int silent;
     uint32_t silent_at;                    // goes silent at this time (0: never)
+    uint32_t absent_until;                 // not there until this time: hears nothing, says nothing
     uint32_t deaf_until, settle_ms;
     int b_ov;                              // B reads this, within [b_ov_from, b_ov_to), when >= 0
     uint32_t b_ov_from, b_ov_to;
@@ -235,7 +236,7 @@ static void g_done(void)
 static void fake_byte(uint8_t b)
 {
     uint32_t t = now_ms();
-    if (F.silent || (F.silent_at && t >= F.silent_at)) return;
+    if (F.silent || (F.silent_at && t >= F.silent_at) || t < F.absent_until) return;
     if (t < F.deaf_until) {                // settling: only the reset gets through
         if (b == 0xFF) F.nff++;
         else { if (F.nff >= 3 && b == 'I') do_reset(); F.nff = 0; }
@@ -361,7 +362,7 @@ static sw_ops_t ops(void)
 static sw_session_t *session(sw_model_t m, int quality, int colour_job, uint32_t stall_ms)
 {
     sw_ops_t o = ops();
-    sw_job_cfg_t c = { m, quality, colour_job, stall_ms };
+    sw_job_cfg_t c = { m, quality, colour_job, stall_ms, 0 };
     return sw_session_new(&o, &c);
 }
 
@@ -921,6 +922,46 @@ static void test_silent(void)
     CHECK(now_ms() - t0 >= 50000 && now_ms() - t0 <= 56000);
     CHECK_EQ_INT(F.st[F.nst - 1], SWS_OFFLINE);
     sw_session_free(s);
+
+    // A job taken with no printer showing itself (await_ms): one reset, then `1` a second at
+    // a time and no reset more. Nothing in 48 s: the job is given up, in about 50 s as before,
+    // and the printer was never said to be printing.
+    {
+        sw_ops_t o = ops();
+        sw_job_cfg_t c = { SW_C2500, 4, 1, 600000, 48000 };
+        fake_init(SW_C2500, 1);
+        F.silent = 1;
+        s = sw_session_new(&o, &c);
+        t0 = now_ms();
+        CHECK_EQ_INT(sw_session_begin(s), SW_E_SILENT);
+        CHECK(now_ms() - t0 >= 49000 && now_ms() - t0 <= 52000);
+        int resets = 0;
+        for (size_t i = 0; i + 5 <= F.rn; i++)
+            resets += !memcmp(F.raw + i, "\x00\xFF\xFF\xFF\x49", 5);
+        CHECK_EQ_INT(resets, 1);
+        CHECK_EQ_INT(F.nst, 1);
+        CHECK_EQ_INT(F.st[0], SWS_OFFLINE);
+        sw_session_free(s);
+        // Plugged in 20 s into the wait: it answers the next `1`, is reset as any job's printer
+        // is, since it never had the first, and the job begins; printing is said only then.
+        fake_init(SW_C2500, 1);
+        F.absent_until = now_ms() + 20000;
+        s = sw_session_new(&o, &c);
+        t0 = now_ms();
+        CHECK_EQ_INT(sw_session_begin(s), SW_OK);
+        CHECK(now_ms() - t0 >= 20000 && now_ms() - t0 <= 26000);
+        CHECK_EQ_INT(F.resets, 1);
+        CHECK_EQ_INT(F.st[0], SWS_PRINTING);
+        sw_session_free(s);
+        // There all along and dark: the one reset wakes it, and it is not reset again.
+        fake_init(SW_C2500, 1);
+        s = sw_session_new(&o, &c);
+        t0 = now_ms();
+        CHECK_EQ_INT(sw_session_begin(s), SW_OK);
+        CHECK(now_ms() - t0 <= 5000);
+        CHECK_EQ_INT(F.resets, 1);
+        sw_session_free(s);
+    }
 
     // A job that waits two minutes for its next frames (the rip is slow) has not found the
     // printer silent: the clock counts from when it was handed work. A printer that misses
@@ -1652,7 +1693,7 @@ static void test_frames(void)
     sw_session_free(s);
     // a bad model or no ops
     sw_ops_t o = ops();
-    sw_job_cfg_t c = { SW_NONE, 4, 0, 0 };
+    sw_job_cfg_t c = { SW_NONE, 4, 0, 0, 0 };
     CHECK(sw_session_new(&o, &c) == NULL);
     c.model = SW_II;
     CHECK(sw_session_new(NULL, &c) == NULL);

@@ -533,13 +533,20 @@ static pr_live_t s_live[PR_MAX];
 
 static int n_socks(void) { return s_l->n_ports > 1 ? 2 : 1; }
 
+// The record socket k's job was sent to (cfg.port_job), 0 for none.
+static int sock_job(int k)
+{
+    return s_cfg.port_job ? s_cfg.port_job(k) : 0;
+}
+
 // Every record's live state; each socket's from main, to the one record it belongs to
-// (pr_port_live_id, W-1116): every other port record is offline. Under s_mu.
+// (pr_port_live_job: the record its job was sent to, else pr_port_live_id, W-1116): every
+// other port record is offline. Under s_mu.
 static void live_fill(void)
 {
     memset(s_live, 0, sizeof s_live);
     for (int k = 0; k < n_socks(); k++) {
-        int i = pr_index(s_l, pr_port_live_id(s_l, k));
+        int i = pr_index(s_l, pr_port_live_job(s_l, k, sock_job(k)));
         if (i >= 0 && s_cfg.port_live) s_cfg.port_live(k, &s_live[i]);
     }
     for (int i = 0; i < s_l->n; i++) {
@@ -1080,7 +1087,7 @@ int printers_port_slots(printers_port_slot_t out[], int max)
         s->id = r->id;
         s->kind = r->kind;
         s->model = r->model;
-        s->say = (uint8_t)pr_port_say(s_l, s_live, r->id);
+        s->say = (uint8_t)pr_port_say_job(s_l, s_live, r->id, sock_job(s->sock));
     }
     unlock();
     return n;

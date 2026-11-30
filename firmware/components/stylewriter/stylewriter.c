@@ -332,6 +332,10 @@ static int job_rip_begin(void *ctx)
     return cart && sw_spec(s_job.model)->colour;
 }
 
+// How long a job taken for a printer that was not showing itself waits for it to turn up:
+// with the reset's 2 s, the 50 s a silent start took before.
+#define AWAIT_MS 48000
+
 int stylewriter_job_begin(sw_model_t m, int quality, ht_algo_t dither, int gain,
                           job_pipe_target_t *t)
 {
@@ -342,7 +346,8 @@ int stylewriter_job_begin(sw_model_t m, int quality, ht_algo_t dither, int gain,
     if (swapped()) return -1;
     s_cancel = 0;
     const sw_job_cfg_t jc = { .model = m, .quality = quality, .colour_job = sp->colour,
-                              .stall_ms = CONFIG_AIRWRITER_STALL_ABORT * 1000u };
+                              .stall_ms = CONFIG_AIRWRITER_STALL_ABORT * 1000u,
+                              .await_ms = s_cfg.unheard && s_cfg.unheard() ? AWAIT_MS : 0 };
     s_job.s = sw_session_new(&k_ops, &jc);
     if (!s_job.s) {
         ESP_LOGE(TAG, "no memory for the session");

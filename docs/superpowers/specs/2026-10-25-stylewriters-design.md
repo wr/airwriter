@@ -5,6 +5,12 @@
 `W-1102 QuickDraw LaserWriters on the printer port (Personal LaserWriter LS/300, Select 300)`.
 Reverses the StyleWriter cut in `2026-08-04-printer-support-scope-design.md`.
 
+**Amended 2026-11-30** by `W-1230 A job to a printer that isn't there shows Printing, on the
+wrong printer`: an AirPrint job to a StyleWriter that is not answering waits about 50 s for it
+with one reset and `1` once a second, showing Offline, and prints when it answers. Wells chose
+this over failing in a few seconds. Board 1's 2500, plugged in during the wait, printed; under
+the three resets it had not. SPEC 3.16 has the sequence.
+
 **Amended 2026-11-24** by `W-1193 Vintage Macs print to a StyleWriter through AirWriter, as
 Apple's network adapter shared one (ADSP)`: phase 2 is being built, and its section below is
 rewritten for what changed after 2026-10-25. Each shared StyleWriter gets a listening socket of
