@@ -195,7 +195,7 @@ Tables, each keyed by day: `totals_daily` (`active`, `new`, `weekly`, `monthly`,
 
 ### The public page
 
-airwriter.wells.ee/stats, in the landing page's look.
+airwriter.wells.ee/stats.
 
 **Amended 2026-11-30** (`W-1231 Statistics: a public page at airwriter.wells.ee/stats`): v0.6.0
 shipped About's **Learn More…** before the landing page had a repo, so the Worker draws the
@@ -203,8 +203,13 @@ page itself (`stats-worker/src/page.js`) on a second hostname, airwriter.wells.e
 totals `stats.json` gives. It shows real numbers or zeros, never samples, runs no script and
 loads nothing. `/` there goes to the shop's AirWriter page, and `/ingest` answers only on
 stats.airwriter.wells.ee, where the rate limit is. When the landing page has a repo it takes
-the hostname and the page moves there. Its headline type is the mock's Apple Garamond where a
-reader has it installed, a system serif otherwise, until the landing page's type is picked.
+the hostname and the page moves there. Its look is the settings page's Platinum, light or dark
+with the reader's device, not the landing page's dark room: Wells turned the mock's look down
+on the built page (type too big, the text adrift on black, too much room given to what is and
+isn't shared, no way back to AirWriter). So it has a bar of links (AirWriter, Shop, Wiki,
+GitHub), boxes as the settings page has, and one line on where the counts come from, linking
+to `stats-worker/README.md` for what is kept. Titles are Apple Garamond where a reader has it
+installed, a system serif otherwise.
 The plan before this: in the landing page's repo, built as Mojito's is, static with sample
 numbers baked in and replaced by `stats.json` when the fetch succeeds.
 
@@ -212,8 +217,8 @@ numbers baked in and replaced by `stats.json` when the fetch succeeds.
 - **Printers:** a row per model, most pages first: the model, how it connects, AirWriters that
   have printed on it, pages.
 - **Bars:** firmware versions and boards, each on its own. Nothing is cross-tabulated.
-- **What's shared:** the list above in plain words, what is never sent, where the checkbox is,
-  and a link to `stats-worker/` and the firmware that builds the report.
+- **What's shared:** one line naming the checkbox, with a link to `stats-worker/README.md`
+  for what is kept and what never is (W-1231; lists of both before it).
 - **Not shown:** failures in any form, and "Other LaserWriter" names.
 
 With a handful of boards the page shows small numbers; no long-tail trim, because a model on

@@ -47,7 +47,7 @@ test("with no reports the page says so and draws no empty section", () => {
   const html = renderPage(empty());
   assert.match(html, /<b>0<\/b><span class=small>AirWriters printing this month/);
   assert.match(html, /No reports yet\./);
-  assert.doesNotMatch(html, /<h3>Version<\/h3>|<h3>Board<\/h3>|<table>/);
+  assert.doesNotMatch(html, /<h2>Version<\/h2>|<h2>Board<\/h2>|<table>/);
   assert.doesNotMatch(html, /undefined|NaN|null/);
 });
 
@@ -89,4 +89,12 @@ test("nothing from the totals reaches the page as markup", () => {
 test("the page runs no script and loads nothing", () => {
   const html = renderPage(totals());
   assert.doesNotMatch(html, /<script|<link|<img|<iframe|url\(|@import|src=/);
+});
+
+test("the page links back to AirWriter, and says where its counts come from in one line", () => {
+  const html = renderPage(totals());
+  assert.match(html, /<a class=home href="https:\/\/shop\.wells\.ee\/products\/airwriter">AirWriter<\/a>/);
+  assert.match(html, /href="https:\/\/github\.com\/wr\/airwriter\/wiki">Wiki</);
+  assert.equal(html.match(/<p class=small>/g).length, 1);
+  assert.match(html, /stats-worker#readme">What’s counted<\/a>/);
 });
