@@ -293,7 +293,7 @@ http://192.168.4.1/.
   report and when the task sends, and that no record's name reaches a report;
   `cd stats-worker && node --test` holds the server's counting, its page and which hostname
   answers what, and fails if its list of port
-  models differs from the firmware's. To watch a board report, a bench build with
+  models or its LaserWriter icons differ from the firmware's. To watch a board report, a bench build with
   `CONFIG_AIRWRITER_STATS_URL` at a local `wrangler dev` (`stats-worker/README.md`); its log
   says `stats: sent`.
 - **Log:** `make -C tools/rip test` holds the rings, the reader and the name removal, and fails

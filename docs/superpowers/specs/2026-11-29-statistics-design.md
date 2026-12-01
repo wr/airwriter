@@ -201,7 +201,9 @@ airwriter.wells.ee/stats.
 shipped About's **Learn More…** before the landing page had a repo, so the Worker draws the
 page itself (`stats-worker/src/page.js`) on a second hostname, airwriter.wells.ee, from the
 totals `stats.json` gives. It shows real numbers or zeros, never samples, runs no script and
-loads nothing. `/` there goes to the shop's AirWriter page, and `/ingest` answers only on
+loads only its own pictures: Apple's icon beside each printer and the AirWriter beside its name
+in the bar, which `stats-worker/assets.mjs` copies out of the firmware's icons and the settings
+page's sources before a deploy (Wells asked for pictures on the built page). `/` there goes to the shop's AirWriter page, and `/ingest` answers only on
 stats.airwriter.wells.ee, where the rate limit is. When the landing page has a repo it takes
 the hostname and the page moves there. Its look is the settings page's Platinum, light or dark
 with the reader's device, not the landing page's dark room: Wells turned the mock's look down
@@ -214,8 +216,8 @@ The plan before this: in the landing page's repo, built as Mojito's is, static w
 numbers baked in and replaced by `stats.json` when the fetch succeeds.
 
 - **Tiles:** AirWriters printing (this month), pages printed (all time), printer models in use.
-- **Printers:** a row per model, most pages first: the model, how it connects, AirWriters that
-  have printed on it, pages.
+- **Printers:** a row per model, most pages first: its icon, the model, AirWriters that have
+  printed on it (the **Devices** column), pages. How it connects isn't shown (W-1231).
 - **Bars:** firmware versions and boards, each on its own. Nothing is cross-tabulated.
 - **What's shared:** one line naming the checkbox, with a link to `stats-worker/README.md`
   for what is kept and what never is (W-1231; lists of both before it).

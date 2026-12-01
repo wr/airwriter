@@ -5,7 +5,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { readFileSync, existsSync } from "node:fs";
+
 import { renderPage } from "../src/page.js";
+import {
+  PORT_MODELS, APPLETALK_MODELS, OTHER_APPLETALK, PORT_ICONS, LW_ICONS, LW_ICON_OTHER, iconFor,
+} from "../models.js";
+import { icons, iconFile } from "../assets.mjs";
 
 const totals = () => ({
   generatedAt: "2026-11-30T00:00:00.000Z",
@@ -23,13 +29,16 @@ const empty = () => ({
   pages: 0, jobs: 0, models: 0, printers: [], versions: [], boards: [],
 });
 
-test("the page shows the totals, each printer and how it connects", () => {
+test("the page shows the totals and each printer with its icon", () => {
   const html = renderPage(totals());
   assert.match(html, /<b>4<\/b><span class=small>AirWriters printing this month/);
   assert.match(html, /<b>2,752<\/b><span class=small>pages printed/);
   assert.match(html, /<b>2<\/b><span class=small>printer models in use/);
-  assert.match(html, /ImageWriter II<small>Printer port<\/small>/);
-  assert.match(html, /LaserWriter IIg<small>AppleTalk<\/small>/);
+  assert.match(html, /<img src="\/img\/icon\.png" width=32 height=32 alt="">ImageWriter II<\/div><\/td>/);
+  assert.match(html, /<img src="\/img\/lw2\.png" width=32 height=32 alt="">LaserWriter IIg<\/div><\/td>/);
+  assert.match(html, /<th>Model<\/th><th>Devices<\/th><th>Pages<\/th>/);
+  // How a printer connects isn't shown.
+  assert.doesNotMatch(html, /Printer port|AppleTalk/);
   // The longest bar is the model with the most pages; the rest are its share.
   assert.match(html, /<td class=n>2,140<\/td><td class=b><i style="width:100\.0%">/);
   assert.match(html, /<td class=n>612<\/td><td class=b><i style="width:28\.6%">/);
@@ -82,19 +91,46 @@ test("nothing from the totals reaches the page as markup", () => {
   t.boards[0].value = `<i>`;
   t.pages = `<svg>`;
   const html = renderPage(t);
-  assert.doesNotMatch(html, /<script|<img|<svg|onmouseover="x"/);
+  assert.doesNotMatch(html, /<script|<svg|onmouseover="x"|<img(?! src="\/img\/[a-z0-9]+\.(png|webp)" width=\d+ height=\d+ alt="">)/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
-test("the page runs no script and loads nothing", () => {
+test("the page runs no script and loads only its own pictures", () => {
   const html = renderPage(totals());
-  assert.doesNotMatch(html, /<script|<link|<img|<iframe|url\(|@import|src=/);
+  assert.doesNotMatch(html, /<script|<link|<iframe|url\(|@import/);
+  for (const m of html.matchAll(/src=("[^"]*"|\S+)/g)) {
+    assert.match(m[1], /^"\/img\/[a-z0-9]+\.(png|webp)"$/);
+  }
 });
 
 test("the page links back to AirWriter, and says where its counts come from in one line", () => {
   const html = renderPage(totals());
-  assert.match(html, /<a class=home href="https:\/\/shop\.wells\.ee\/products\/airwriter">AirWriter<\/a>/);
+  assert.match(html, /<a class=home href="https:\/\/shop\.wells\.ee\/products\/airwriter"><img src="\/img\/airwriter\.webp" width=35 height=60 alt="">AirWriter<\/a>/);
   assert.match(html, /href="https:\/\/github\.com\/wr\/airwriter\/wiki">Wiki</);
   assert.equal(html.match(/<p class=small>/g).length, 1);
   assert.match(html, /stats-worker#readme">What’s counted<\/a>/);
+});
+
+// ---- the icons -------------------------------------------------------------
+
+test("every model has an icon, and assets.mjs has the file for each", () => {
+  assert.deepEqual(Object.keys(PORT_ICONS), PORT_MODELS);
+  for (const model of [...PORT_MODELS, ...APPLETALK_MODELS, OTHER_APPLETALK]) {
+    assert.ok(icons().includes(iconFor(model)), model);
+  }
+  for (const name of icons()) assert.ok(existsSync(iconFile(name)), name);
+  assert.equal(iconFor("LaserWriter"), "lw");
+  assert.equal(iconFor("LaserWriter Personal 320"), "lw4600");
+  assert.equal(iconFor("LaserWriter Personal NTR"), "plw");
+  assert.equal(iconFor(OTHER_APPLETALK), LW_ICON_OTHER);
+});
+
+test("the LaserWriters' icons are the firmware's, row for row", () => {
+  const core = readFileSync(
+    new URL("../../firmware/components/printers/printers_core.c", import.meta.url), "utf8");
+  const table = /k_lw_icons\[\] = \{([\s\S]*?)\n\};/.exec(core);
+  assert.ok(table, "k_lw_icons");
+  const rows = [...table[1].matchAll(/\{ "([^"]*)",\s*"([^"]*)" \}/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(LW_ICONS, rows);
+  assert.equal(/#define LW_ICON_OTHER "([^"]*)"/.exec(core)[1], LW_ICON_OTHER);
 });

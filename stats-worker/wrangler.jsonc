@@ -8,6 +8,12 @@
   // alone.
   "workers_dev": false,
 
+  // The page's pictures (W-1231): each printer's icon and the AirWriter, copied
+  // out of the firmware's and the settings page's sources before a deploy or
+  // `wrangler dev`. public/ is never committed.
+  "build": { "command": "node assets.mjs" },
+  "assets": { "directory": "./public" },
+
   // Made with: wrangler d1 create airwriter_stats. A deployment of your own
   // needs its own: paste the database_id that prints here, then run the schema
   // (README).

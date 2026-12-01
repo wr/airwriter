@@ -7,7 +7,7 @@
   "description": "Cloudflare Worker and D1 database for AirWriter's anonymous statistics.",
   "scripts": {
     "test": "node --test",
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --local-upstream localhost",
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create airwriter_stats",
     "db:init:local": "wrangler d1 execute airwriter_stats --local --file=./schema.sql",

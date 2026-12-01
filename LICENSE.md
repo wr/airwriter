@@ -23,9 +23,12 @@ CERN-OHL-S, but please give it a different name and don't use the logo, so nobod
 the original. The same goes for the Wells Workshop name and mark, which the settings page shows in
 its footer (`tools/webui/wells-workshop.svg`) and the main board carries on its back
 (`hardware/airwriter/art/wells-workshop.svg`), and for the render of AirWriter the page uses as its
-mark (`tools/webui/airwriter.webp`).
+mark (`tools/webui/airwriter.webp`), which the statistics page shows too.
 
 ## Third-party material
+
+The statistics page (`stats-worker/`) serves Apple's printer icons below from the firmware's
+copies; `stats-worker/assets.mjs` copies them at deploy and none is committed there.
 
 | Item | Where | Licence / terms |
 |---|---|---|

@@ -14,7 +14,8 @@ Those two answer at stats.airwriter.wells.ee. The Worker has a second hostname f
 
 | Route | |
 |---|---|
-| `GET airwriter.wells.ee/stats` | The public page: the same totals, drawn by the Worker (`src/page.js`). It runs no script and loads nothing. |
+| `GET airwriter.wells.ee/stats` | The public page: the same totals, drawn by the Worker (`src/page.js`). It runs no script and loads only its own pictures. |
+| `GET airwriter.wells.ee/img/*` | The page's pictures: each printer's icon and the AirWriter. `assets.mjs` copies them into `public/` before a deploy; they are never committed here. |
 | `GET airwriter.wells.ee/` | Goes to the shop's AirWriter page, until the landing page is here. |
 
 Anything else is a 404, and `/ingest` on the page's hostname is one too.

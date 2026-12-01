@@ -8,6 +8,8 @@
 // and, on airwriter.wells.ee, the page people read (W-1231):
 //
 //   GET  /stats           the public totals as a page (page.js)
+//   GET  /img/*           its pictures, which Cloudflare serves from public/
+//                         (assets.mjs) before a request reaches this Worker
 //   GET  /                the shop's AirWriter page, until the landing page is here
 //
 // The two hostnames share nothing else: /ingest answers only on the first,
@@ -115,7 +117,7 @@ async function page(env) {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "public, max-age=300",
       "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     },

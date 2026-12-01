@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The public page, airwriter.wells.ee/stats: stats.json's totals as HTML. Pure,
-// so node --test can draw it. It runs no script and loads nothing: the Worker
-// draws the numbers into the markup, and the page's policy (index.js) refuses
-// everything but its own inline style.
+// so node --test can draw it. It runs no script: the Worker draws the numbers
+// into the markup, and the page's policy (index.js) refuses everything but its
+// own inline style and its own pictures (/img, which assets.mjs fills).
+
+import { iconFor } from "../models.js";
 
 const GITHUB = "https://github.com/wr/airwriter";
 const WIKI = GITHUB + "/wiki";
 const SHOP = "https://shop.wells.ee/products/airwriter";
 
-const CONN = { port: "Printer port", appletalk: "AppleTalk" };
 const BOARD = { "rev-a": "Rev A", "2026.11": "2026.11", "2026.11-lc": "LC", other: "Other" };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => (
@@ -31,10 +32,12 @@ body{margin:0;background:var(--bg);color:var(--fg);font:400 15px/1.4 var(--font)
 main{max-width:660px;margin:0 auto;padding:20px 20px 48px;display:flex;flex-direction:column;gap:20px}
 a{color:inherit}
 a:focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:3px}
-nav{display:flex;align-items:baseline;gap:18px;font-size:14px}
+nav{display:flex;align-items:center;gap:18px;font-size:14px}
 nav a{color:var(--fg2);text-decoration:none}
 nav a:hover{color:var(--fg);text-decoration:underline}
-nav .home{margin-right:auto;font:300 22px/1 var(--display);color:var(--fg)}
+nav .home{margin-right:auto;display:flex;align-items:center;gap:10px;font:300 26px/1 var(--display);color:var(--fg)}
+nav .home:hover{text-decoration:none}
+nav .home img{width:35px;height:60px}
 header{padding:14px 0 2px}
 h1{margin:0;font:300 30px/1.1 var(--display);text-wrap:balance}
 header p{margin:6px 0 0;color:var(--fg2)}
@@ -50,7 +53,8 @@ table{width:100%;border-collapse:collapse}
 th{font:400 12px var(--font);color:var(--fg2);text-align:right;padding:9px 14px 7px}
 th:first-child{text-align:left}
 td{padding:9px 14px;border-top:1px solid var(--line);vertical-align:middle}
-td.m small{display:block;font-size:12px;color:var(--fg2)}
+td.m div{display:flex;align-items:center;gap:10px}
+td.m img{flex:none;width:32px;height:32px;image-rendering:pixelated}
 td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.b{width:26%;padding-left:0}
 td.b i{display:block;height:6px;border-radius:3px;background:var(--bar);min-width:3px}
@@ -68,11 +72,11 @@ function printers(rows) {
   const most = Math.max(1, ...rows.map((r) => num(r.pages)));
   const body = rows.map((r) => {
     const width = ((100 * num(r.pages)) / most).toFixed(1);
-    return `<tr><td class=m>${esc(r.model)}<small>${esc(CONN[r.conn] || "")}</small></td>`
+    return `<tr><td class=m><div><img src="/img/${iconFor(r.model)}.png" width=32 height=32 alt="">${esc(r.model)}</div></td>`
       + `<td class=n>${fmt(r.boards)}</td><td class=n>${fmt(r.pages)}</td>`
       + `<td class=b>${num(r.pages) ? `<i style="width:${width}%"></i>` : ""}</td></tr>`;
   }).join("");
-  return `<div class=box><table><tr><th>Model</th><th>AirWriters</th><th>Pages</th><th></th></tr>${body}</table></div>`;
+  return `<div class=box><table><tr><th>Model</th><th>Devices</th><th>Pages</th><th></th></tr>${body}</table></div>`;
 }
 
 // One AirWriter in each: shares of this month's AirWriters.
@@ -100,7 +104,7 @@ export function renderPage(t) {
     + `<meta name=color-scheme content="light dark">`
     + `<meta name=description content="Which vintage Apple printers AirWriters are printing on, counted from anonymous daily reports.">`
     + `<title>AirWriter statistics</title><style>${CSS}</style><main>`
-    + `<nav><a class=home href="${SHOP}">AirWriter</a>`
+    + `<nav><a class=home href="${SHOP}"><img src="/img/airwriter.webp" width=35 height=60 alt="">AirWriter</a>`
     + `<a href="${SHOP}">Shop</a><a href="${WIKI}">Wiki</a><a href="${GITHUB}">GitHub</a></nav>`
     + `<header><h1>Statistics</h1><p>The printers AirWriters are printing on. Updates daily.</p></header>`
     + `<div class="box tiles">`

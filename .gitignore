@@ -31,6 +31,9 @@ tools/ipp/build/
 __pycache__/
 *.pyc
 
+# The statistics page's pictures, copied by stats-worker/assets.mjs
+stats-worker/public/
+
 # macOS
 .DS_Store
 

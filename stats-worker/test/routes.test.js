@@ -31,14 +31,15 @@ const report = {
   body: JSON.stringify({ v: 1, fw: "v0.6.0", board: "rev-a", last: 0, printers: [] }),
 };
 
-test("airwriter.wells.ee/stats is the page, with a policy that loads nothing", async () => {
+test("airwriter.wells.ee/stats is the page, with a policy that loads only its own pictures", async () => {
   for (const path of ["/stats", "/stats/"]) {
     const r = await ask("https://airwriter.wells.ee" + path);
     assert.equal(r.status, 200);
     assert.match(r.headers.get("content-type"), /^text\/html/);
     assert.match(r.headers.get("content-security-policy"), /default-src 'none'/);
     const html = await r.text();
-    assert.match(html, /ImageWriter II<small>Printer port/);
+    assert.match(html, /ImageWriter II<\/div>/);
+    assert.match(r.headers.get("content-security-policy"), /img-src 'self'/);
     assert.match(html, /<b>7<\/b><span class=small>pages printed/);
   }
   assert.equal((await ask("https://airwriter.wells.ee/stats", { method: "HEAD" })).status, 200);
