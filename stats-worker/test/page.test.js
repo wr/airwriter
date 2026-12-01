@@ -107,7 +107,8 @@ test("the page links back to AirWriter, and says where its counts come from in o
   const html = renderPage(totals());
   assert.match(html, /<a class=home href="https:\/\/shop\.wells\.ee\/products\/airwriter"><img src="\/img\/airwriter\.webp" width=35 height=60 alt="">AirWriter<\/a>/);
   assert.match(html, /href="https:\/\/github\.com\/wr\/airwriter\/wiki">Wiki</);
-  assert.equal(html.match(/<p class=small>/g).length, 1);
+  // Two small lines: the wiki's supported printers, and this one.
+  assert.equal(html.match(/<p class=small>/g).length, 2);
   assert.match(html, /stats-worker#readme">What’s counted<\/a>/);
 });
 
@@ -133,4 +134,11 @@ test("the LaserWriters' icons are the firmware's, row for row", () => {
   const rows = [...table[1].matchAll(/\{ "([^"]*)",\s*"([^"]*)" \}/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(LW_ICONS, rows);
   assert.equal(/#define LW_ICON_OTHER "([^"]*)"/.exec(core)[1], LW_ICON_OTHER);
+});
+
+test("under the printers, a line links to the wiki's supported printers", () => {
+  for (const t of [totals(), empty()]) {
+    assert.match(renderPage(t), /<a href="https:\/\/github\.com\/wr\/airwriter\/wiki\/Supported-Printers">Supported printers<\/a>/);
+  }
+  assert.doesNotMatch(renderPage(totals()), /<header><h1>Statistics<\/h1><p>/);
 });

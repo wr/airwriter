@@ -217,7 +217,8 @@ numbers baked in and replaced by `stats.json` when the fetch succeeds.
 
 - **Tiles:** AirWriters printing (this month), pages printed (all time), printer models in use.
 - **Printers:** a row per model, most pages first: its icon, the model, AirWriters that have
-  printed on it (the **Devices** column), pages. How it connects isn't shown (W-1231).
+  printed on it (the **Devices** column), pages. How it connects isn't shown (W-1231). Under
+  them, a line linking to the wiki's Supported Printers page.
 - **Bars:** firmware versions and boards, each on its own. Nothing is cross-tabulated.
 - **What's shared:** one line naming the checkbox, with a link to `stats-worker/README.md`
   for what is kept and what never is (W-1231; lists of both before it).

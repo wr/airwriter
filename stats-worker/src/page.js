@@ -40,7 +40,6 @@ nav .home:hover{text-decoration:none}
 nav .home img{width:35px;height:60px}
 header{padding:14px 0 2px}
 h1{margin:0;font:300 30px/1.1 var(--display);text-wrap:balance}
-header p{margin:6px 0 0;color:var(--fg2)}
 h2{margin:0 0 8px 14px;font:600 13px/1.2 var(--font);color:var(--fg2)}
 .box{background:var(--group);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr)}
@@ -49,6 +48,7 @@ h2{margin:0 0 8px 14px;font:600 13px/1.2 var(--font);color:var(--fg2)}
 .tiles b{display:block;font:300 34px/1.1 var(--display);font-variant-numeric:lining-nums tabular-nums}
 .small{font-size:13px;color:var(--fg2)}
 p.small{margin:0 14px}
+.box+p.small{margin-top:8px}
 table{width:100%;border-collapse:collapse}
 th{font:400 12px var(--font);color:var(--fg2);text-align:right;padding:9px 14px 7px}
 th:first-child{text-align:left}
@@ -106,13 +106,14 @@ export function renderPage(t) {
     + `<title>AirWriter statistics</title><style>${CSS}</style><main>`
     + `<nav><a class=home href="${SHOP}"><img src="/img/airwriter.webp" width=35 height=60 alt="">AirWriter</a>`
     + `<a href="${SHOP}">Shop</a><a href="${WIKI}">Wiki</a><a href="${GITHUB}">GitHub</a></nav>`
-    + `<header><h1>Statistics</h1><p>The printers AirWriters are printing on. Updates daily.</p></header>`
+    + `<header><h1>Statistics</h1></header>`
     + `<div class="box tiles">`
     + `<div><b>${fmt(month)}</b><span class=small>${label(month, "AirWriter", "AirWriters")} printing this month</span></div>`
     + `<div><b>${fmt(t?.pages)}</b><span class=small>${label(t?.pages, "page", "pages")} printed</span></div>`
     + `<div><b>${fmt(t?.models)}</b><span class=small>${label(t?.models, "printer model", "printer models")} in use</span></div>`
     + `</div>`
-    + `<section><h2>Printers</h2>${printers(rows)}</section>`
+    + `<section><h2>Printers</h2>${printers(rows)}`
+    + `<p class=small><a href="${WIKI}/Supported-Printers">Supported printers</a> are listed in the wiki.</p></section>`
     + (dims ? `<div class=two>${dims}</div>` : "")
     + `<p class=small>Anonymous counts from AirWriters with <b>Share anonymous statistics</b> on. `
     + `<a href="${GITHUB}/tree/main/stats-worker#readme">What’s counted</a></p>`
