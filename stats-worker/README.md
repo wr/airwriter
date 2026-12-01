@@ -8,9 +8,17 @@ of any firmware build.
 | Route | From | |
 |---|---|---|
 | `POST /ingest` | AirWriters | Adds a report's counts to the day's counters and answers `{"day":N}`, today's day number. |
-| `GET /api/stats.json` | the public page | The totals, cached for 5 minutes. |
+| `GET /api/stats.json` | anyone | The totals, cached for 5 minutes. |
 
-Anything else is a 404.
+Those two answer at stats.airwriter.wells.ee. The Worker has a second hostname for people:
+
+| Route | |
+|---|---|
+| `GET airwriter.wells.ee/stats` | The public page: the same totals, drawn by the Worker (`src/page.js`). It runs no script and loads only its own pictures. |
+| `GET airwriter.wells.ee/img/*` | The page's pictures: each printer's icon and the AirWriter. `assets.mjs` copies them into `public/` before a deploy; they are never committed here. |
+| `GET airwriter.wells.ee/` | Goes to the shop's AirWriter page, until the landing page is here. |
+
+Anything else is a 404, and `/ingest` on the page's hostname is one too.
 
 ## What it keeps
 
@@ -77,6 +85,7 @@ curl -s localhost:8787/ingest -H 'content-type: application/json' -d '{
                "error":0}}
   ]}'
 curl -s localhost:8787/api/stats.json
+open http://localhost:8787/stats
 ./report.sh --local
 ```
 
@@ -94,10 +103,11 @@ another address.
 3. `npm run db:init:remote` makes the tables. It is safe to run again after a change to
    `schema.sql`: it only adds tables that are missing.
 4. `npm run deploy`. The `routes` entry in `wrangler.jsonc` puts the Worker at
-   `stats.airwriter.wells.ee` and makes its DNS record and certificate, so wells.ee has to be a
-   zone on the same Cloudflare account.
+   `stats.airwriter.wells.ee` and the page at `airwriter.wells.ee`, and makes each DNS record
+   and certificate, so wells.ee has to be a zone on the same Cloudflare account.
 5. Add the rate limit below.
-6. `curl -s https://stats.airwriter.wells.ee/api/stats.json` answers with zeros.
+6. `curl -s https://stats.airwriter.wells.ee/api/stats.json` answers with zeros, and
+   https://airwriter.wells.ee/stats shows them.
 
 ## Rate limit
 

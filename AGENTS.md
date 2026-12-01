@@ -90,8 +90,9 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
 - **Statistics.** Each board counts pages and jobs by printer model and, about once a day when
   idle, posts the counts to `stats-worker/`'s server with nothing that identifies it (W-1161,
   SPEC §3.21). On until a person unchecks **Share anonymous statistics**, on setup's Wi-Fi step
-  or in About. Only a release signed with the release key reports. Host-tested; nothing has
-  reported from a board yet, and the server isn't deployed.
+  or in About. Only a release signed with the release key reports. The server is deployed
+  and also draws the public page, airwriter.wells.ee/stats (W-1231). Board 1 has reported from
+  v0.6.0; a rev 2026.11 board never has.
 - **Not built:** Mini vMac (LToUDP), PWG raster, HP LaserJets over serial (designed), AirPrint to
   an AppleTalk ImageWriter, colour on a colour LaserWriter (it prints gray), a StyleWriter's
   fast mode, a Select 300's PhotoGrade and its lower cassette, vintage Macs printing to a
@@ -290,8 +291,9 @@ http://192.168.4.1/.
   Print-Job to `ippcap.py` and a burn against a stand-in espefuse.
 - **Statistics** (W-1161): `make -C tools/rip test` holds the counts, the report, an accepted
   report and when the task sends, and that no record's name reaches a report;
-  `cd stats-worker && node --test` holds the server's counting, and fails if its list of port
-  models differs from the firmware's. To watch a board report, a bench build with
+  `cd stats-worker && node --test` holds the server's counting, its page and which hostname
+  answers what, and fails if its list of port
+  models or its LaserWriter icons differ from the firmware's. To watch a board report, a bench build with
   `CONFIG_AIRWRITER_STATS_URL` at a local `wrangler dev` (`stats-worker/README.md`); its log
   says `stats: sent`.
 - **Log:** `make -C tools/rip test` holds the rings, the reader and the name removal, and fails
@@ -376,8 +378,9 @@ tools/bench/          bench.py: label sheets on the Personal LaserWriter 300, an
                       serial and password burned into its chip (W-1156)
 tools/stackcheck/     stackcheck.py: worst-case stack of the tasks that make ESP-IDF's deep calls
 fixtures/             captured URF samples and expected streams
-stats-worker/         the statistics server (W-1161): a Cloudflare Worker and D1 database,
-                      deployed by hand with wrangler, never by a firmware build or a release
+stats-worker/         the statistics server (W-1161) and its public page (W-1231): a Cloudflare
+                      Worker and D1 database, deployed by hand with wrangler, never by a
+                      firmware build or a release
 enclosure/            3D printed case (build123d): tray, LC frame and lid, Pro lattice; out/*.stl committed
 ```
 

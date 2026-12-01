@@ -5,6 +5,16 @@
 //   POST /ingest          an AirWriter's counts since its last report
 //   GET  /api/stats.json  the public totals
 //
+// and, on airwriter.wells.ee, the page people read (W-1231):
+//
+//   GET  /stats           the public totals as a page (page.js)
+//   GET  /img/*           its pictures, which Cloudflare serves from public/
+//                         (assets.mjs) before a request reaches this Worker
+//   GET  /                the shop's AirWriter page, until the landing page is here
+//
+// The two hostnames share nothing else: /ingest answers only on the first,
+// where Cloudflare's rate limit is.
+//
 // What it keeps is a counter a day and nothing else (schema.sql). It reads two
 // request headers, content-type and content-length, and never the sender's
 // address or any other. It logs nothing from a report. Nothing ties one report
@@ -13,13 +23,27 @@
 import {
   MAX_BODY, dayNumber, weekStart, monthStart, validate, statements,
 } from "./count.js";
+import { renderPage } from "./page.js";
 
-const SITE_ORIGIN = "https://airwriter.wells.ee";
+const SITE_HOST = "airwriter.wells.ee";
+const SITE_ORIGIN = "https://" + SITE_HOST;
+const SHOP = "https://shop.wells.ee/products/airwriter";
+// `wrangler dev` answers every route on one host.
+const LOCAL = new Set(["localhost", "127.0.0.1"]);
 const DAY_MS = 86_400_000;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const local = LOCAL.has(url.hostname);
+    if (url.hostname === SITE_HOST || local) {
+      const read = request.method === "GET" || request.method === "HEAD";
+      if (read && (url.pathname === "/stats" || url.pathname === "/stats/")) {
+        return page(env);
+      }
+      if (read && url.pathname === "/" && !local) return Response.redirect(SHOP, 302);
+      if (!local) return new Response("Not found", { status: 404 });
+    }
     if (request.method === "POST" && url.pathname === "/ingest") {
       return ingest(request, env);
     }
@@ -76,6 +100,31 @@ async function ingest(request, env) {
 // ---- stats ---------------------------------------------------------------
 
 async function stats(env) {
+  return new Response(JSON.stringify(await totals(env), null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "Access-Control-Allow-Origin": SITE_ORIGIN,
+    },
+  });
+}
+
+// The page is the same totals, drawn here: no script on it, and nothing for
+// it to load.
+async function page(env) {
+  return new Response(renderPage(await totals(env)), {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "Content-Security-Policy":
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+}
+
+async function totals(env) {
   const day = dayNumber(Date.now());
   const weekLo = weekStart(day);
   const monthLo = monthStart(day);
@@ -108,7 +157,7 @@ async function stats(env) {
     .filter((r) => r.kind === kind)
     .map((r) => ({ value: r.value, count: r.count }));
 
-  const payload = {
+  return {
     generatedAt: new Date().toISOString(),
     // AirWriters that sent a report in this UTC month and week so far (weeks
     // start on Monday), and ever.
@@ -129,12 +178,4 @@ async function stats(env) {
     versions: dim("fw"),
     boards: dim("board"),
   };
-
-  return new Response(JSON.stringify(payload, null, 2), {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
-      "Access-Control-Allow-Origin": SITE_ORIGIN,
-    },
-  });
 }
