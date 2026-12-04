@@ -616,6 +616,46 @@ int main(void)
         iw_link_need_resync(&l);
         CHECK_EQ_INT(iw_link_need_ff(&l), 0);
         iw_link_job_end(&l, 1);
+
+        /* The printer lost power between jobs: it sets top of form where
+         * the paper is, so a cut job's form feed is no longer owed. The
+         * resync still is. */
+        iw_link_job_start(&l);
+        iw_link_need_resync(&l);
+        iw_link_need_ff(&l);
+        iw_link_job_end(&l, 0);                 /* cut: owes one */
+        iw_link_power_lost(&l);
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_need_resync(&l), 1);
+        CHECK_EQ_INT(iw_link_need_ff(&l), 0);
+        iw_link_job_end(&l, 1);
+
+        /* It lost power mid-job, which cut the job: the next owes none. */
+        iw_link_job_start(&l);
+        iw_link_need_resync(&l);
+        CHECK_EQ_INT(iw_link_need_ff(&l), 0);
+        iw_link_power_lost(&l);
+        iw_link_job_end(&l, 0);
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_need_resync(&l), 1);
+        CHECK_EQ_INT(iw_link_need_ff(&l), 0);
+        iw_link_job_end(&l, 0);                 /* cut with power: owes one */
+        iw_link_job_start(&l);
+        iw_link_need_resync(&l);
+        CHECK_EQ_INT(iw_link_need_ff(&l), 1);
+        iw_link_job_end(&l, 1);
+
+        /* A job waiting on a printer that is off has sent nothing: the
+         * power loss is its own, and it starts where the paper is. */
+        iw_link_job_start(&l);
+        iw_link_need_resync(&l);
+        iw_link_need_ff(&l);
+        iw_link_job_end(&l, 0);                 /* cut: owes one */
+        iw_link_job_start(&l);
+        iw_link_power_lost(&l);
+        iw_link_need_resync(&l);
+        CHECK_EQ_INT(iw_link_need_ff(&l), 0);
+        iw_link_job_end(&l, 1);
     }
 
     /* -- the scanner follows the paper: line feeds at the spacing set,

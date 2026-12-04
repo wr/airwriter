@@ -405,6 +405,10 @@ typedef struct {
     // Whether the last job's stream was cut mid-command (W-1041). Only the task holding
     // s_job_lock touches it: doc_begin through job_finished, or a test page.
     iw_link_t            link;
+    // The socket's sense went from a printer with power to clear (rev 2026.11): the printer
+    // was switched off, or unplugged. Set by the socket task; taken under the job lock at a
+    // job's next write (paper_to_tof), where the link learns it.
+    volatile int         power_lost;
     // The port task's own: the boot look done, and the line drops it has seen.
     int                  boot_looked;
     uint32_t             drops;
@@ -491,6 +495,10 @@ static volatile int s_ipp_owns;
 // Outside the CRC, as the resync is; after it, in text mode.
 static esp_err_t paper_to_tof(void)
 {
+    if (P->power_lost) {
+        P->power_lost = 0;
+        iw_link_power_lost(&P->link);
+    }
     if (!iw_link_need_ff(&P->link) || AW_LOOPBACK) return ESP_OK;
     ESP_LOGW(TAG, "the paper was left mid-page; a form feed first");
     static const uint8_t ff[] = { 0x0C };
@@ -4823,6 +4831,24 @@ static int sock_job_set(int i, port_job_t job, const char *why, uint32_t wait_ms
 static pd_t     s_pd;
 static int      s_pd_on;
 
+// A printer socket's sense went clear: its printer lost power, or its cable was pulled. A
+// printer coming back has forgotten the page and takes where the paper is for top of form, so
+// the next job owes it no form feed (iw_link_power_lost). An ImageWriter job that has sent
+// bytes ends now: carried on after the printer returned, the rest of a strip would print as
+// text. A job that has sent nothing waits for the printer as before. StyleWriters and
+// QuickDraw LaserWriters find a printer gone in their own sessions.
+static void sock_power_lost(int k)
+{
+    if (ports_job(k) != PORT_JOB_PRINTER) return;
+    s_ps[k].power_lost = 1;
+    int iw = s_lt_owns || (s_test_running && !s_sw_test_running) ||
+             (s_ipp_owns && s_job_fam == PR_FAM_NONE);    // NONE: the ImageWriter's pipeline
+    if (!iw || !job_on(k) || !s_ps[k].link.started) return;
+    ESP_LOGW(TAG, "the printer%s lost power mid-job; the job ends here", port_on_tag(k));
+    serial_out_set_abort(1);            // the write waiting on it fails, as a stall does
+    if (s_ipp_owns) job_pipe_abort();
+}
+
 // W-1185: a node's frame may go out unless its socket's sense holds a printer with power, from
 // the moment it does, not at sock_detect's next check (localtalk_set_gate).
 static int sock_sense_clear(int sock)
@@ -4868,6 +4894,8 @@ static void sock_detect(void)
         if (in[i].sense != s_pd_sense[i]) {
             ESP_LOGI(TAG, "%s's sense: %s, was %s", port_tag(i), pd_sense_name(in[i].sense),
                      pd_sense_name(s_pd_sense[i]));
+            if (in[i].sense == PD_SENSE_CLEAR && s_pd_sense[i] == PD_SENSE_PRINTER)
+                sock_power_lost(i);
             s_pd_sense[i] = in[i].sense;
         }
         // The junk is read under the job lock: a question in flight is reading that UART.

@@ -378,6 +378,15 @@ Traps already explained in a code comment are listed only when the comment is ea
   job's header as dots. The next job resyncs with 1280 NULs + CTRL-X (`iw_resync`,
   `W-1041 Resync the printer after an aborted job so the next job doesn't print garbage`).
   Not covered: a board reboot mid-strip.
+- **No command empties an ImageWriter's memory; only its power switch does.** `ESC c` and
+  CTRL-X are read through the same 2 KB as the data, so they wait behind what is already there:
+  a job stopped while the printer is paused still prints its last strip or two at SELECT. A
+  printer switched off and on has forgotten it, and a job carried on into it prints the rest of
+  a strip as text. Rev 2026.11's port sense sees the power go and ends the job
+  (`sock_power_lost`); rev A's handshake line reads 0 V off and -4.8 V deselected, both not
+  ready, and its receive pin stays high through both (board 1, 2026-12-04: sampled every
+  100 ms through 12 s deselected and 25 s switched off, no low and no break), so it waits out
+  the stall limit and carries on if the printer returns inside it.
 - **Never place the print head with `ESC F`.** On board 1's ImageWriter II (test page, round 1,
   2026-10-20) lines near one landed inches to the right, whole strips and single colour passes,
   while AirPrint streams, which never use it, print right. Skip blank columns with zeros (or
