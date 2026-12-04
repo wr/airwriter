@@ -86,6 +86,7 @@ typedef struct {
     int off_tof;   // the paper may not be at top of form: the last stream to
                    // move it was cut, or (not ours) stopped mid-page
     int ff_asked;  // iw_link_need_ff has answered for the current job
+    int repowered; // the printer lost power after that answer: settled at the job's end
 } iw_link_t;
 
 // Which ribbon is in, from the printer's self-ID (W-1064). ESC ? makes the
@@ -127,6 +128,12 @@ void iw_link_job_end(iw_link_t *l, int clean);
 // For a stream not ours (a Mac's): where it left the paper, from its scanner
 // (iw_scan_at_tof).
 void iw_link_job_end_at(iw_link_t *l, int clean, int at_tof);
+// The printer lost power. When it comes back it sets top of form where the paper
+// is, so no form feed is owed: the next job starts where the person left the
+// paper. One mid-job owes none after it either, however the job ends. A resync
+// still goes out after a cut job, since losing the sense can also be a cable
+// pulled from a printer left mid-command; a fresh printer ignores it.
+void iw_link_power_lost(iw_link_t *l);
 // An iw_resync went out between jobs, all of it (W-1064: the ribbon check
 // sends one before ESC ?, which a printer mid-graphics would take as dots).
 void iw_link_resynced(iw_link_t *l);

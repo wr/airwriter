@@ -506,6 +506,17 @@ positive adds paper ahead of a page, negative drops its first rows. Paper loaded
 Guide says, its leading edge under the paper bail, prints from about 1 in below its edge, so the
 default is -1 in: a page, which arrives as the whole sheet, then lands where iOS laid it out.*
 
+*Amended (2026-12-04, `W-1242 Rev 2026.11: an ImageWriter switched off mid-job ends the job,
+and the next job wastes no sheet`): a printer that lost power owes no form feed. Switched back on, it has
+forgotten the page and takes where the paper is for top of form, so the next job starts where
+the person left the paper. An ImageWriter job that had sent bytes ends when its printer loses
+power, instead of waiting out the stall limit: carried on into a printer that forgot the start
+of a strip, the rest prints as text. The resync still goes out before the next job, since a
+cable pulled from a printer left mid-command reads the same, and a fresh printer ignores it.
+Only rev 2026.11 can tell (its port sense going from a printer with power to clear, §3.19);
+on rev A the handshake line and the receive pin both read the same for a printer switched off
+and one deselected (board 1, 2026-12-04), so nothing changes there: cancel the job before switching the printer back on.*
+
 *Amended (2026-10-20): a strip with no dots sends no `ESC G`, only the line feed it owes, held
 like any other until a strip below it prints. A rev A board fed a white page at a line a
 second when each blank strip was 1152 zeros at 9600 baud.*
@@ -2317,7 +2328,9 @@ board exists.
   answering or a frame changes nothing. `sock_detect` passes it to
   `port_detect_core` and logs each change ("port 2's sense: a printer with power, was
   clear"). The LC fits no sense parts and starts none. A socket with no counter has no sense
-  and listens first. Built, never run: no rev 2026.11 board exists.
+  and listens first. A printer socket's sense going from a printer with power to clear also
+  tells the socket's ImageWriter link its printer lost power (`sock_power_lost`, §3.8's
+  amendment). Built, never run: no rev 2026.11 board exists.
 - **Straps**, rev 2026.11 only, read once at boot with the pull-ups on, which stay on only where
   a strap reads high: IO16 (`BOARD_REV`, low on every 2026.11 board) and IO15 (`BOARD_LC`, low on
   the LC). `/api/status` has `board` (`rev-a` or `2026.11`), `lc`, and `board_ok`, false when a

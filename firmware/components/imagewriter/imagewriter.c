@@ -229,8 +229,16 @@ void iw_link_job_end_at(iw_link_t *l, int clean, int at_tof)
         if (clean) l->dirty = 0;
         l->off_tof = !(clean && at_tof);
     }
-    l->started  = 0;
-    l->ff_asked = 0;
+    if (l->repowered) l->off_tof = 0;
+    l->repowered = 0;
+    l->started   = 0;
+    l->ff_asked  = 0;
+}
+
+void iw_link_power_lost(iw_link_t *l)
+{
+    if (l->ff_asked) l->repowered = 1;   // this job's answer is given: its end settles it
+    else             l->off_tof = 0;
 }
 
 void iw_link_resynced(iw_link_t *l)
