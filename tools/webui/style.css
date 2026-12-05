@@ -306,6 +306,9 @@ body.setupmode .app{grid-template-columns:minmax(0,1fr)}
   background-size:100% var(--hole-pitch)}
 .paper:before{left:0;border-right:1px dashed var(--paper-perf)}
 .paper:after{right:0;border-left:1px dashed var(--paper-perf)}
+/* a StyleWriter's or a LaserWriter's cut sheet: no strips, no holes */
+.paper.cut{padding:0}
+.paper.cut:before,.paper.cut:after{display:none}
 .sheet{position:relative;overflow:hidden}
 #prev{display:block;margin:0 auto;max-width:100%}
 

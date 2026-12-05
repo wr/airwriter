@@ -1679,8 +1679,10 @@ SE/30 has printed to board 1's 2500 through it.
   on a fault with the lock held), and otherwise starts it on a task of its own under the job lock.
   Nothing cleans on its own.
 - **Web.** The settings page draws a StyleWriter's row and detail (Cartridge, Black or Color;
-  Print Head with Clean and the line "Cleaning uses ink."; the Halftone list with Apple, without
-  the ImageWriter's 144 × 72 sample; "check paper" without SELECT). `/api/printers` adds
+  Print Head with Clean and the line "Cleaning uses ink."; the Halftone list with Apple, and
+  the sample under it at 360 dots an inch: W-1245, which draws the sample for every printer, a
+  LaserWriter's at 300 dots an inch, with the test page's picture, each printer's own curves
+  and, with a color cartridge in, its four inks; "check paper" without SELECT). `/api/printers` adds
   `cartridge` and, while the printer holds one, `fault`: `paper`, `jam`, `cartridge`,
   `cartridge-jam`, `ink`, `cover`, `waste` or `other`. Its `state` is `cleaning` from the press
   to the cleaning's end (W-1132), where it would be `printing`, and the page says Cleaning with
