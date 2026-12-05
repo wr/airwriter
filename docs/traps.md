@@ -310,6 +310,13 @@ Traps already explained in a code comment are listed only when the comment is ea
 - **The home mesh: a fast scan joins the first node that answers.** It took a far node on
   channel 1 (−80 to −87 dBm) over a −46 dBm node in the same room; uploads ran at ~6 KB/s and an
   OTA failed. Firmware now scans all channels and joins the strongest AP; don't revert that.
+- **One failed join sends the Wi-Fi driver to the next access point, and it stays there.** The
+  driver moves on inside one connect, with no disconnect event, so the log shows only a join.
+  Board 1 heard its room's node at −55 dBm, timed out in the key handshake with it (reason 15)
+  three joins in four, and settled each time on one at −83 dBm (W-1244). `failure_retry_cnt`
+  gives the strongest three more tries first. The log's `associated on channel N at M dBm` says
+  which node a join landed on: the driver's own line has the address, which the log takes out.
+  Why the handshake timed out is not known; the network ran WPA2/WPA3 with 802.11r on.
 - **The ESP32's Wi-Fi hands EtherTalk frames over with an 802.3 length of 0.** Seen from a
   BlueSCSI's DaynaPORT (W-1078): the SNAP header and the DDP datagram are intact, the length
   field is not. `et_radio_normalize` rebuilds it from the DDP header; don't trust it.

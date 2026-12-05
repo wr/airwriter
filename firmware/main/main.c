@@ -3939,7 +3939,13 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
-        ESP_LOGI(TAG, "associated; waiting for dhcp");
+        // Which access point, by its channel and how well the board hears it:
+        // the driver's own line carries its address, which the log takes out.
+        wifi_event_sta_connected_t *c = (wifi_event_sta_connected_t *)data;
+        wifi_ap_record_t ap;
+        int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+        ESP_LOGI(TAG, "associated on channel %d at %d dBm; waiting for dhcp",
+                 c ? c->channel : 0, rssi);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         wifi_event_sta_disconnected_t *d = (wifi_event_sta_disconnected_t *)data;
         if (s_wifi_was_up) {
@@ -3947,14 +3953,14 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             printer_state_post(PS_EV_WIFI_DOWN);
             ota_health_set(OH_STA_UP, 0);
             strncpy(s_ip, "0.0.0.0", sizeof s_ip - 1);
-            ESP_LOGW(TAG, "wifi lost (reason %d); retrying in %us",
-                     d ? d->reason : -1, (unsigned)(s_backoff_ms / 1000));
+            ESP_LOGW(TAG, "wifi lost (reason %d at %d dBm); retrying in %us",
+                     d ? d->reason : -1, d ? d->rssi : 0, (unsigned)(s_backoff_ms / 1000));
             esp_timer_start_once(s_reconnect, (uint64_t)s_backoff_ms * 1000);
             s_backoff_ms = s_backoff_ms >= 15000 ? 30000 : s_backoff_ms * 2;
         } else if (s_retries < WIFI_MAX_RETRY) {
             s_retries++;
-            ESP_LOGW(TAG, "wifi retry %d/%d, reason %d", s_retries, WIFI_MAX_RETRY,
-                     d ? d->reason : -1);
+            ESP_LOGW(TAG, "wifi retry %d/%d, reason %d at %d dBm", s_retries, WIFI_MAX_RETRY,
+                     d ? d->reason : -1, d ? d->rssi : 0);
             esp_wifi_connect();
         } else {
             xEventGroupSetBits(s_wifi_events, WIFI_FAILED_BIT);
@@ -4031,6 +4037,12 @@ static esp_err_t wifi_start(void)
     // -46 on channel 11 in the same room, and uploads crawled at 6 KB/s.
     wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    // One failed join sends the driver on to the next access point, and it
+    // stays there. Board 1 heard its room's at -55 dBm, timed out in the key
+    // handshake with it (reason 15) three joins in four, and each time settled
+    // on one at -83 through four walls. Try the strongest three more times
+    // first: a failed handshake costs 1 to 2 s.
+    wc.sta.failure_retry_cnt = 3;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
     ESP_ERROR_CHECK(esp_wifi_start());
