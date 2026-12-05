@@ -154,6 +154,20 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 ## Amendments
 
+- **2026-12-04, a sample for every printer** (`W-1245 Settings page: every printer shows a
+  halftone sample, and the sample is the test page's picture`). The sample was drawn for
+  ImageWriters only, for no reason but that it was built for the ImageWriter II. A StyleWriter
+  and a LaserWriter now have one too, a plain sheet with no sprocket holes, one screen pixel a
+  dot at 360 or 300 dots an inch, through the curves and screens the board uses for that
+  printer, Apple's included, and in a StyleWriter's four inks with a color cartridge in. On
+  every printer the picture is the test page's four balls on a checkered floor, traced in the
+  browser as the host traces it for the board (`tp_scene.c`), in place of one ball and a ramp:
+  Wells asked for the test page's picture, then for it smaller, so it sits at the left, 42% of
+  the sheet's width, with the halftone's name and description beside it. The test page prints
+  its pictures in black on every printer; the sample is in color when the printer prints color.
+  The line about the printer's dots is left off where it does not fit, and the 300's crisp text
+  and lines are not in the sample.
+
 - **2026-11-29, a checkbox** (`W-1161 Anonymous printer statistics: counts from each AirWriter,
   and a public page`; SPEC §3.21). **Share anonymous statistics** is the page's first checkbox,
   where its other settings are switches: Wells asked for a checkbox, and for as little on the

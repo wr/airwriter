@@ -83,6 +83,11 @@ function ago(s){
 /* The sample sheet is the old page's own renderer, unchanged: the art, the
    split into inks, the screens and the press, as the board does them. */
 let dither='atkinson', ribbon='';
+/* Whose dots the sheet shows: an ImageWriter's ('iw'), a StyleWriter's ('sw'), a QuickDraw
+   LaserWriter's ('qd') or a PostScript one's ('lw'). The ImageWriter's ribbon and gain come
+   from the status; the others' ink, gain and, for a StyleWriter, which of Apple's curves its
+   model takes (cs: the Color 2200, 2400 and 2500) from the printer's record. */
+let SAMPLE={fam:'iw',colour:false,gain:0,cs:false};
 const MODES={
  atkinson:{name:'atkinson',title:'Atkinson',
   body:['Bill Atkinson wrote this dither at Apple in','1984, for MacPaint on the first Macintosh.',
@@ -103,7 +108,22 @@ const MODES={
  threshold:{name:'threshold',title:'Threshold',
   body:['No halftone at all. Every dot is on or','off, so line art and logos come out',
         'exactly as drawn and anything with tone in','it collapses to black and white.',
-        'Line art and logos only.']}};
+        'Line art and logos only.']},
+ apple:{name:'apple',title:'Apple',body:[]}};
+/* What a screen's lines say on a printer that isn't an ImageWriter, where they differ. */
+const BODY={
+ sw:{bluenoise:'A tile of noise with no pattern in it. Nothing smears and nothing weaves, so tints '
+      +'come out even and type stays where it was drawn. Try it against Atkinson on a photograph.',
+     bayer:'A fixed 8 by 8 screen, the same one every page. Nothing smears into anything else, so '
+      +'type stays exactly where it was drawn. Best for small text.',
+     apple:'The 16 by 16 screen from Apple’s own Color StyleWriter drivers, with the tone curves '
+      +'that came with it. A page prints as it did from a Mac.'},
+ qd:{apple:'The 8 by 8 screen from Apple’s own LaserWriter 300 driver, with its tone curve. Its '
+      +'dots gather into spots, which toner holds better than single dots. A page prints as it '
+      +'did from a Mac.'}};
+BODY.qd.bluenoise=BODY.sw.bluenoise; BODY.qd.bayer=BODY.sw.bayer;
+BODY.lw={bluenoise:BODY.sw.bluenoise,bayer:BODY.sw.bayer};
+const bodyFor=(mode,fam)=>(BODY[fam]&&BODY[fam][mode])||MODES[mode].body.join(' ');
 const ORDER=['atkinson','floyd','bluenoise','bayer','threshold'];
 const BAYER=[[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],
  [12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],
@@ -116,43 +136,113 @@ const BAYER=[[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],
    three colours would print in common going to black instead. 255 is bare
    paper, 0 full ink, as in the firmware. */
 const INKS=[[250,215,0],[225,30,110],[0,150,210],[38,36,34]];
-/* The page itself, drawn at the printer's 144 dpi: a sky, a ball and a few
-   lines about the screen in use. Kept apart from the split so the very same
-   art can be sent to the printer and held up against the sheet. */
-function art(W,H,mode,colour){
+/* The test page's still life (testpage/tp_scene.c): four glossy balls on a checkered floor
+   under a blue sky, traced here as the host traces it for the board, at the size the test
+   page stores it (400 x 300, 2 x 2 samples a pixel), once a visit. */
+let SCENE=null;
+function scene(){
+  if(SCENE) return SCENE;
+  const w=400,h=300,c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'), im=g.createImageData(w,h), d=im.data;
+  /* centre, radius, colour */
+  const B=[[-.8,.55,.3,.55,.86,.12,.1],[.42,.4,-.25,.4,.1,.62,.25],
+           [1.05,.28,.55,.28,.12,.3,.85],[-.05,.18,-.85,.18,.95,.78,.1]];
+  const nrm=(x,y,z)=>{const k=1/Math.hypot(x,y,z);return [x*k,y*k,z*k]};
+  const L=nrm(-.55,.75,-.4);
+  /* a soft shadow is the share of six rays towards the light, each a little off it */
+  const JL=[[-.07458,-.04737,.05423],[.01479,-.07306,-.01204],[-.00377,-.06125,.04222],
+            [-.06954,-.01958,.00301],[-.01249,.01562,.04281],[.08213,-.03884,.02674]]
+    .map(j=>nrm(L[0]+j[0],L[1]+j[1],L[2]+j[2]));
+  const c01=v=>v<0?0:v>1?1:v;
+  let T=0;
+  /* what the ray hits first: a ball, 4 the floor, -1 the sky; T is how far along */
+  const trace=(ox,oy,oz,dx,dy,dz)=>{
+    let hit=-1;T=Infinity;
+    for(let i=0;i<4;i++){
+      const b=B[i],cx=ox-b[0],cy=oy-b[1],cz=oz-b[2];
+      const bb=cx*dx+cy*dy+cz*dz, disc=bb*bb-(cx*cx+cy*cy+cz*cz-b[3]*b[3]);
+      if(disc<=0) continue;
+      const s=-bb-Math.sqrt(disc);
+      if(s>1e-4&&s<T){T=s;hit=i;}
+    }
+    if(dy<0){const s=-oy/dy; if(s>1e-4&&s<T){T=s;hit=4;}}
+    return hit;};
+  const shadow=(px,py,pz)=>{
+    let lit=0;
+    for(const j of JL){
+      const hit=trace(px+j[0]*1e-3,py+j[1]*1e-3,pz+j[2]*1e-3,j[0],j[1],j[2]);
+      if(hit<0||hit==4) lit++;
+    }
+    return lit/6;};
+  const ex=.15,ey=1.05,ez=-3.6, F=nrm(0,.4-ey,-ez), fov=.62, aspect=h/w, acc=[0,0,0];
+  const shade=(dx,dy,dz)=>{
+    const hit=trace(ex,ey,ez,dx,dy,dz), t=T;
+    let r,gg,b;
+    if(hit<0){                       /* pale at the horizon, deeper overhead */
+      const k=c01(dy*2.2);
+      r=.6*(1-k)+.16*k; gg=.74*(1-k)+.36*k; b=.9*(1-k)+.8*k;
+    }else{
+      const px=ex+dx*t,py=ey+dy*t,pz=ez+dz*t;
+      if(hit==4){                    /* warm paper, a soft checker fading off */
+        const chk=((Math.floor(px*2)+Math.floor(pz*2))%2+2)%2, dd=pz+1;
+        const v=(.62-.26*chk*Math.exp(-(dd>0?dd:0)*.35))*(.35+.65*shadow(px,py,pz));
+        r=v; gg=.97*v; b=.9*v;
+      }else{
+        const q=B[hit],nx=(px-q[0])/q[3],ny=(py-q[1])/q[3],nz=(pz-q[2])/q[3];
+        const diff=c01(nx*L[0]+ny*L[1]+nz*L[2]);
+        const s=shadow(px+nx*1e-3,py+ny*1e-3,pz+nz*1e-3);
+        const dn=2*(dx*nx+dy*ny+dz*nz);
+        let sp=c01((dx-nx*dn)*L[0]+(dy-ny*dn)*L[1]+(dz-nz*dn)*L[2]);
+        sp*=sp;sp*=sp;sp*=sp;
+        let sp40=sp*sp;sp40*=sp40;sp40*=sp;
+        const k=.18+.1*c01(ny)+.85*diff*s, hi=.9*sp40*s;
+        r=q[4]*k+hi; gg=q[5]*k+hi; b=q[6]*k+hi;
+      }
+    }
+    acc[0]+=c01(r);acc[1]+=c01(gg);acc[2]+=c01(b);};
+  const srgb=v=>Math.round(c01(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055)*255);
+  /* the camera looks along F with no roll: right is +x, up is (0, F.z, -F.y) */
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    acc[0]=acc[1]=acc[2]=0;
+    for(let sy=0;sy<2;sy++)for(let sx=0;sx<2;sx++){
+      const X=((x+(sx+.5)/2)/w*2-1)*fov, Y=(1-(y+(sy+.5)/2)/h*2)*fov*aspect;
+      const rd=nrm(F[0]+X,F[1]+F[2]*Y,F[2]-F[1]*Y);
+      shade(rd[0],rd[1],rd[2]);
+    }
+    const i=(y*w+x)*4;
+    d[i]=srgb(acc[0]/4);d[i+1]=srgb(acc[1]/4);d[i+2]=srgb(acc[2]/4);d[i+3]=255;
+  }
+  g.putImageData(im,0,0);
+  return SCENE=c;
+}
+/* The sheet, drawn at the printer's own dots: the test page's picture and a few lines about
+   the screen in use. Kept apart from the split so the very same art can be sent to the
+   printer and held up against the sheet. */
+function art(W,H,mode,colour,fam){
   const c=document.createElement('canvas');c.width=W;c.height=H;
   const g=c.getContext('2d');
   g.fillStyle='#fff';g.fillRect(0,0,W,H);
-  const grd=g.createLinearGradient(0,0,W,0);
-  if(colour){
-    /* a sky at dusk: tints the ribbon makes from a few dots of each ink,
-       yellow through the yellow+magenta reds to a magenta+cyan blue */
-    grd.addColorStop(0,'#fff6dc');grd.addColorStop(.22,'#ffd25c');
-    grd.addColorStop(.46,'#ff8a52');grd.addColorStop(.7,'#e27aa6');
-    grd.addColorStop(1,'#86b4e6');
-  }else{grd.addColorStop(0,'#ffffff');grd.addColorStop(1,'#6b6b6b');}
-  g.fillStyle=grd;g.fillRect(0,0,W,Math.round(H*.42));
-  const r=Math.round(H*.16), cx=Math.round(W*.17), cy=Math.round(H*.21);
-  const rg=g.createRadialGradient(cx-r*.35,cy-r*.35,r*.06,cx,cy,r);
-  if(colour){rg.addColorStop(0,'#fff');rg.addColorStop(.45,'#ff2000');rg.addColorStop(1,'#500000');}
-  else{rg.addColorStop(0,'#fff');rg.addColorStop(.5,'#8d8d8d');rg.addColorStop(1,'#161616');}
-  g.fillStyle=rg;g.beginPath();g.arc(cx,cy,r,0,7);g.fill();
   /* the type scales with the page, about 15 points on paper, and the text
      is set to the measure, so a wider sheet shows more of it */
   const m=MODES[mode], fs=Math.round(W/36), pad=fs, lead=Math.round(fs*1.3);
+  /* the test page's picture at the left, near its size on a StyleWriter's test page, and
+     the words beside it */
+  const pw=Math.round(W*.42), left=pad*2+pw;
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  g.drawImage(scene(),pad,pad,pw,Math.min(H-pad,Math.round(pw*.75)));
   g.fillStyle='#111';
   g.font='italic '+Math.round(fs*1.45)+'px "Times New Roman", Times, serif';
-  let y=Math.round(H*.42)+Math.round(fs*2.0);
-  g.fillText(m.title, pad, y);
+  let y=pad+Math.round(fs*1.2);
+  g.fillText(m.title, left, y);
   g.font=fs+'px "Times New Roman", Times, serif';
   y+=Math.round(fs*1.7);
   const wrap=text=>{const lines=[]; let line='';
     for(const word of text.split(' ')){
       const t=line?line+' '+word:word;
-      if(g.measureText(t).width>W-2*pad&&line){ lines.push(line); line=word; }
+      if(g.measureText(t).width>W-left-pad&&line){ lines.push(line); line=word; }
       else line=t;}
     if(line) lines.push(line); return lines;};
-  for(const para of [m.body.join(' '), PAGE_NOTE]){
+  for(const para of [bodyFor(mode,fam), (SHEET_NOTE[fam]||PAGE_NOTE)+(colour&&fam==='sw'?SW_COLOUR_NOTE:'')]){
     /* as many whole sentences as fit on the sheet, never a cut one */
     const room=Math.floor((H-fs-y)/lead)+1, sentences=para.match(/[^.]+\.\s*/g)||[para];
     let lines=[], n=0;
@@ -161,7 +251,7 @@ function art(W,H,mode,colour){
       if(l.length>room) break;
       lines=l;
     }
-    for(const l of lines){ g.fillText(l,pad,y); y+=lead; }
+    for(const l of lines){ g.fillText(l,left,y); y+=lead; }
     y+=Math.round(lead*.5);
     if(n<sentences.length||y>H-fs) break;
   }
@@ -171,12 +261,32 @@ const PAGE_NOTE='The ImageWriter II prints 144 dots an inch across and 72 down, 
  +'time, and every dot is either there or not. Every tone in a photo is a pattern of dots, and '
  +'the halftone you pick here sets the pattern. Color comes from a four-band ribbon, with yellow, '
  +'magenta and cyan one pass after another, then black.';
-function sourceAt(W,H,mode,colour){
-  const d=art(W,H,mode,colour).getContext('2d').getImageData(0,0,W,H).data, n=colour?4:1,
+/* The other printers' notes. A sheet is one screen pixel a dot, so at 300 or 360 dots an inch
+   it is a piece of a page, a few inches across. */
+const SHEET_NOTE={
+ sw:'A StyleWriter prints 360 dots an inch each way, and every dot is either there or not. Every '
+  +'tone in a photo is a pattern of dots, and the halftone you pick here sets the pattern.',
+ qd:'A LaserWriter prints 300 dots an inch each way, and every dot is either there or not. Every '
+  +'tone in a photo is a pattern of dots, and the halftone you pick here sets the pattern.'};
+SHEET_NOTE.lw=SHEET_NOTE.qd;
+/* with a color cartridge in */
+const SW_COLOUR_NOTE=' Color comes from four inks: cyan, magenta, yellow and black.';
+/* fam 'sw' in colour splits as an inkjet does (ripjob/ink.c split_inkjet): a colour prints in
+   its own inks, and black takes only what is gray or very dark. `curve`, Apple's tone curve
+   for a StyleWriter, goes on each channel before the split, as the board puts it. */
+function sourceAt(W,H,mode,colour,fam,curve){
+  const d=art(W,H,mode,colour,fam).getContext('2d').getImageData(0,0,W,H).data, n=colour?4:1,
         out=Array.from({length:n},()=>new Float32Array(W*H));
   for(let i=0;i<W*H;i++){
-    const r=d[i*4],gg=d[i*4+1],b=d[i*4+2];
-    if(colour){
+    let r=d[i*4],gg=d[i*4+1],b=d[i*4+2];
+    if(colour&&curve){ r=curve[r]; gg=curve[gg]; b=curve[b]; }
+    if(colour&&fam==='sw'){
+      const c=255-r, m=255-gg, y=255-b, lo=Math.min(c,m,y), chroma=Math.max(c,m,y)-lo;
+      const gray=chroma>=96?0:(96-chroma)*256/96|0, deep=lo<=96?0:(lo-96)*256/159|0;
+      const k=lo*Math.max(gray,deep)/256|0, full=lo>=255?0:255*256/(255-lo)|0;
+      const f=256+((full-256)*(256-gray)/256|0), ink=v=>255-Math.min(255,(v-lo)*f/256|0);
+      out[0][i]=ink(y); out[1][i]=ink(m); out[2][i]=ink(c); out[3][i]=255-k;
+    }else if(colour){
       const mx=Math.max(r,gg,b);
       out[0][i]=255-(mx-b); out[1][i]=255-(mx-gg); out[2][i]=255-(mx-r); out[3][i]=mx;
     }else out[0][i]=.299*r+.587*gg+.114*b;
@@ -195,16 +305,33 @@ function sourceAt(W,H,mode,colour){
    screens scan serpentine and, told to `avoid` another ink's dots, print on
    one only when a quarter darker. The mask screens start their tile at a
    `phase` and read it upside down if asked, which keeps two inks apart. */
-let GAIN=0;
-const TONE=new Uint8Array(256);
-function setGain(g){
-  GAIN=g; const k=Math.log(1/(0.5-GAIN/100))/Math.log(2);
-  for(let v=0;v<256;v++)TONE[v]=g>0?Math.min(255,Math.round(255*Math.pow(v/255,1/k))):v;
-  TONE[0]=0;TONE[255]=255;
+let GAIN=0;                       // the ImageWriter's, from the status
+const setGain=g=>{ GAIN=g; };
+function gainCurve(g){
+  const t=new Uint8Array(256), k=g>0&&g<50?Math.log(1/(0.5-g/100))/Math.log(2):0;
+  for(let v=0;v<256;v++)t[v]=k?Math.min(255,Math.round(255*Math.pow(v/255,1/k))):v;
+  t[0]=0;t[255]=255; return t;
 }
-setGain(GAIN);
-const MASK=Uint8Array.from(atob(BLUENOISE),c=>c.charCodeAt(0));
-function halftone(p,W,H,mode,avoid,phase){
+/* A laser's curve ahead of every screen but Apple's and threshold (halftone.c ht_toner_curve,
+   at qd_page.h's QD_TONER_GAIN): near-black prints solid, near-white prints nothing. */
+function tonerCurve(){
+  const t=gainCurve(13);
+  for(let v=0;v<256;v++){ let c=t[v];
+    if(v<=24)c=0; else if(v<40)c=(c*(v-24)+8)>>4; else if(v>=253)c=255;
+    if(v<253&&c>254)c=254; t[v]=c; }
+  return t;
+}
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const MASK=b64(BLUENOISE);
+/* Apple's tables, the firmware's bytes (apple_tables.h, apple_tables_lw.h): the StyleWriter
+   drivers' 16 x 16 screen and their curves, [0] with that screen and [1] with scattered dots;
+   the LaserWriter 300 driver's 8 x 8 screen and its curve. */
+const AP={s16:b64(APPLE.s16),cs:b64(APPLE.cs),sw:b64(APPLE.sw),lw8:b64(APPLE.lw8),lwt:b64(APPLE.lwt)};
+/* `tone` is the curve every gray goes through first. 'apple' is the StyleWriter's screen: an
+   ink prints where its amount is over the tile's threshold, read mirrored about 254 if asked.
+   'applelw' is the LaserWriter 300's: its own curve after `tone`, then its tile. */
+function halftone(p,W,H,mode,avoid,phase,tone){
+  const TONE=tone;
   const px=phase?phase[0]:0, py=phase?phase[1]:0, inv=phase?phase[2]:0;
   const add=(i,e)=>{if(i>=0&&i<W*H)p[i]+=e;};
   const bits=new Uint8Array(W*H), ed=mode=='floyd'||mode=='atkinson';
@@ -216,6 +343,8 @@ function halftone(p,W,H,mode,avoid,phase){
       if(mode=='bayer'){let b=BAYER[(y+py)&7][(x+px)&7]; if(inv)b=63-b; on=v<(b+.5)*4;}
       else if(mode=='bluenoise'){let t=MASK[((y+py)&63)*64+((x+px)&63)]; if(inv)t=255-t; on=v<255&&v<=t;}
       else if(mode=='threshold')on=v<128;
+      else if(mode=='apple'){let t=AP.s16[((y+py)&15)*16+((x+px)&15)]; if(inv)t=254-t; on=255-v>t;}
+      else if(mode=='applelw')on=AP.lw8[((y+py)&7)*8+((x+px)&7)]>AP.lwt[v];
       else{
         const cut=avoid&&avoid[j]?64:128;
         on=v<cut;const err=v-(on?0:255);
@@ -241,29 +370,54 @@ function render(){
   /* one device pixel per dot across: on a retina screen the sheet is about
      half the size of the page, which is how a print is looked at, and its
      width is nearly the printer's 1152 dots */
-  const zoom=1, colour=ribbon==='colour';
+  const fam=SAMPLE.fam, iw=fam==='iw', colour=iw?ribbon==='colour':SAMPLE.colour;
   const cssW=Math.floor(host.clientWidth-2);
-  const W=Math.floor(cssW*dpr/zoom), H=Math.round(W*0.34);
+  /* the others' dots are square, so their rows are half as tall and twice as many */
+  const W=Math.floor(cssW*dpr), H=Math.round(W*(iw?0.19:0.38));
+  /* Apple's screen is the StyleWriter's or the 300's; anything else that stored it gets
+     Atkinson, as the board gives it */
+  const mode=dither!=='apple'?dither:fam==='sw'?'apple':fam==='qd'?'applelw':'atkinson';
+  /* the curves, as the board stacks them: a StyleWriter's is Apple's for its model, the one
+     for scattered dots under Atkinson, Floyd-Steinberg and blue noise (sw_model.c sw_tone); a
+     QuickDraw LaserWriter's is the toner curve, under every screen but Apple's and threshold;
+     the printer's gain goes on top. In colour the curve goes on the page before the split. */
+  const diffusing=mode=='atkinson'||mode=='floyd'||mode=='bluenoise';
+  const base=fam==='sw'?(SAMPLE.cs?AP.cs:AP.sw).subarray(diffusing?256:0,diffusing?512:256)
+    :fam==='qd'&&mode!='applelw'&&mode!='threshold'?tonerCurve():null;
+  const gc=gainCurve(iw?GAIN:SAMPLE.gain);
+  const tone=base&&!colour?gc.map((_,v)=>gc[base[v]]):gc;
   /* The printer is 144 dpi across and 72 down: the pipeline box-filters every
      pair of source rows into one printed row, then prints each dot twice as
      tall as it is wide. Square dots at full resolution flatter it badly. */
-  const src=sourceAt(W,H*2,dither,colour), n=src.length, planes=[];
+  const src=sourceAt(W,iw?H*2:H,dither,colour,fam,base), n=src.length, planes=[];
   /* planes are yellow, magenta, cyan, black; screened black first, each
      keeping off the dots before it, on tiles black/cyan and magenta/yellow
      upside down to each other (ripjob.c ink_order, ink_phase) */
   const order=colour?[3,2,1,0]:[0];
-  const phase=[[36,36,1],[36,36,0],[0,0,1],[0,0,0]];
+  /* Apple's tile is read from its corner for the colours and turned over for black, one
+     plane of gray included, and a page starts on its second row (ink.c apple_phase,
+     ripjob.c apple_page_start) */
+  const phase=mode=='apple'?[[0,1,0],[0,1,0],[0,1,0],[0,1,1]]:[[36,36,1],[36,36,0],[0,0,1],[0,0,0]];
   let avoid=colour?new Uint8Array(W*H):null;
   for(const k of order){
-    const s=src[k], p=new Float32Array(W*H);
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++)
-      p[y*W+x]=(s[(2*y)*W+x]+s[(2*y+1)*W+x])/2;
-    const bits=halftone(p,W,H,dither,avoid,colour?phase[k]:null);
+    const s=src[k]; let p=s;
+    if(iw){ p=new Float32Array(W*H);
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++)
+        p[y*W+x]=(s[(2*y)*W+x]+s[(2*y+1)*W+x])/2; }
+    const bits=halftone(p,W,H,mode,avoid,colour?phase[k]:mode=='apple'?phase[3]:null,tone);
     planes[k]=bits;
     if(avoid)for(let i=0;i<W*H;i++)avoid[i]|=bits[i];
   }
-  press(planes,W,H,colour?INKS:[INKS[3]],zoom,cv,dpr);
+  const inks=iw?INKS:fam==='sw'?SW_INKS:[,,,TONER];
+  press(planes,W,H,colour?inks:[inks[3]],PRESS[fam],cv,dpr);
 }
+/* How each printer's dot lands: its size in screen pixels, its radius, how unevenly it inks,
+   how far a colour pass strays, and the paper. An inkjet's drop spreads a little past its
+   cell; toner is black, even and sharp. */
+const SW_INKS=[[255,225,0],[230,20,125],[0,160,225],[26,26,30]], TONER=[30,30,30];
+const PRESS={iw:{dw:1,dh:2,r:1,dens:.2,stray:1.2,paper:[252,250,245]},
+             sw:{dw:1,dh:1,r:.72,dens:.12,stray:.5,paper:[253,252,249]}};
+PRESS.qd=PRESS.lw={dw:1,dh:1,r:.6,dens:.05,stray:0,paper:[253,253,251]};
 
 /* The sheet as it comes off the platen, not as the bitmap. A pin's dot is a
    round blob wider than its step: about 0.35 mm against 0.18 mm across and
@@ -271,10 +425,9 @@ function render(){
    faint ribbing, and a tone is smoother than its bits. The ribbon never
    gives quite the same ink twice, each colour pass lands a hair off the
    last, and the paper is not quite white. */
-const PAPER=[252,250,245];
-function press(planes,W,H,inks,zoom,cv,dpr){
-  const dw=zoom, dh=zoom*2, Wd=W*dw, Hd=H*dh;
-  const r=dh*0.5, R=Math.ceil(r+1), kw=dw+2*R, kh=dh+2*R;
+function press(planes,W,H,inks,o,cv,dpr){
+  const PAPER=o.paper, dw=o.dw, dh=o.dh, Wd=W*dw, Hd=H*dh;
+  const r=o.r, R=Math.ceil(r+1), kw=dw+2*R, kh=dh+2*R;
   const n=planes.length;
   const px=new Float32Array(Wd*Hd*3);
   for(let i=0;i<Wd*Hd;i++){
@@ -284,7 +437,7 @@ function press(planes,W,H,inks,zoom,cv,dpr){
   const cov=new Float32Array(Wd*Hd);
   for(let k=0;k<n;k++){
     /* the colour passes are each a little off the black one */
-    const ox=n>1&&k<n-1?(Math.random()-.5)*1.2:0, oy=n>1&&k<n-1?(Math.random()-.5)*.6:0;
+    const ox=n>1&&k<n-1?(Math.random()-.5)*o.stray:0, oy=n>1&&k<n-1?(Math.random()-.5)*o.stray/2:0;
     const kern=new Float32Array(kw*kh);
     for(let j=0;j<kh;j++)for(let i=0;i<kw;i++){
       const dx=i-R+.5-dw/2-ox, dy=j-R+.5-dh/2-oy;
@@ -294,7 +447,7 @@ function press(planes,W,H,inks,zoom,cv,dpr){
     const bits=planes[k];
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
       if(!bits[y*W+x]) continue;
-      const dens=.8+.2*Math.random(), x0=x*dw-R, y0=y*dh-R;
+      const dens=1-o.dens*Math.random(), x0=x*dw-R, y0=y*dh-R;
       for(let j=0;j<kh;j++){const py=y0+j; if(py<0||py>=Hd) continue;
         for(let i=0;i<kw;i++){const qx=x0+i; if(qx<0||qx>=Wd) continue;
           cov[py*Wd+qx]+=kern[j*kw+i]*dens;}}
@@ -999,12 +1152,14 @@ function pdDraw(){
     :atiw?'Vintage Macs on every AppleTalk connection can use it. Phones and computers can’t.'
     :'AirWriter prints on ImageWriters, StyleWriters and LaserWriters.';
   $('ht-box').classList.toggle('hide',unk||atiw);
-  $('ht-paper').classList.toggle('hide',!iw);       // the sample is the ImageWriter's dots
+  $('ht-paper').classList.toggle('cut',!iw);        // tractor paper is the ImageWriter's
   screenList(sw||qd);                               // W-1103: Apple's screen is a StyleWriter's or a 300's
-  if(document.activeElement!==$('screen')&&p.dither&&p.dither!==$('screen').value){
+  if(document.activeElement!==$('screen')&&p.dither&&p.dither!==$('screen').value)
     $('screen').value=p.dither;
-    if(iw&&p.dither!==dither){ dither=p.dither; render(); }
-  }
+  // the sample is this printer's dots: its family, its ink and its gain
+  { const smp={fam:iw?'iw':sw?'sw':qd?'qd':'lw',colour:sw&&cart==='colour',gain:+p.gain||0,
+               cs:/^Color StyleWriter 2[245]00$/.test(p.model)}, d=$('screen').value||dither;
+    if(d!==dither||JSON.stringify(smp)!==JSON.stringify(SAMPLE)){ dither=d; SAMPLE=smp; render(); } }
   $('pd-cable').classList.toggle('hide',!port||S.pic===false);
   // W-1103: one cleaning of the print head, a card of its own; the original StyleWriter has none
   const clean=sw&&p.model!=='StyleWriter';
@@ -1078,7 +1233,7 @@ $('pstart').onchange=async()=>{
   pdDraw();
 };
 $('screen').onchange=()=>{
-  const p=prById(sel); if(p&&p.kind==='imagewriter'){ dither=$('screen').value; render(); }
+  dither=$('screen').value; render();
   prPost({id:sel,dither:$('screen').value},'Saved.');
 };
 $('pd-remove').onclick=()=>{ const p=prById(sel); if(!p) return; $('rm-name').textContent=p.name; $('d-remove').showModal(); };

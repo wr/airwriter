@@ -35,6 +35,22 @@ def bluenoise_js():
     assert len(vals) == 64 * 64
     return "const BLUENOISE='%s';\n" % base64.b64encode(vals).decode()
 
+APPLE_SW = HERE / "../../firmware/components/halftone/apple_tables.c"
+APPLE_LW = HERE / "../../firmware/components/halftone/apple_tables_lw.c"
+
+def apple_js():
+    """Apple's screens and tone curves (LICENSE.md), the firmware's own bytes, for the
+    sample of a StyleWriter's or a QuickDraw LaserWriter's Apple screen."""
+    def table(src, name, n):
+        body = re.search(r"\b%s(?:\[\d+\])+ = \{(.*?)\n\};" % name, src.read_text(), re.S).group(1)
+        vals = bytes(int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]{2}", body))
+        assert len(vals) == n, (name, len(vals))
+        return base64.b64encode(vals).decode()
+    parts = [("s16", APPLE_SW, "apple_screen16", 256), ("cs", APPLE_SW, "apple_tone_cs", 512),
+             ("sw", APPLE_SW, "apple_tone_sw", 512), ("lw8", APPLE_LW, "apple_lw_screen8", 64),
+             ("lwt", APPLE_LW, "apple_lw_tone", 256)]
+    return "const APPLE={%s};\n" % ",".join("%s:'%s'" % (k, table(f, n, c)) for k, f, n, c in parts)
+
 def panel_js():
     """The panel for the sidebar's picture of it: the dot grid (one letter a
     dot, row by row: G gold, T the test button, P FR4, B and L mask), the dot
@@ -95,7 +111,7 @@ def build_page():
     body = (body.replace("{{icon}}", png_uri(ICON))
                 .replace("{{infinitemac}}", png_uri(INFINITEMAC)))
     assert "{{" not in body, "a placeholder in body.html has no source"
-    js = (bluenoise_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
+    js = (bluenoise_js() + apple_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
           + (HERE / "app.js").read_text())
 
     # Comments are for whoever edits the sources, not for the device.
