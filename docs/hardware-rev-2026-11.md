@@ -33,6 +33,8 @@ scripts, so every change can be read and re-run:
 5. W-1185's port sense: `tools_sch/add_port_sense.py` adds the parts to the schematic, then
    `r13_sync.py` with a fresh netlist and `tools_pcb/r16_sense.py` (the parts placed, their
    copper drawn point by point; a second run redraws the same).
+6. PCBWay's credit: `tools_pcb/r17_pcbway.py` (the logo and its caption on the back, and the
+   one ground via under them moved clear; a second run stops).
    `r15_route.py`'s docstring has the commands.
 
 D3's and SW1's footprints are `r13_mkfp_d3.py` and `r13_mkfp_sw1.py`, their 3D models
@@ -209,6 +211,14 @@ lettering (2 mm, to its descender) over "AirWriter rev 2026.11" (1.1 mm), the re
 the licence (0.9 mm), left-aligned, in a 0.2 mm frame with 0.35 mm corners. It is the one
 stretch that wide with no via in it: a via under the art would print as a dot. The art is
 `hardware/airwriter/art/wells-workshop.svg`.
+
+PCBWay's credit sits above the nameplate, centred on the board, as PCBWay's placement drawing
+sets it: its logo 23.00 × 6.45 mm (the underline included), centred 19.32 mm from the north
+edge (y 79.32), and "Fabricated and assembled by" in TeX Gyre Heros, Helvetica's free twin, at
+a 1.50 mm em, its baseline 24.03 mm from the north edge (y 84.03). The caption's strokes are
+0.12 to 0.14 mm, thinner than the board's other text. The ground via that sat between the
+logo's letters and its underline moved 1.4 mm south, to (127.04, 76.70). The art is
+`hardware/airwriter/art/pcbway.svg`.
 
 Gone: S1, the eight DIP switches, and with them rev A's eight runs from the west edge to the
 module. SW1 is now the BZCN TSB001A3518A side-press switch (the Macintosh Mini's), at

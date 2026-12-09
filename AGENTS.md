@@ -171,7 +171,7 @@ http://192.168.4.1/.
   `hardware/airwriter/route.py` does export DSN → round → Freerouting → import → DRC headless.
   Rev 2026.11's board is built from rev A by `tools_pcb/r13_build.sh` then `r13_route.py`,
   `r14_lc_light.py` and W-1176's `r15_clean.py`, `r15_place.py`, `r15_route.py`, `r15_silk.py`,
-  `r15_names.py` and `r15_shell.py`, then W-1185's `r16_sense.py`
+  `r15_names.py` and `r15_shell.py`, then W-1185's `r16_sense.py` and `r17_pcbway.py`
   (`docs/hardware-rev-2026-11.md`); never re-run them over hand edits.
 - **Freerouting 2.2.4** on Java 25 (`hardware/airwriter/README.md`).
 - **konnect** resolves `lib_id` only against KiCad's install directory, so the project libraries
