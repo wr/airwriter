@@ -529,6 +529,51 @@ Reference p. 123): `ESC K n` (1 yellow, 2 magenta, 3 cyan, 0 black) when the ink
 with no ink only adds its LF. The page ends on black. With a black ribbon an sRGB page is
 turned to gray (Rec. 601 luma) and printed as above.*
 
+*Amended (2026-12-09, `W-1269 ImageWriter: truer colour from a measured ribbon, and a Print
+Quality choice (Draft, Normal, Best)`): the ribbon's split is set from a printed chart, and a
+page has a print quality.*
+
+*Colour. `tools/chart` prints a chart of each ink's steps and of mixed colours (`chart.py`),
+reads a scan of it (`measure.py`) and makes each ink's tone curve from what the scan measured
+(`curves.py` writes `ripjob/ribbon_tone.h`, never edited by hand). A tint t is to cover
+1 - lin(1 - t) of the paper, sRGB to linear light: a 50% tint covers 78%. On board 1's ribbon a
+50% tint covered 72% in black, 70% in magenta, 53% in cyan and 51% in yellow, so cyan and yellow
+are asked for much more than their tint and black and magenta a little. The curve goes on each
+ink's plane after the split, the ribbon's only (`ink_screens_row`); a StyleWriter's split and
+curves are its own and unchanged.*
+
+*The split (`ink.c` `split`): each colour ink is the colour at full strength, (mx - channel) /
+mx. Black is the gray in the colour, (255 - mx) · mn / mx, and, by how pure the colour is, a
+little for its depth (`deep[]`: none at full strength, to cover a quarter of the page at half,
+all at black), so a pure colour darkens evenly on its way to black and a gray is all black as
+before. Magenta gives up half of what it shares with cyan: full cyan and magenta print purple
+on this ribbon, 40° to 70° off blue. No colour dot prints under a black dot, which would hide
+it, and each colour is screened as a tint of the room black leaves (`room`, `ht_row_under`; the
+error diffusion carries what reaches a black dot on whole); on a mask screen cyan reads black's
+tile upside down, is beside black already and is left as it was (`beside_black`). Measured on
+the chart, board 1: mean hue error 14.7° before, 8.7° after; a photo's grass printed green
+where it had printed gray and its sky blue where it had printed purple-gray. Still off: purples,
+and warm dull colours, which print pink-gray. A ribbon fades from print to print (cyan's solid
+went from lightness 24 to 39 over two charts), so a curve is its ribbon's on the day. The
+colour fixture moved; the settings page's sample splits and tones as the board does.*
+
+*Print quality (`imagewriter.h` `iw_quality_t`, `ripjob_cfg_t.quality`). Normal is the page as
+above. Draft is 72 dots an inch across (`ESC n`): the page is ripped half as wide, a pass is
+half the bytes and the page about half the time, the rows as they were, and lighter, with no
+curve of its own. Best weaves the page: the head steps half a strip (`ESC T08`) and every pass
+prints half of the dots under it, alternate dots like a checkerboard (pass k keeps the dots
+where column + row + k is even), so each row is made by two passes and two pins four apart, and
+a strip's edge falls inside the other pass's strip. The light and dark lines between strips,
+the worst flaw on a photo, are spread into an even grain. The paper holds exactly Normal's
+dots, each printed once, in twice the passes: a full colour photo took 12 min 36 s against
+6 min 38 s. The page's first four rows print whole in the first pass, so the page sits where it
+always did. Black ribbon and colour alike. A job's own `print-quality` (3 draft, 4 normal,
+5 high) decides; a job that names none prints at the setting, `quality` (`draft`, `normal`,
+`best`; NVS `quality`), which is Print Quality on an ImageWriter's page, `POST /api/general
+{"quality":"best"}`, and the printer's `print-quality-default`, so a print dialog opens on it.
+The test page and a vintage Mac's job are not changed. Not known: whether iOS names a quality
+on every job.*
+
 *Amended (2026-11-20, `W-1178 ImageWriter: text and thin lines print crisp, faint hairlines
 included`): an ImageWriter's page, gray or colour, goes through W-1174's text and lines
 (`halftone/lineart.c`, §3.18) ahead of its screen, Atkinson still the default. On a colour page

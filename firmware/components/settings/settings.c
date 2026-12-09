@@ -95,6 +95,8 @@ esp_err_t settings_load(settings_t *out, const char *mac_suffix)
         int16_t tm;
         out->top_margin = nvs_get_i16(h, "topmargin", &tm) == ESP_OK && tm >= SET_TOP_MIN &&
                           tm <= SET_TOP_MAX ? tm : CONFIG_AIRWRITER_TOP_MARGIN;
+        uint8_t q = 0;
+        out->quality = nvs_get_u8(h, "quality", &q) == ESP_OK && q <= 2 ? q : 0;
         printer_names(h, out);
         nvs_close(h);
     } else {
@@ -306,6 +308,18 @@ esp_err_t settings_save_ribbon(uint8_t ribbon)
     esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
     nvs_set_u8(h, "ribbon", ribbon);
+    err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+esp_err_t settings_save_quality(int quality)
+{
+    if (quality < 0 || quality > 2) return ESP_ERR_INVALID_ARG;
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    nvs_set_u8(h, "quality", (uint8_t)quality);
     err = nvs_commit(h);
     nvs_close(h);
     return err;

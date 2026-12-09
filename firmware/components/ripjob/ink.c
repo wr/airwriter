@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ink.h"
 #include "bigmem.h"
+#include "ribbon_tone.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,19 +45,54 @@ void ink_screens_set_inkjet(ink_screens_t *s, int on)
 }
 
 // tone, if there is one, goes on each channel first: it is a curve on light, so it
-// goes before the split, which is not a straight line (the largest channel is black).
+// goes before the split.
+//
+// A colour's dark comes from its own inks, not from black. The ribbon's black dots are
+// wider than their cells: two thirds of black on a dark green left no paper for its cyan and
+// yellow and it printed gray (bench strips on an ImageWriter II, 2026-12-07). So each ink is
+// the colour at full strength, (mx - channel) / mx, and black takes only the gray that is in
+// the colour, (255 - mx) * mn / mx: a gray is all black as before, a pure colour has none.
+//
+// A pure colour still has to darken on its way to black, so black comes into it gently
+// (deep[]): its dots are to cover (1 - mx)^2 of the page, none at full strength, a quarter at
+// half, all at black, about a third of what the lightness asks for. deep[] is that as the
+// tint to ask ribbon_tone for, which turns a tint t into 1 - lin(1 - t) of the page. A colour
+// part gray takes its gray's black and this by how gray it is (print chart 2, 2026-12-08).
+static uint8_t deep[256];
+static void deep_init(void)
+{
+    if (deep[0]) return;
+    for (int mx = 0; mx < 256; mx++) {
+        double d = 1.0 - mx / 255.0, light = 1.0 - d * d;
+        double v = light <= 0.0031308 ? light * 12.92 : 1.055 * pow(light, 1 / 2.4) - 0.055;
+        deep[mx] = (uint8_t)(255.0 * (1.0 - v) + 0.5);
+    }
+}
+
 static void split(const uint8_t *rgb, uint32_t w, const uint8_t *tone, uint8_t *const planes[IW_INKS])
 {
+    deep_init();
     for (uint32_t x = 0; x < w; x++, rgb += 3) {
         uint8_t r = rgb[0], g = rgb[1], b = rgb[2];
         if (tone) { r = tone[r]; g = tone[g]; b = tone[b]; }
-        uint8_t mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        // Black is 255 - mx of ink, so its plane is mx; each colour keeps
-        // only what black did not already print.
-        planes[IW_BLACK][x]   = mx;
-        planes[IW_CYAN][x]    = (uint8_t)(255 - (mx - r));
-        planes[IW_MAGENTA][x] = (uint8_t)(255 - (mx - g));
-        planes[IW_YELLOW][x]  = (uint8_t)(255 - (mx - b));
+        unsigned mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        unsigned mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if (!mx) {
+            planes[IW_BLACK][x] = 0;
+            planes[IW_CYAN][x] = planes[IW_MAGENTA][x] = planes[IW_YELLOW][x] = 255;
+            continue;
+        }
+        unsigned k = ((255u - mx) * mn + deep[mx] * (mx - mn) + mx / 2) / mx;
+        planes[IW_BLACK][x]   = (uint8_t)(255u - k);
+        unsigned c = ((mx - r) * 255u + mx / 2) / mx, m = ((mx - g) * 255u + mx / 2) / mx;
+        // The ribbon's cyan and magenta at full make purple, not blue (print chart 3: 40 to
+        // 70 degrees off). Magenta gives up half of what it shares with cyan, which is all of
+        // a blue's and none of a magenta's or a red's; the two meet only between cyan and
+        // magenta, where there is no yellow.
+        m -= (c < m ? c : m) / 2;
+        planes[IW_CYAN][x]    = (uint8_t)(255u - c);
+        planes[IW_MAGENTA][x] = (uint8_t)(255u - m);
+        planes[IW_YELLOW][x]  = (uint8_t)(255u - ((mx - b) * 255u + mx / 2) / mx);
     }
 }
 
@@ -120,15 +157,60 @@ void ink_screens_set_tone(ink_screens_t *s, const uint8_t curve[256])
     s->tone = curve;
 }
 
+// On a mask screen an ink that reads black's tile upside down is beside black's dots already,
+// every one of its dots, until the two fill the page: cyan, and on Apple's tile all three.
+static int beside_black(ht_algo_t algo, iw_ink_t i)
+{
+    if (algo == HT_ATKINSON || algo == HT_FLOYD || algo == HT_THRESHOLD) return 0;
+    const ink_phase_t *p = algo == HT_APPLE ? apple_phase : ink_phase;
+    return p[i].dx == p[IW_BLACK].dx && p[i].dy == p[IW_BLACK].dy && p[i].invert != p[IW_BLACK].invert;
+}
+
+// The ribbon's colours as tints of the room black leaves. Black's dots take 255 - mx of the
+// page (mx here is black's plane) and no colour prints under one (ink_screens_row), so a colour that is to cover mx - r of
+// the page covers (mx - r) / mx of what is left: a dark green's 32% of yellow is 93% of the
+// third of the page its black leaves. Screened as a tint of the whole page, blue noise put two
+// thirds of that yellow under black dots, where it does not show, and Atkinson, which prints no
+// dot under about 12%, printed none of the green's 13% of cyan. An ink that is beside black
+// already stays as it is. With no black, mx is 255 and nothing changes.
+static void room(uint8_t *const planes[IW_INKS], uint32_t w, ht_algo_t algo)
+{
+    const uint8_t *k = planes[IW_BLACK];
+    for (int i = 0; i < IW_INKS; i++) {
+        if (i == IW_BLACK || beside_black(algo, (iw_ink_t)i)) continue;
+        uint8_t *p = planes[i];
+        for (uint32_t x = 0; x < w; x++) {
+            unsigned mx = k[x], ink = 255u - p[x];                     // ink is mx - channel
+            if (mx == 255) continue;
+            unsigned t = mx ? (ink * 255u + mx / 2) / mx : 0;          // all the room, at most
+            p[x] = (uint8_t)(255u - (t > 255u ? 255u : t));
+        }
+    }
+}
+
 void ink_screens_row(ink_screens_t *s, const uint8_t *rgb, uint8_t *const bits[IW_INKS])
 {
     if (s->inkjet) split_inkjet(rgb, s->w, s->tone, s->plane);
-    else           split(rgb, s->w, s->tone, s->plane);
+    else {
+        split(rgb, s->w, s->tone, s->plane);
+        room(s->plane, s->w, s->ht[IW_BLACK].algo);
+        // Each ink's tint as the ribbon needs it asked for (ribbon_tone.h): cyan and yellow
+        // print a tint about as asked, where a 50% tint has to cover 78% of the paper to look
+        // 50%, and black's and magenta's wider dots get most of the way by themselves.
+        for (int i = 0; i < IW_INKS; i++) {
+            uint8_t *p = s->plane[i];
+            const uint8_t *t = ribbon_tone[i];
+            for (uint32_t x = 0; x < s->w; x++) p[x] = t[p[x]];
+        }
+    }
     size_t nb = (s->w + 7) / 8;
     memset(s->avoid, 0, nb);
     for (int k = 0; k < IW_INKS; k++) {
         iw_ink_t i = ink_order[k];
-        ht_row_avoid(&s->ht[i], s->plane[i], s->avoid, bits[i]);
+        // The ribbon's black hides a colour under it: the colours print beside its dots only.
+        const uint8_t *under = !s->inkjet && i != IW_BLACK && !beside_black(s->ht[i].algo, i)
+                                   ? bits[IW_BLACK] : NULL;
+        ht_row_under(&s->ht[i], s->plane[i], s->avoid, under, bits[i]);
         for (size_t b = 0; b < nb; b++) s->avoid[b] |= bits[i][b];
     }
 }

@@ -70,6 +70,7 @@ static int64_t s_wait_us;         // W-1143: the rip's time waiting on an empty 
 static char s_name[64];
 static job_pipe_target_t s_target;    // this job's printer, when not the ImageWriter
 static int s_has_target;
+static int s_quality;             // this job's print quality (iw_quality_t)
 static int s_continuous;          // W-1173: this job asked for the roll (ripjob_cfg_t)
 static job_pipe_prn_t    s_prn_to;    // who gets this job's printer bytes
 // W-1141: a buffered job's page ends, noted by the rip and read by the printer task, and the
@@ -205,6 +206,7 @@ static void pipe_task(void *arg)
             .lineart_light = 247,
             .top_margin = s_cfg.top_margin,
             .continuous = s_continuous,
+            .quality = s_quality,
             .page_done = page_ended,
             .log     = pipe_log,
             .clock_us = rip_clock_us,
@@ -316,6 +318,11 @@ void job_pipe_set_screen(ht_algo_t dither, int gain)
 {
     s_cfg.dither = dither;
     s_cfg.gain   = gain;
+}
+
+void job_pipe_set_quality(int quality)
+{
+    s_quality = quality;
 }
 
 void job_pipe_set_top_margin(int top)

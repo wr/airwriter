@@ -405,6 +405,35 @@ int main(void)
         ht_free(&a); ht_free(&b);
     }
 
+    /* ht_row_under: under another ink's dot this one prints nothing, and the pixel is no part
+     * of its picture. With every other pixel under, a 38% tint prints on about 38% of the
+     * pixels left, a tint Atkinson would not print at all at 19% of the whole row; a mask
+     * screen prints its own dots less the ones under. */
+    {
+        enum { W = 256, R = 64, NB = W / 8 };
+        uint8_t gray[W], under[NB], bits[NB], plain[NB];
+        memset(gray, 158, sizeof gray);
+        ht_t h, m, p;
+        CHECK_EQ_INT(ht_init(&h, HT_ATKINSON, W), 0);
+        CHECK_EQ_INT(ht_init(&m, HT_BLUENOISE, W), 0);
+        CHECK_EQ_INT(ht_init(&p, HT_BLUENOISE, W), 0);
+        int dots = 0, hidden = 0;
+        for (int y = 0; y < R; y++) {
+            memset(under, y & 1 ? 0xAA : 0x55, sizeof under);
+            ht_row_under(&h, gray, NULL, under, bits);
+            for (int i = 0; i < NB; i++) { dots += __builtin_popcount(bits[i]);
+                                           hidden += __builtin_popcount(bits[i] & under[i]); }
+            ht_row_under(&m, gray, NULL, under, bits);
+            ht_row(&p, gray, plain);
+            for (int i = 0; i < NB; i++) CHECK_EQ_INT(bits[i], plain[i] & (uint8_t)~under[i]);
+        }
+        ht_free(&h); ht_free(&m); ht_free(&p);
+        const int room = W * R / 2;
+        printf("  under: %d dots in %d pixels of room\n", dots, room);
+        CHECK_EQ_INT(hidden, 0);
+        CHECK(dots > room * 32 / 100 && dots < room * 44 / 100);
+    }
+
     /* ht_set_tone: a curve ahead of the screen, NULL for none, and the dot
      * gain curve composed on top of it whichever is set first. */
     {

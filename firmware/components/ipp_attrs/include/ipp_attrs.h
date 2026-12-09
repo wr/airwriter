@@ -39,6 +39,7 @@ typedef struct {
     int32_t     queued_jobs;
     uint32_t    uptime_s;
     int         colour;             // the colour ribbon is in: offer colour (W-1064)
+    int         quality_default;    // print-quality-default: 3 draft, 4 normal, 5 high; 0 is 4
     const printer_caps_t *caps;     // NULL: printer_caps_imagewriter (W-1082)
     // A Mac's Supply Levels panel (W-1137).
     ipp_supply_t supply;

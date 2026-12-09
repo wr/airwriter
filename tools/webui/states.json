@@ -17,6 +17,7 @@
    "ssid": "Orchard",
    "dither": "atkinson",
    "gain": 0,
+   "quality": "normal",
    "signal": "Good",
    "channel": "2.4 GHz",
    "security": "WPA2/WPA3",

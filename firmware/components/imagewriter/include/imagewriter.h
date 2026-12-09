@@ -27,7 +27,22 @@ typedef struct {
     uint32_t  held_lf;      // LFs owed by the strips so far, sent ahead of the
                              // next strip that prints: never after the page's
                              // last, and a blank strip costs only its LF
+    int       quality;      // iw_quality_t, set before the page begins
+    uint32_t  pass;         // IW_Q_BEST: passes started on this page
 } iw_t;
+
+// How a page is put on paper, set before its begin_page:
+//   IW_Q_NORMAL  144 dots an inch across (ESC p), a strip a pass.
+//   IW_Q_DRAFT   72 dots an inch across (ESC n): the page is ripped half as wide, so a pass is
+//                half the bytes and about half the time. The rows are as they were.
+//   IW_Q_BEST    woven: the head steps half a strip (ESC T08) and every pass prints half of the
+//                dots under it, alternate dots like a checkerboard, so each row is made by two
+//                passes and two pins four apart. A strip's edge falls inside the other pass's
+//                strip, and the light or dark line between strips is spread out. Twice the
+//                passes and about twice the time. The page's first four rows print whole in the
+//                first pass, so the page sits where it always did.
+typedef enum { IW_Q_NORMAL, IW_Q_DRAFT, IW_Q_BEST } iw_quality_t;
+void iw_set_quality(iw_t *w, iw_quality_t q);
 
 void iw_init(iw_t *w, uint32_t width_dots, iw_out_fn out, void *ctx);
 void iw_begin_page(iw_t *w);
@@ -52,6 +67,8 @@ typedef struct {
     uint8_t   cols[IW_MAX_DOTS];
     uint32_t  held_lf;  // LFs owed before the next strip that prints anything
     int       ink;      // the ink selected now; -1 before the page's first
+    int       quality;  // iw_quality_t, set before the page begins
+    uint32_t  pass;     // IW_Q_BEST: passes started on this page
 } iwc_t;
 
 // As iw_*, with one 1bpp row per ink. A pass stops at its ink's last dot
@@ -60,6 +77,7 @@ typedef struct {
 // printed, and a strip with none at all only moves the paper. The page ends
 // with black selected, so the stream leaves the printer as ESC c found it.
 void iwc_init(iwc_t *w, uint32_t width_dots, iw_out_fn out, void *ctx);
+void iwc_set_quality(iwc_t *w, iw_quality_t q);
 void iwc_begin_page(iwc_t *w);
 void iwc_row(iwc_t *w, const uint8_t *const bits[IW_INKS]);
 void iwc_end_page(iwc_t *w);

@@ -22,7 +22,11 @@ void ink_gray(const uint8_t *rgb, uint32_t w, uint8_t *gray);
 // A colour row through the screens, one per ink, the way every colour page
 // prints: black first so it stays exact and the colours keep off it, then
 // cyan, magenta and yellow, each where an earlier ink left room (dot-off-
-// dot, ht_row_avoid). The mask screens sit black and cyan on one tile upside
+// dot, ht_row_avoid). On the ribbon no colour prints under a black dot
+// and each colour is a tint of the room black leaves (ht_row_under), so a
+// dark colour keeps its hue; an ink a mask screen already puts beside black
+// is left alone; each ink then takes its measured tone curve (ribbon_tone.h).
+// The inkjet's split is its own. The mask screens sit black and cyan on one tile upside
 // down to each other and magenta and yellow on a tile far away, so the pairs
 // that make the common tints never share a dot until they have to. Apple's
 // pattern screen (HT_APPLE) is a mask screen too, with its own placement: cyan,

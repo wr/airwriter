@@ -178,6 +178,9 @@ static void icon_uris(printer_t *p, const char *prefix)
 }
 
 // Callers hold s_job_lock.
+static int s_quality_default;     // 3, 4 or 5; 0 before it is set
+void ipp_server_set_quality_default(int q) { s_quality_default = q; }
+
 static void fill_printer(const printer_t *p, ipp_printer_t *out)
 {
     out->uri            = p->uri;
@@ -198,6 +201,8 @@ static void fill_printer(const printer_t *p, ipp_printer_t *out)
     out->queued_jobs    = ipp_job_active(&p->job) ? 1 : 0;
     out->uptime_s       = uptime_s();
     out->colour         = p->colour;
+    // The page's Print Quality is an ImageWriter's default: a print dialog opens on it.
+    out->quality_default = !p->caps || p->caps->rip_dpi_y == 72 ? s_quality_default : 0;
     out->caps           = p->caps;
     out->supply         = (ipp_supply_t)p->supply;
     out->pages          = p->pages;

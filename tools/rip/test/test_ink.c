@@ -2,17 +2,19 @@
 #include "test_util.h"
 #include "ink.h"
 #include "apple_tables.h"
+#include "../../../firmware/components/ripjob/ribbon_tone.h"
 
 /* What Apple's tile should print at an amount of 128: a cell inks where the amount is
  * over its threshold, the threshold mirrored about 254 for black. Compared a row
  * at a time (see test_halftone.c). */
+static int apple_amount = 128;       /* the amount of ink apple_row screens */
 static void apple_row(uint8_t *out, int w, int y, int black)
 {
     memset(out, 0, (size_t)(w + 7) / 8);
     for (int x = 0; x < w; x++) {
         int t = apple_screen16[(y & 15) * 16 + (x & 15)];
         if (black) t = 254 - t;
-        if (128 > t) out[x >> 3] |= (uint8_t)(0x80 >> (x & 7));
+        if (apple_amount > t) out[x >> 3] |= (uint8_t)(0x80 >> (x & 7));
     }
 }
 
@@ -107,10 +109,24 @@ int main(void)
     CHECK_EQ_INT(o[IW_YELLOW], 255); CHECK_EQ_INT(o[IW_MAGENTA], 255);
     CHECK_EQ_INT(o[IW_CYAN], 0);     CHECK_EQ_INT(o[IW_BLACK], 255);
 
-    split1(0, 0, 128, o);                           /* navy: cyan + magenta over black */
-    CHECK_EQ_INT(o[IW_BLACK], 128);
-    CHECK_EQ_INT(o[IW_YELLOW], 255); CHECK_EQ_INT(o[IW_MAGENTA], 127);
-    CHECK_EQ_INT(o[IW_CYAN], 127);
+    split1(0, 0, 128, o);                           /* navy: a pure colour half way to black */
+    CHECK_EQ_INT(o[IW_BLACK], 255 - 30);            /* takes a little black for its depth, */
+    CHECK_EQ_INT(o[IW_YELLOW], 255);                /* and magenta gives up half of what it */
+    CHECK_EQ_INT(o[IW_MAGENTA], 127);               /* shares with cyan, so blue is not purple */
+    CHECK_EQ_INT(o[IW_CYAN], 0);
+
+    split1(255, 0, 255, o);                         /* magenta alone shares nothing: all of it */
+    CHECK_EQ_INT(o[IW_MAGENTA], 0); CHECK_EQ_INT(o[IW_CYAN], 255);
+
+    split1(54, 87, 6, o);                           /* a dark green: its own inks at full strength */
+    CHECK_EQ_INT(o[IW_BLACK], 255 - 65);            /* the gray in it and its depth's black */
+    CHECK_EQ_INT(o[IW_YELLOW], 255 - 237); CHECK_EQ_INT(o[IW_MAGENTA], 255);
+    CHECK_EQ_INT(o[IW_CYAN], 255 - 97);
+
+    split1(0, 0, 0, o);                             /* black */
+    CHECK_EQ_INT(o[IW_BLACK], 0);
+    CHECK_EQ_INT(o[IW_YELLOW], 255); CHECK_EQ_INT(o[IW_MAGENTA], 255);
+    CHECK_EQ_INT(o[IW_CYAN], 255);
 
     /* ink_gray: luma, white and black exact */
     {
@@ -189,18 +205,20 @@ int main(void)
     /* The Apple screen on a colour row: cyan, magenta and yellow read the tile
      * as it is, black reads it turned over (TailTalk's raster.rs, the
      * Color StyleWriter drivers' own placement), and each ink prints alone
-     * where the others have no amount. A channel at 127 is an amount of 128. */
+     * where the others have no amount. Each channel is the one the ribbon's tone curve
+     * (ribbon_tone.h) turns into about half, and the amount is what the curve made of it. */
     {
         enum { W = 48, R = 20 };
-        static const uint8_t rgb_of[IW_INKS][3] = {
-            [IW_BLACK]   = { 127, 127, 127 },
-            [IW_CYAN]    = { 127, 255, 255 },
-            [IW_MAGENTA] = { 255, 127, 255 },
-            [IW_YELLOW]  = { 255, 255, 127 },
-        };
         for (int ink = 0; ink < IW_INKS; ink++) {
+            int v = 0;
+            while (v < 255 && ribbon_tone[ink][v] < 127) v++;
+            apple_amount = 255 - ribbon_tone[ink][v];
+            CHECK(apple_amount >= 127 && apple_amount <= 129);
+            uint8_t one[3] = { 255, 255, 255 };
+            if (ink == IW_BLACK) one[0] = one[1] = one[2] = (uint8_t)v;
+            else one[ink == IW_CYAN ? 0 : ink == IW_MAGENTA ? 1 : 2] = (uint8_t)v;
             uint8_t rgb[W * 3];
-            for (int x = 0; x < W; x++) memcpy(rgb + x * 3, rgb_of[ink], 3);
+            for (int x = 0; x < W; x++) memcpy(rgb + x * 3, one, 3);
             uint8_t b[IW_INKS][W / 8];
             uint8_t *const bits[IW_INKS] = { b[0], b[1], b[2], b[3] };
             ink_screens_t s;
@@ -224,6 +242,7 @@ int main(void)
             CHECK_EQ_INT(others, 0);
             ink_screens_free(&s);
         }
+        apple_amount = 128;
     }
 
     /* ink_screen_phase for the Apple tile: the tile starts at its corner for
@@ -255,8 +274,9 @@ int main(void)
             { { 200, 200, 200 }, { [IW_BLACK] = 1 } },
             /* (255, 100, 255): magenta alone, its plane 100 */
             { { 255, 200, 255 }, { [IW_MAGENTA] = 1 } },
-            /* (100, 100, 50): black at 100 and yellow at 255 - (100 - 50) = 205, so black alone */
-            { { 200, 200, 100 }, { [IW_BLACK] = 1 } },
+            /* a pale blue; toned it is (100, 100, 255): cyan at 155, and magenta, giving up
+             * half of what it shares with cyan, at 78, too little to print */
+            { { 200, 200, 255 }, { [IW_CYAN] = 1 } },
         };
         for (unsigned c = 0; c < sizeof cases / sizeof cases[0]; c++) {
             uint8_t rgb[W * 3];
@@ -287,9 +307,9 @@ int main(void)
 
     /* Before the split, not after it. A curve that scales tells the two apart where the
      * one above cannot: v / 2 on (100, 200, 200) makes (50, 100, 100) before the split,
-     * whose planes are K 100, C 205, M 255, Y 255, so only black is under 128. Split
-     * first, the planes are K 200, C 155, M 255, Y 255 and halving them gives K 100,
-     * C 77, M 127, Y 127: all four print. Each pixel is checked against ink_split run on
+     * a dark teal, whose cyan is at full strength in the room its black leaves: cyan
+     * prints and black, at 30%, does not. Split first, the planes are halved and all
+     * four print. Each pixel is checked against ink_split run on
      * the toned row, and the other order is worked out too to show it would have printed
      * something else. */
     {
@@ -327,12 +347,109 @@ int main(void)
                 differs |= before != after;
             }
             other_order += differs;
-            if (n == 0)                                  /* only black prints */
-                for (int i = 0; i < IW_INKS; i++) CHECK_EQ_INT(b[i][0], i == IW_BLACK ? 0xFF : 0x00);
+            if (n == 0)                                  /* only cyan prints */
+                for (int i = 0; i < IW_INKS; i++) CHECK_EQ_INT(b[i][0], i == IW_CYAN ? 0xFF : 0x00);
             ink_screens_free(&s);
         }
         CHECK_EQ_INT(other_order, N);                    /* every pixel here would have gone differently */
     }
 
-    TEST_END;
+    
+
+    /* A dark colour keeps its hue (the ribbon's split). A dark green (54, 87, 6) takes black
+     * for its gray and its depth, about a quarter of the page once the ribbon's tone curve has
+     * it; cyan and yellow are stretched into the room that leaves, so yellow is solid there.
+     * No magenta, and no colour under a black dot. */
+    {
+        enum { W = 256, R = 64, NB = W / 8 };
+        uint8_t rgb[W * 3];
+        for (int x = 0; x < W; x++) { rgb[x * 3] = 54; rgb[x * 3 + 1] = 87; rgb[x * 3 + 2] = 6; }
+        uint8_t b[IW_INKS][NB];
+        uint8_t *const bits[IW_INKS] = { b[0], b[1], b[2], b[3] };
+        ink_screens_t s;
+        CHECK_EQ_INT(ink_screens_init(&s, HT_ATKINSON, 0, W), 0);
+        int dots[IW_INKS] = { 0 }, under = 0;
+        for (int y = 0; y < R; y++) {
+            ink_screens_row(&s, rgb, bits);
+            for (int i = 0; i < IW_INKS; i++)
+                for (int n = 0; n < NB; n++) {
+                    dots[i] += __builtin_popcount(b[i][n]);
+                    if (i != IW_BLACK) under += __builtin_popcount(b[i][n] & b[IW_BLACK][n]);
+                }
+        }
+        ink_screens_free(&s);
+        const int page = W * R;
+        printf("  dark green: %d black, %d cyan, %d magenta, %d yellow of %d\n",
+               dots[IW_BLACK], dots[IW_CYAN], dots[IW_MAGENTA], dots[IW_YELLOW], page);
+        CHECK(dots[IW_BLACK] > page * 20 / 100 && dots[IW_BLACK] < page * 26 / 100);
+        CHECK(dots[IW_CYAN] > page * 54 / 100 && dots[IW_CYAN] < page * 62 / 100);
+        CHECK_EQ_INT(dots[IW_YELLOW], page - dots[IW_BLACK]);
+        CHECK_EQ_INT(dots[IW_MAGENTA], 0);
+        CHECK_EQ_INT(under, 0);
+
+        /* No black: (0, 200, 255)'s planes go to the screens as ink_split made them. */
+        uint8_t sky[W * 3], pl[IW_INKS][W], want[NB];
+        uint8_t *const planes[IW_INKS] = { pl[0], pl[1], pl[2], pl[3] };
+        for (int x = 0; x < W; x++) { sky[x * 3] = 0; sky[x * 3 + 1] = 200; sky[x * 3 + 2] = 255; }
+        ink_split(sky, W, planes);
+        ht_t h;
+        CHECK_EQ_INT(ht_init(&h, HT_ATKINSON, W), 0);
+        ink_screen_phase(&h, IW_CYAN);
+        CHECK_EQ_INT(ink_screens_init(&s, HT_ATKINSON, 0, W), 0);
+        for (int y = 0; y < 8; y++) {
+            ink_screens_row(&s, sky, bits);
+            ht_row(&h, pl[IW_CYAN], want);
+            CHECK_EQ_MEM(b[IW_CYAN], want, NB);
+            CHECK_EQ_INT(b[IW_BLACK][0] | b[IW_BLACK][NB - 1], 0);
+        }
+        ht_free(&h);
+        ink_screens_free(&s);
+    }
+
+    /* The same green in blue noise, a mask screen: black on under a third, cyan beside it,
+     * and yellow on all the paper black leaves. */
+    {
+        enum { W = 256, R = 64, NB = W / 8 };
+        uint8_t rgb[W * 3];
+        for (int x = 0; x < W; x++) { rgb[x * 3] = 54; rgb[x * 3 + 1] = 87; rgb[x * 3 + 2] = 6; }
+        uint8_t b[IW_INKS][NB];
+        uint8_t *const bits[IW_INKS] = { b[0], b[1], b[2], b[3] };
+        ink_screens_t s;
+        CHECK_EQ_INT(ink_screens_init(&s, HT_BLUENOISE, 0, W), 0);
+        int dots[IW_INKS] = { 0 }, under = 0;
+        for (int y = 0; y < R; y++) {
+            ink_screens_row(&s, rgb, bits);
+            for (int i = 0; i < IW_INKS; i++)
+                for (int n = 0; n < NB; n++) {
+                    dots[i] += __builtin_popcount(b[i][n]);
+                    if (i != IW_BLACK) under += __builtin_popcount(b[i][n] & b[IW_BLACK][n]);
+                }
+        }
+        ink_screens_free(&s);
+        const int page = W * R;
+        printf("  dark green, blue noise: %d black, %d cyan, %d yellow of %d\n",
+               dots[IW_BLACK], dots[IW_CYAN], dots[IW_YELLOW], page);
+        CHECK(dots[IW_BLACK] > page * 26 / 100 && dots[IW_BLACK] < page * 32 / 100);
+        CHECK(dots[IW_CYAN] > page * 55 / 100 && dots[IW_CYAN] < page * 62 / 100);
+        CHECK_EQ_INT(dots[IW_YELLOW], page - dots[IW_BLACK]);
+        CHECK_EQ_INT(under, 0);
+    }
+
+    /* The inkjet's split is its own: a colour may print under its black. */
+    {
+        enum { W = 64, NB = W / 8 };
+        uint8_t rgb[W * 3];
+        for (int x = 0; x < W; x++) { rgb[x * 3] = 40; rgb[x * 3 + 1] = 40; rgb[x * 3 + 2] = 0; }
+        uint8_t b[IW_INKS][NB];
+        uint8_t *const bits[IW_INKS] = { b[0], b[1], b[2], b[3] };
+        ink_screens_t s;
+        CHECK_EQ_INT(ink_screens_init(&s, HT_THRESHOLD, 0, W), 0);
+        ink_screens_set_inkjet(&s, 1);
+        ink_screens_row(&s, rgb, bits);
+        CHECK_EQ_INT(b[IW_BLACK][0], 0xFF);
+        CHECK_EQ_INT(b[IW_YELLOW][0], 0xFF);
+        ink_screens_free(&s);
+    }
+
+TEST_END;
 }

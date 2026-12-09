@@ -466,7 +466,8 @@ void ipp_write_printer_attrs(ipp_enc_t *e, const ipp_printer_t *p,
                       p->colour ? k_color_modes_colour : k_color_modes,
                       p->colour ? NELEM(k_color_modes_colour) : NELEM(k_color_modes));
     if (W("print-quality-default", JT))
-        ipp_attr_int(e, IPP_TAG_ENUM, "print-quality-default", 4);
+        ipp_attr_int(e, IPP_TAG_ENUM, "print-quality-default",
+                     p->quality_default ? p->quality_default : 4);
     if (W("print-quality-supported", JT))
         ipp_attr_ints(e, IPP_TAG_ENUM, "print-quality-supported",
                       k_qualities, NELEM(k_qualities));

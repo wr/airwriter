@@ -108,6 +108,8 @@ void ipp_server_set_pages_for(int idx, int32_t pages);
 // printer-uuid. Callable before ipp_server_start, which then starts that way.
 // Any task.
 void ipp_server_set_airprint(int on);
+// An ImageWriter's print-quality-default: 3 draft, 4 normal, 5 high.
+void ipp_server_set_quality_default(int q);
 
 // ------------------------------------------------------------- W-1082
 // More printers beside slot 0's: shared LaserWriters (W-1082, W-1088) and,

@@ -405,8 +405,18 @@ static esp_err_t general_post(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
                                    "theme is platinum, snow, yellow or bondi");
 
+    // an ImageWriter's print quality when the job names none.
+    char qual[8] = {0};
+    int q = -1;
+    if (json_str(body, "quality", qual, sizeof qual)) {
+        q = !strcmp(qual, "normal") ? 0 : !strcmp(qual, "draft") ? 1 : !strcmp(qual, "best") ? 2 : -1;
+        if (q < 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                                              "quality is draft, normal or best");
+    }
+
     settings_save_general(host, queue, dither, gain);
     if (top != INT_MIN) settings_save_top_margin(top);
+    if (q >= 0) settings_save_quality(q);
     // W-1079: the model, and a name of the user's own ("" goes back to the
     // model's); AirPrint and the AppleTalk port.
     char model[SET_QUEUE_MAX] = {0}, name[SET_QUEUE_MAX] = {0};

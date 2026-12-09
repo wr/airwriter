@@ -76,6 +76,9 @@ typedef struct {
     // 0 they print as gray, as a black ribbon would anyway. Gray pages print
     // the same either way. With a stage, only a stage with ink_row has it.
     int         colour;
+    // How an ImageWriter's page is put on paper (imagewriter.h iw_quality_t): draft rips it at
+    // 72 dots an inch across, best weaves its strips. Unused with a stage.
+    int         quality;
 
     // The stage printer's tone curve (apple_tables.h, sw_tone), put on every gray
     // before its screen, and on R, G and B before a colour pixel is split into

@@ -676,6 +676,14 @@ static const char *lt_chip_name(lt_chip_t c)
     }
 }
 
+// An ImageWriter's print quality by name (imagewriter.h iw_quality_t), as the page and the API say it.
+static const char *quality_name(int q)
+{
+    return q == IW_Q_DRAFT ? "draft" : q == IW_Q_BEST ? "best" : "normal";
+}
+// ... and as IPP's print-quality says it.
+static int quality_ipp(int q) { return q == IW_Q_DRAFT ? 3 : q == IW_Q_BEST ? 5 : 4; }
+
 // The page saved queue, hostname, dither or gain (W-1068): re-read them, and
 // give the pipe and the test page the screen they now name. The hostname
 // and queue still take a restart to reach mDNS, as they always have.
@@ -697,6 +705,11 @@ static void general_saved(void *ctx)
     if (ht_algo_from_name(s_set.dither, &algo)) algo = HT_ATKINSON;
     job_pipe_set_screen(algo, s_set.gain);
     ESP_LOGI(TAG, "screen now %s, gain %u%%", s_set.dither, s_set.gain);
+    if (fresh.quality != s_set.quality) {
+        s_set.quality = fresh.quality;
+        ipp_server_set_quality_default(quality_ipp(s_set.quality));
+        ESP_LOGI(TAG, "print quality now %s", quality_name(s_set.quality));
+    }
     if (fresh.top_margin != s_set.top_margin) {
         s_set.top_margin = fresh.top_margin;
         job_pipe_set_top_margin(s_set.top_margin);
@@ -1194,6 +1207,11 @@ static esp_err_t doc_begin(void *ctx, const char *format, const char *name,
     line_source();                  // the port's own line, not the box's
     printer_state_post(PS_EV_JOB_START);
     serial_out_loopback_reset();
+    // the job's own print-quality (3 draft, 4 normal, 5 high), or the page's setting.
+    int q = opts && opts->quality == 3 ? IW_Q_DRAFT : opts && opts->quality == 5 ? IW_Q_BEST
+          : opts && opts->quality == 4 ? IW_Q_NORMAL : s_set.quality;
+    job_pipe_set_quality(q);
+    ESP_LOGI(TAG, "print quality %s%s", quality_name(q), opts && opts->quality ? ", the job's" : "");
     esp_err_t err = job_pipe_begin(name, roll);
     s_job_pipe_ok = (err == ESP_OK);
     return err;
@@ -4270,7 +4288,7 @@ static void status_json(void *ctx, char *buf, size_t cap)
         "{\"state\":\"%s\",\"ps\":\"%s\",\"asleep\":%s,\"stopped\":%s,\"setup\":%s,\"job\":\"%s\","
         "\"job_error\":\"%s\",\"fault\":%s,\"printer\":%s,\"printing\":%s,\"ribbon\":\"%s\","
         "\"queue\":\"%s\",\"host\":\"%s.local\",\"ip\":\"%s\","
-        "\"ssid\":\"%s\",\"dither\":\"%s\",\"gain\":%u,\"top_margin\":%d,\"signal\":\"%s\","
+        "\"ssid\":\"%s\",\"dither\":\"%s\",\"gain\":%u,\"quality\":\"%s\",\"top_margin\":%d,\"signal\":\"%s\","
         "\"channel\":\"%s\",\"security\":\"%s\",\"uri\":\"%s\","
         "\"uptime\":\"%uh %02um\",\"reset\":\"%s\",\"version\":\"%s\",\"heap\":\"%u KB\",\"log_errors\":%u,"
         "\"slot\":\"%s\",\"trial\":%s,\"rolled_back\":\"%s\","
@@ -4294,7 +4312,7 @@ static void status_json(void *ctx, char *buf, size_t cap)
         json_esc(e_queue, sizeof e_queue, s_set.queue), json_esc(e_host, sizeof e_host, s_set.hostname), s_ip,
         // in setup mode, the network it could not join ("" if none was set)
         json_esc(e_ssid, sizeof e_ssid, joined ? (char *)ap.ssid : s_set.ssid),
-        s_set.dither, (unsigned)s_set.gain, (int)s_set.top_margin,
+        s_set.dither, (unsigned)s_set.gain, quality_name(s_set.quality), (int)s_set.top_margin,
         joined ? (ap.rssi > -55 ? "Excellent" : ap.rssi > -67 ? "Good"
                 : ap.rssi > -75 ? "Fair" : "Weak") : "",
         joined ? "2.4 GHz" : "",
@@ -5525,6 +5543,7 @@ void app_main(void)
         .colour       = s_ps[0].ribbon == IW_RIBBON_COLOUR && ribbon_offered(),
     };
     ipp_server_set_airprint(s_set.airprint);          // W-1079
+    ipp_server_set_quality_default(quality_ipp(s_set.quality));
     ESP_ERROR_CHECK(ipp_server_start(&cfg));
     // The ribbon or the line may have been read while the server started; push what they are.
     port_push(printer_state_view().state);

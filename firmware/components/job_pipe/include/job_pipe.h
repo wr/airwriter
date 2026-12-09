@@ -85,6 +85,8 @@ esp_err_t job_pipe_init(const job_pipe_cfg_t *cfg);
 void      job_pipe_set_screen(ht_algo_t dither, int gain);
 // The top margin the next job prints with, 1/144 in (ripjob_cfg_t).
 void      job_pipe_set_top_margin(int top);
+// The next ImageWriter job's print quality (imagewriter.h iw_quality_t), set before its begin.
+void      job_pipe_set_quality(int quality);
 
 // Starts the pipeline task for one document. `continuous`: the job asked for the
 // ImageWriter's continuous roll (W-1173, printer_caps_wants_roll; ripjob_cfg_t).
