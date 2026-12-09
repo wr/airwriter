@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # AirWriter instruction card
 
-The card is 8 × 6 inches flat and 4 × 6 folded. Run these commands from the repository root.
+The two-up card is 7½ × 5 inches flat and 3¾ × 5 folded.
+Run these commands from the repository root.
 
 ```sh
 python3.14 -m venv tools/card/.venv
@@ -21,23 +22,28 @@ fits the full spectrum across the 37 illuminated dots.
 
 ## Print and fold
 
-`out/AirWriter-card.pdf` has the two flat spreads at trim size, outside first.
-`out/AirWriter-Letter-bleed.pdf` centers them on US Letter with crop marks, fold marks
-and ⅛ inch of black bleed on the three cut edges of the cover.
+Print at 100% on US Letter, double-sided. Both sheets have crop and fold marks and
+⅛ inch of black bleed along the cover’s cut edges.
 
-1. Print the Letter PDF landscape at 100%, double-sided, flipping on the short edge.
-2. Trim to the crop marks on the cover side. The black extends past the cut.
-3. Fold with Setup and Printing facing each other.
+| File in `out/` | Folded size | Orientation | Flip |
+|---|---|---|---|
+| `AirWriter-Letter-two-up.pdf` | Two 3¾ × 5 cards | Portrait | Long edge |
+| `AirWriter-Letter-bleed.pdf` | One 4 × 6 card | Landscape | Short edge |
 
-## Scoring board
+Trim to the crop marks on the cover side. On the two-up sheet, remove the ¼-inch strip
+between cards. Fold with Setup and Printing facing each other.
+
+`AirWriter-card.pdf` contains the original 8 × 6 spreads at trim size, outside first.
+
+## Scoring board for the two-up card
 
 Print [the STL](AirWriter-crease-guide.stl) flat, groove up, at 100% in PLA with
-0.2 mm layers and no supports. The board measures 120.6 × 170.4 × 4 mm.
+0.2 mm layers and no supports. The board measures 114.25 × 145 × 4 mm.
 
 Place the trimmed card cover side up with the black panel on the right. Slide the left
 and bottom edges against the stops. The right panel overhangs the board. Hold the paper
 flat and draw a blunt, round scoring stylus along the groove from the exposed top end.
-Start with light pressure. The groove is 2 mm wide and 0.6 mm deep, centered 101.6 mm
+Start with light pressure. The groove is 2 mm wide and 0.6 mm deep, centered 95.25 mm
 from the left stop. Lift the card off the board to fold it.
 
 To rebuild the STL, use the enclosure's build123d environment.

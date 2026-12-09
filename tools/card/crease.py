@@ -7,8 +7,8 @@ from build123d import Align, Box, Plane, Polygon, Pos, export_stl, extrude
 
 # All dimensions in mm. Leave both ends of the groove clear of the sheet.
 INCH = 25.4
-HALF_WIDTH = 4 * INCH
-HEIGHT = 6 * INCH
+HALF_WIDTH = 3.75 * INCH
+HEIGHT = 5 * INCH
 LEAD = 9
 LENGTH = HEIGHT + 2 * LEAD
 FENCE = 3
