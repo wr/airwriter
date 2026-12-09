@@ -83,10 +83,16 @@ static void op_reset_sent(void *ctx)
     if (s_cfg.reset_sent) s_cfg.reset_sent();
 }
 
+static sw_model_t op_odd(void *ctx, const uint8_t *id, size_t n, sw_model_t want)
+{
+    (void)ctx;
+    return s_cfg.odd ? s_cfg.odd(id, n, want) : SW_NONE;
+}
+
 static const sw_ops_t k_ops = {
     .write = op_write, .read = op_read, .drain = op_drain, .sleep_ms = op_sleep,
     .now_ms = op_now, .cancelled = op_cancelled, .state = op_state, .ctx = NULL,
-    .reset_sent = op_reset_sent,
+    .reset_sent = op_reset_sent, .odd = op_odd,
 };
 
 const sw_ops_t *stylewriter_ops(void) { return &k_ops; }

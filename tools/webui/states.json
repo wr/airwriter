@@ -1530,6 +1530,94 @@
     }
    }
   },
+  "ports-unrecognized": {
+   "about": "Rev 2026.11: a printer AirWriter doesn’t know on port 2, beside the records for both ports",
+   "patch": {
+    "GET /api/status": {
+     "board": "2026.11",
+     "printers": {
+      "count": 3,
+      "shared": 3,
+      "notes": 0,
+      "port": "imagewriter"
+     }
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "port": 1
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 4,
+       "name": "Color StyleWriter 2500",
+       "where": "port",
+       "kind": "stylewriter",
+       "model": "Color StyleWriter 2500",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4552-0002-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/p4",
+       "start_page": null,
+       "icon": "sw2",
+       "port": 2
+      }
+     ],
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Color StyleWriter 2500"
+     ],
+     "port_on": 1,
+     "port2_on": 0,
+     "port_unrecognized": [
+      2
+     ]
+    },
+    "GET /api/lt": {
+     "port": 0,
+     "macs": []
+    }
+   }
+  },
   "ports-swapped": {
    "about": "W-1179 rev 2026.11: plugged in the other way round, LocalTalk on port 1 (the Office LaserWriter and a Mac) and the ImageWriter II on port 2",
    "patch": {
@@ -3389,6 +3477,199 @@
       "Office LaserWriter"
      ],
      "max_shared": 6
+    },
+    "GET /api/status": {
+     "printers": {
+      "count": 4,
+      "shared": 4,
+      "notes": 0,
+      "port": "imagewriter"
+     },
+     "ps": "offline",
+     "state": "Offline",
+     "printer": false,
+     "stopped": true
+    }
+   }
+  },
+  "port-unrecognized": {
+   "about": "Printers: a printer AirWriter doesn’t know on the printer port, beside records for two it does",
+   "patch": {
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon"
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 4,
+       "name": "StyleWriter II",
+       "where": "port",
+       "kind": "stylewriter",
+       "model": "StyleWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4552-0002-10bd-a36e2434",
+       "product": "",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p4",
+       "start_page": null,
+       "icon": "sw2"
+      }
+     ],
+     "notes": [],
+     "port_on": 0,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6,
+     "port_unrecognized": [
+      1
+     ]
+    },
+    "POST /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "icon": "icon",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "icon": "lw2",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null
+      },
+      {
+       "id": 4,
+       "name": "StyleWriter II",
+       "where": "port",
+       "kind": "stylewriter",
+       "model": "StyleWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4552-0002-10bd-a36e2434",
+       "product": "",
+       "icon": "sw2",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p4",
+       "start_page": null
+      }
+     ],
+     "notes": [],
+     "port_on": 0,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6,
+     "port_unrecognized": [
+      1
+     ]
     },
     "GET /api/status": {
      "printers": {

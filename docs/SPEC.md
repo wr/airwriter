@@ -1089,7 +1089,7 @@ read back is a list made again). At most 8 records.
   `ESC ?` answer was lost gets the 5 s plain question and then `ESC ?` when it got nothing,
   while it is up, whatever printer's record is on the port: after a restart that is the
   oldest port record until a printer answers, so an ImageWriter that misses its start-up `ESC ?` is still
-  found (R20, W-1175, 3.16). Removing the record on the port forgets
+  found (R20, W-1175, 3.16), three rounds at most (W-1266, below). Removing the record on the port forgets
   the port's last answer,
   and the port is asked again at once (R19). `/api/status` `model` is the record
   on the port's make and model, an ImageWriter's by its model. How long a change takes to
@@ -1105,6 +1105,31 @@ read back is a list made again). At most 8 records.
   | Personal LaserWriter 300 | Under 1 s from its clock | About 2 s |
   | LaserWriter on AppleTalk | In seconds | 30 s |
 
+- **A printer AirWriter doesn't know** (`W-1266 Add a Printer… lists every supported printer, and
+  a printer AirWriter doesn't know shows as unrecognized`). With no port record it is the
+  "Unknown printer" record above. Beside other printers' records it makes none: its line is
+  asked `PORT_SILENT_MAX` (3) rounds, 5 s apart, and then hears `ESC ?` only at a line-up, a
+  look or a job, since a printer at 9600 that is not an ImageWriter may print it. Where a
+  StyleWriter answered last, and R20 sends no `ESC ?`, the 5 s plain questions count instead.
+  The count starts over when the line is gone a second, comes up again or is named, when
+  anything answers, or when a clock comes. `/api/printers` `port_unrecognized` lists such ports
+  (1, 2; not one whose Unknown printer or Something else record says it already), and the page
+  shows each as an **Unrecognized printer** row, which opens Add a Printer…. It is never shared.
+- **A reply AirWriter doesn't know** (W-1266). An LQ's reply is known only from an emulator and
+  most StyleWriters' only from lpstyl, so a reply in readable text that names no known model,
+  the same twice running, is taken for the model a person picked (`pr_port_picked`; a record
+  the board found never counts, as its printer's reply was one it knew): `ESC ?`'s for a picked
+  ImageWriter LQ (`iw_self_id_odd`; its ribbon then reads black), `?`'s for a picked StyleWriter
+  (3.16). The log has the reply's bytes. A StyleWriter's with no pick shows as an
+  **Unrecognized printer**.
+- **Add a Printer…** (W-1266). The page lists every printer the wiki's Supported Printers page
+  marks **Yes** or **Yes\***, by family, each with the icon it gets in Printers, and a search
+  (`ADD` in `tools/webui/app.js`). A model the board takes by hand is added (`add_port`; an
+  ImageWriter 15 as an ImageWriter); the rest show up by themselves, so the sheet says where to
+  connect them and its button is Look for Printers. **Other Printer…** takes a typed name and
+  adds the original ImageWriter record under it, for a serial printer with an ImageWriter mode:
+  one at a time, and not beside an original ImageWriter. Its Learn More… opens the wiki's Other
+  Printers page, except in setup, whose network has no internet.
 - **Sharing.** Identified printers are shared at once, up to six (`PR_SHARE_MAX`, W-1116; any
   mix of the port's records and AppleTalk printers, where before it was the port's and three
   on AppleTalk), each its own AirPrint printer in one of `IPP_PRINTERS` (7) slots: printer 0
@@ -1223,7 +1248,7 @@ read back is a list made again). At most 8 records.
 - **Web.** `GET /api/printers`: the records with live state and `rp` (above), the notices,
   then (W-1116) `port_on` (the id of the port record whose printer is on the port: the one
   that answered last, while it is present; 0 for none), `said_other` (a Something else record
-  is in the list), `chooser` (the names vintage Macs see: the port ImageWriter's as on the
+  is in the list), `port_unrecognized` (W-1266, above), `chooser` (the names vintage Macs see: the port ImageWriter's as on the
   page, an AppleTalk printer's own NBP name whatever the page calls it, and W-1193 each port
   StyleWriter its own driver is offered, by the name it is offered under) and `max_shared` (6);
   `swapped` is gone. `POST /api/printers` with `{"look":true}`, `{"add_port":"<model>"}`,
@@ -1298,7 +1323,11 @@ SE/30 has printed to board 1's 2500 through it.
   `00 FF FF FF 49` (eject and reset), a 2 s settle, a drain, then `?` again, and again a
   second at a time for 8 s before a second try with an 8 s settle (a 2500 waking from its
   sleep stayed dark when the second reset came 2 s after the first); it also finds the original (`IJ10`), which ignores `?` until reset (InkTalk's notes,
-  from its author's own original; not yet seen here). Its `00` and `49` can read as stray
+  from its author's own original; not yet seen here). A reply to `?` that names no model (two
+  characters or more, all text, a letter first) is asked for once more with the same `?`, and
+  the same again is the StyleWriter the person picked, or the one a job is for if a person
+  picked that (W-1266, `sw_ops_t.odd`; in the plain question, the full sequence and at a job's
+  start). Such a printer is never sent `p`. The full sequence's `00` and `49` can read as stray
   characters at 9600, so it goes only to a printer a record or the person has named: before
   every job to a StyleWriter record, once when the person picks a StyleWriter (Add a Printer…,
   the unknown printer's notice, the detail's Model), to confirm it and read its model, and to
@@ -1353,7 +1382,8 @@ SE/30 has printed to board 1's 2500 through it.
   line-up's own question has run, and not while a StyleWriter answered last) gets the 5 s
   plain question and then `ESC ?` when it got nothing, while it is up and the record on the
   port does not answer (R20, widened by W-1175: a restart makes the oldest port record the
-  current one, which may be a QuickDraw LaserWriter switched off); an idle self-ID that gets
+  current one, which may be a QuickDraw LaserWriter switched off), three rounds at most (W-1266,
+  `silent`, 3.15); an idle self-ID that gets
   nothing is logged once until something answers or the line comes up again; the CTRL-X kick
   last, only after a plain
   question since the line went down that got nothing, and never while the current record is a

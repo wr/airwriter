@@ -699,6 +699,26 @@ void pr_port_clock_gone(pr_list_t *l, int s)
     if (model_is_qd(ps->pending_model)) ps->pending_model = 0;
 }
 
+void pr_port_unrecognized(pr_list_t *l, int s, int on)
+{
+    sock_state(l, s)->unrecognized = on ? 1 : 0;
+}
+
+pr_model_t pr_port_picked(const pr_list_t *l, int s, pr_model_t want)
+{
+    const pr_rec_t *cur = pr_port_current(l, s);
+    if (want == PR_MODEL_NONE && cur && model_is_sw(cur->model) && !cur->found_auto &&
+        sock_state_c(l, s)->heard_model == cur->model)
+        return (pr_model_t)cur->model;
+    for (int i = l->n - 1; i >= 0; i--) {
+        const pr_rec_t *r = &l->r[i];
+        if (r->where != PR_WHERE_PORT || r->found_auto || held_elsewhere(l, r, s)) continue;
+        if (want == PR_MODEL_NONE ? model_is_sw(r->model) : r->model == want)
+            return (pr_model_t)r->model;
+    }
+    return PR_MODEL_NONE;
+}
+
 int pr_port_sw_found(pr_list_t *l, int s, int id, pr_model_t m)
 {
     if (!model_is_sw(m)) return 0;
@@ -1883,7 +1903,11 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
     PUT("],\"port_unsupported\":\"%s\"", unsup ? unsup : "QuickDraw LaserWriter");
     if (two || l->port_names)                // the LC names its one port too
         PUT(",\"port_unsupported_port\":%d", l->ports[us].qd_other ? us + 1 : 0);
-    PUT(",\"max_shared\":%d}", PR_SHARE_MAX);
+    PUT(",\"port_unrecognized\":[");
+    for (int s = 0, n = 0; s < l->n_ports && s < PR_PORTS; s++)
+        if (l->ports[s].unrecognized && !port_unknown(l, s, 0) && !port_unknown(l, s, 1))
+            PUT("%s%d", n++ ? "," : "", s + 1);
+    PUT("],\"max_shared\":%d}", PR_SHARE_MAX);
 #undef PUT
     if (k >= cap) {
         if (cap) buf[0] = '\0';

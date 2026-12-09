@@ -329,6 +329,16 @@ dialog::backdrop{background:var(--scrim)}
 .dlg .box{box-shadow:0 0 0 1px var(--line)}
 .nets{max-height:260px;overflow-y:auto}
 .nets .none{color:var(--fg2)}
+/* Add a Printer…: one height whatever the search leaves, so nothing under it moves */
+.addl{height:min(260px,36dvh);max-height:none}
+.addl h3{margin:0;padding:12px 14px 4px;font-size:var(--t-small);font-weight:600;color:var(--fg2)}
+.addl .row{padding-top:5px;padding-bottom:5px}
+.addl .ic{width:32px;height:32px}
+.addl .ic.unk{width:26px;height:26px;margin:3px}
+.addl .row:disabled .ic{opacity:.5}
+.addl .row[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.addl .row:disabled{color:var(--fg2);background:none;cursor:default}
+#add-how{min-height:3em}
 /* Scanning: the list waits under a row whose arcs light one after another. */
 .nets.busy .row:not(.scanning){opacity:.4}
 .scanning{color:var(--fg2)}

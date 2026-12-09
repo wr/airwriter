@@ -149,6 +149,11 @@ sw_model_t  printers_port_sw_model(int k);
 // LaserWriter's model, QD_NONE for anything else.
 int         printers_port_seen_qd(int k, uint8_t engine);
 void        printers_port_clock_gone(int k);
+// Socket k has a device on it that answers nothing, or no longer (pr_port_unrecognized).
+void        printers_port_unrecognized(int k, int on);
+// The model the person picked for socket k's printer, which gave a reply AirWriter doesn't
+// know (pr_port_picked).
+pr_model_t  printers_port_picked(int k, pr_model_t want);
 qd_model_t  printers_port_qd_model(int k);
 // W-1116: what the port's records hold, for port_policy's order of questions, read in one
 // pass: any StyleWriter record (sw), an original ImageWriter record (iw1), an original

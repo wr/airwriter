@@ -17,11 +17,23 @@ static int due(uint32_t now_ms, uint32_t last_ms, uint32_t every_ms)
 // held for each, for as long as it stays. Not while a StyleWriter answered last: one that
 // raised its line and was sighted once (no record yet, so another record is current by
 // fallback) must not hear ESC ?, which could leave it deaf; an ImageWriter put in its place
-// raises its line, and that line-up asks it.
+// raises its line, and that line-up asks it. And not once it has had PORT_SILENT_MAX: beside
+// other printers' records a device AirWriter doesn't know has no Unknown printer record to
+// stop this, and would hear it for as long as it stayed.
 static int reask(const port_in_t *in)
 {
     return in->line_ready && in->iw_unnamed && !in->answering && in->kind != PR_KIND_UNKNOWN &&
-           in->heard != PR_HEARD_STYLEWRITER;
+           in->heard != PR_HEARD_STYLEWRITER && in->silent < PORT_SILENT_MAX;
+}
+
+static void silent_round(port_in_t *in)
+{
+    if (in->line_ready && !in->line_named && in->silent < PORT_SILENT_MAX) in->silent++;
+}
+
+int port_unrecognized(const port_in_t *in)
+{
+    return in->silent >= PORT_SILENT_MAX;
 }
 
 void port_tick(port_in_t *in)
@@ -32,6 +44,8 @@ void port_tick(port_in_t *in)
         if (in->kind == PR_KIND_QDLASER) in->answering = 0;
         in->qd_asked = 0;
     }
+    if (in->line_gone || in->line_up_edge || in->line_named || in->answering || in->clocked)
+        in->silent = 0;
     // A re-ask's plain question got nothing, and the record was named another way since (a
     // job's ESC ?): its ESC ? is no longer owed. With no look or edge pending, event_plain can
     // only be a re-ask's.
@@ -119,7 +133,7 @@ void port_after(port_in_t *in, port_act_t act, int heard, int mine)
 {
     in->confirm = PA_NONE;
     // Any answer: the port has a printer that speaks, so the full sequence is not wanted.
-    if (heard != PR_HEARD_NONE) in->full_due = 0;
+    if (heard != PR_HEARD_NONE) in->full_due = in->silent = 0;
     switch (act) {
     case PA_ESCQ: {
         int asked_plain = in->event_plain, was_look = in->look;
@@ -128,13 +142,14 @@ void port_after(port_in_t *in, port_act_t act, int heard, int mine)
         if (heard == PR_HEARD_NONE && in->iw1_listed && in->line_ready) {
             heard = PR_HEARD_IMAGEWRITER;
             mine = 1;
-            in->full_due = 0;
+            in->full_due = in->silent = 0;
         }
         if (heard != PR_HEARD_NONE) {
             in->heard = heard;
             in->answering = mine ? 1 : 0;
         } else {
             in->answering = 0;
+            if (!in->silent || !(in->look || in->line_up_edge)) silent_round(in);
             // Nothing said: the plain question follows at once, if this line-up or look
             // has not had it already.
             if (!asked_plain) in->last_plain_ms = port_plain_due(in->now_ms);
@@ -155,6 +170,7 @@ void port_after(port_in_t *in, port_act_t act, int heard, int mine)
             in->event_plain = 1;                                  // ESC ? next (a re-ask's too, R20)
         } else {
             if (in->look) look_found_nothing(in);                 // a look with the line down
+            else if (in->silent) silent_round(in);                // the cadence, where no ESC ? follows
             events_over(in);
         }
         break;

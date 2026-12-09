@@ -111,6 +111,10 @@ typedef struct { iw_model_t model; iw_ribbon_t ribbon; } iw_self_id_t;
 // and anything ahead of "IW" or "LQ" is skipped, so line noise does not hide it.
 iw_self_id_t iw_self_id(const uint8_t *reply, size_t n);
 iw_ribbon_t  iw_self_id_ribbon(const uint8_t *reply, size_t n);   // iw_self_id's ribbon
+// 1 for a reply in readable text that iw_self_id cannot place and that is no part of an
+// ImageWriter II's: what a real LQ may say, whose reply is known only from an emulator. The
+// board takes it for the LQ a person picked. Line noise is not one.
+int          iw_self_id_odd(const uint8_t *reply, size_t n);
 
 void iw_link_job_start(iw_link_t *l);
 // Before each write of a job's bytes. 1 at most once per job, before its first

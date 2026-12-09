@@ -734,7 +734,6 @@ function portWords(){
   $('tt-what').textContent=two?LT_CARD:'The AppleTalk Port';
   $('lbl-p2').textContent=two?'port 2':'appletalk';
   $('lbl-p1').textContent=two?'port 1':'serial';
-  $('add-title').textContent=two?'Add a printer':'Add a printer on the printer port';
 }
 function draw(s){
   S=s; setup=!!s.setup; portWords();
@@ -963,7 +962,40 @@ const ST={ready:['g','Ready'],printing:['g','Printing'],cleaning:['g','Cleaning'
    original StyleWriter has no cleaning, and only the Color ones take a color cartridge. */
 const MODELS=['ImageWriter II','ImageWriter LQ','ImageWriter','StyleWriter','StyleWriter II','StyleWriter 1200',
   'Color StyleWriter 1500','Color StyleWriter 2200','Color StyleWriter 2400','Color StyleWriter 2500'];
-for(const m of MODELS){ $('model').append(new Option(m,m)); $('add-model').append(new Option(m,m)); }
+for(const m of MODELS) $('model').append(new Option(m,m));
+/* Add a Printer… lists every printer the wiki's Supported Printers page marks Yes or Yes*, so
+   the list shows what AirWriter prints to. `how` is how one gets into Printers: 'add' is a model
+   the board takes by hand (`as` when it goes by another model's name); the rest show up by
+   themselves, on the printer port ('port') or on AppleTalk by LocalTalk ('lt'), Ethernet ('net')
+   or either ('both'). `also` is more to search by. */
+const ADD=[
+  ['ImageWriters',[['add','ImageWriter II','ImageWriter LQ','ImageWriter',{n:'ImageWriter 15',as:'ImageWriter',also:'wide carriage'}]]],
+  ['StyleWriters',[['add',...MODELS.filter(m=>m.includes('StyleWriter'))]]],
+  ['LaserWriters',[['lt','LaserWriter','LaserWriter Plus','LaserWriter II NT','LaserWriter II NTX','LaserWriter IIf'],['both','LaserWriter IIg'],
+    ['lt','Personal LaserWriter NT','Personal LaserWriter NTR'],['port','Personal LaserWriter LS','Personal LaserWriter 300'],['lt','Personal LaserWriter 320'],
+    ['port','LaserWriter Select 300'],['lt','LaserWriter Select 360','LaserWriter Pro 600'],['both','LaserWriter Pro 630','LaserWriter Pro 810'],
+    ['lt','LaserWriter 4/600 PS'],['both','LaserWriter 12/640 PS','LaserWriter 16/600 PS','LaserWriter 8500','Color LaserWriter 12/600 PS','Color LaserWriter 12/660 PS']]],
+  ['HP and Tektronix',[['lt','HP LaserJet 4M, 4M Plus','HP LaserJet 4ML, 4MP','HP LaserJet 5MP, 6MP'],
+    ['net',{n:'HP LaserJet with JetDirect',also:'2100 2200 4000 4050 4100 4200 4250'}],['both',{n:'Tektronix Phaser',also:'PX 220i 340 350 360 740'}]]]];
+/* A LaserWriter's own name for itself has the same words in another order ("LaserWriter Personal NTR") */
+const words=s=>s.toLowerCase().split(' ').sort().join(' ');
+/* The icon each one gets in Printers (printers_core.c's pr_icon and k_lw_icons), by how its name
+   starts, the first that fits. HP's and Tektronix's get the plain printer. */
+const ADDIC=Object.entries({'ImageWriter LQ':'iwlq','ImageWriter':'icon',
+  'StyleWriter II':'sw2','StyleWriter 1200':'sw1200','StyleWriter':'sworiginal',
+  'Color StyleWriter 1500':'csw1500','Color StyleWriter 2200':'csw2200','Color StyleWriter':'stylewriter',
+  'LaserWriter II':'lw2','LaserWriter Select':'lwselect','LaserWriter Pro 810':'lwpro810','LaserWriter Pro':'lwpro600','LaserWriter 4/600':'lw4600',
+  'LaserWriter 12/640':'lw12640','LaserWriter 16/600':'lwpro600','LaserWriter 8500':'lw8500','Color LaserWriter':'clw','LaserWriter':'lw',
+  'Personal LaserWriter LS':'plwls','Personal LaserWriter 3':'lw4600','Personal LaserWriter':'plw'});
+/* Searched without spaces or marks, a II as a 2 as well, and by the short names owners use (IW2, LW300) */
+const plain=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'');
+const ADDS=ADD.flatMap(([group,runs])=>runs.flatMap(([how,...names])=>names.map(x=>{
+  const n=x.n||x, two=n.replace(/\bII/,'2');
+  const hay=[n,two,group,...(x.also||'').split(' ')].map(plain).join('|');
+  return {group,how,n,as:x.as||n,icon:(ADDIC.find(([k])=>n.startsWith(k))||[])[1],hay:hay+'|'+hay.replace(/(image|style|laser)writer/g,(m,k)=>k[0]+'w')};
+})));
+const OTHER_HELP=' <a href="https://github.com/wr/airwriter/wiki/Other-Printers" target=_blank rel=noopener>Learn&nbsp;More…</a>';
+const OTHER={how:'other',n:'Other Printer…',as:'ImageWriter'};
 /* A name in a notice title or key keeps its words together: no line ends
    after "StyleWriter" and leaves "II" on a line of its own. A name is 32
    bytes at most; anything longer is not one and may wrap. */
@@ -971,7 +1003,7 @@ const nb=s=>s.length>32?s:s.replace(/ /g,'\u00a0');
 $('model').append(new Option('Something else','none'));
 { const o=new Option('Choose…',''); o.id='model-ask'; o.disabled=true; $('model').prepend(o); }
 /* W-1116: the printer port keeps one record per model, so a model already in
-   Printers can't be added again: both pickers mark it (the Something else
+   Printers can't be added again: the Model picker and the Add list mark it (the Something else
    record is one per port too). A record's own model stays as it is. */
 function markAdded(sel,own){
   const have=new Set(PR.printers.filter(p=>p.where==='port'&&p.model).map(p=>p.model));
@@ -1056,9 +1088,13 @@ function prDraw(){
   // grayed at the end, with nothing to open, until it's unplugged (Wells, 2026-11-13)
   const off=PR.port_unsupported?'<div class="row prow off"><span class="ic unk"><svg><use href="#g-printer"/></svg></span><span class=txt>'
     +esc(PR.port_unsupported)+'<small>'+whereOf({where:'port',port:PR.port_unsupported_port})+' · Not supported yet</small></span><i class=lamp></i><span class=chev aria-hidden=true>›</span></div>':'';
-  h=PR.printers.length||off?PR.printers.map(p=>{ const [cls]=stWords(p);
+  // a printer on the port that answers nothing, beside the port's other printers, until it's
+  // unplugged: an original ImageWriter's model is added here, so the row opens Add a Printer…
+  const unk=(PR.port_unrecognized||[]).map(n=>'<button class="row link prow" type=button data-add><span class="ic unk"><svg><use href="#g-printer"/></svg></span><span class=txt>'
+    +'Unrecognized printer<small>'+whereOf({where:'port',port:n})+' · Not shared</small></span><i class=lamp></i><span class=chev aria-hidden=true>›</span></button>').join('');
+  h=PR.printers.length||off||unk?PR.printers.map(p=>{ const [cls]=stWords(p);
     return '<button class="row link prow" type=button data-pr='+p.id+'>'+icHTML(p)+'<span class=txt>'+esc(p.name)
-      +'<small>'+esc(whereOf(p))+(p.shared?'':' · Not shared')+'</small></span><i class="lamp '+cls+'"></i><span class=chev aria-hidden=true>›</span></button>'; }).join('')+off
+      +'<small>'+esc(whereOf(p))+(p.shared?'':' · Not shared')+'</small></span><i class="lamp '+cls+'"></i><span class=chev aria-hidden=true>›</span></button>'; }).join('')+unk+off
     :'<p class=empty>No printers yet. Connect your printer and switch it on, then Look for Printers.</p>';
   if($('pr-list')._h!==h){ $('pr-list')._h=h; $('pr-list').innerHTML=h; }
   // AirPrint: each shared printer's address
@@ -1070,7 +1106,7 @@ function prDraw(){
   // AppleTalk: what vintage Macs see, in the names their Chooser shows (W-1116: the board's list)
   const old=PR.chooser||[];
   $('oldmacs').textContent=old.length?'In the Chooser on vintage Macs: '+old.join(', '):'No printers in the Chooser yet.';
-  markAdded($('add-model'),'');
+  if($('d-add').open) addDraw();
   if(sel!==null) pdDraw();
   suDraw();
 }
@@ -1188,7 +1224,10 @@ async function prPost(body,okText,sayId,ms){
   setTimeout(poll,300);
   return true;
 }
-$('pr-list').addEventListener('click',e=>{ const b=e.target.closest('[data-pr]'); if(b) prOpen(+b.dataset.pr); });
+$('pr-list').addEventListener('click',e=>{
+  if(e.target.closest('[data-add]')){ addOpen(); return; }
+  const b=e.target.closest('[data-pr]'); if(b) prOpen(+b.dataset.pr);
+});
 $('pr-back').onclick=()=>prOpen(null);
 $('pr-notes').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b) return;
@@ -1203,16 +1242,81 @@ $('pr-look').onclick=async()=>{
   await prPost({look:true});
   setTimeout(()=>{ b.disabled=false; say('prs-say',''); prPoll(); },6000);
 };
-/* W-1116: the Add dialog (opened from Printers and from setup) opens on a model
-   that can still be added; with every model added, Add is off. */
-for(const b of $$('[data-dlg=d-add]')) b.onclick=()=>{
-  const s=$('add-model'), o=s.selectedOptions[0];
-  if(!o||o.disabled){ const f=[...s.options].find(o=>!o.disabled); if(f) s.value=f.value; }
-  $('add-go').disabled=![...s.options].some(o=>!o.disabled);
-  say('add-say',''); $('d-add').showModal();
+/* W-1116: Add a Printer… (from Printers, from setup, and from an unrecognized printer's row).
+   The search narrows the list, and Other Printer… stays at its end, as Other Network… does in
+   the Wi-Fi list. A printer already in Printers is marked and can't be picked. */
+let addSel=null;
+function addDraw(){
+  const ps=PR?PR.printers:[];
+  const port=new Set(ps.filter(p=>p.where==='port'&&p.model).map(p=>p.model));
+  const at=new Set(ps.filter(p=>p.where!=='port'&&p.product).map(p=>words(p.product)));
+  const q=$('add-q').value.split(/\s+/).map(plain).filter(Boolean);
+  const row=(a,added)=>'<button class="row link" type=button data-n="'+esc(a.n)+'" aria-pressed='+(a===addSel)+(added?' disabled':'')+'>'+icHTML(a)+'<span class=txt>'+esc(a.n)+'</span>'
+    +(added?'<span class=val>Added</span>':'')+'</button>';
+  let h='', group='', seen=false;
+  for(const a of ADDS){
+    if(!q.every(t=>a.hay.includes(t))) continue;
+    const added=a.how==='add'||a.how==='port'?port.has(a.as):at.has(words(a.n));
+    if(a===addSel){ if(added) addSel=null; else seen=true; }
+    if(a.group!==group) h+='<h3>'+(group=a.group)+'</h3>';
+    h+=row(a,added);
+  }
+  if(addSel!==OTHER&&!seen) addSel=null;              // searched away, or added since
+  h+=row(OTHER,false);
+  if($('add-list')._h!==h){ $('add-list')._h=h; $('add-list').innerHTML=h; }
+  addHow();
+}
+/* What to do for the printer picked. One that shows up by itself gets Look for Printers for Add. */
+function addHow(){
+  // AirWriter LC has port 1 alone, with no LocalTalk
+  const how=addSel&&addSel.how, two=twoPorts(), lc=!!S.lc, other=how==='other', port=lc?'port 1':two?'port 1 or 2':'the printer port';
+  const lt=lc?'your network with a LocalTalk-to-Ethernet bridge':two?'port 1 or 2 with a LocalTalk cable':'the AppleTalk port';
+  const to={lt:lt,net:'your network',both:lc?'your network':two?'your network, port 1 or port 2':lt+' or your network'}[how]||port;
+  const h=!how?'Most printers show up by themselves when you connect them and switch them on.'
+    :other?'For a serial printer with an ImageWriter mode. Turn that mode on, then connect the printer to '+port+'. A printer on AppleTalk shows up by itself.'+(setup?'':OTHER_HELP)    // setup's network has no internet
+    :'Connect it to '+to+' and switch it on.'+(how==='add'?'':' It shows up by itself.');
+  if($('add-how')._h!==h){ $('add-how')._h=h; $('add-how').innerHTML=h; }
+  $('add-go').textContent=!how||how==='add'||other?'Add':'Look for Printers';
+  $('add-name').classList.toggle('hide',!other);
+  $('add-go').disabled=!how||other&&!$('add-name').value.trim();
+}
+function addPick(n){
+  addSel=n===OTHER.n?OTHER:ADDS.find(a=>a.n===n);
+  say('add-say','');
+  if(addSel===OTHER){ $('add-name').value=$('add-q').value.trim(); $('add-name').dispatchEvent(new Event('input')); }
+  addDraw();
+  (addSel===OTHER?$('add-name'):$('add-list').querySelector('[aria-pressed=true]')).focus({preventScroll:true});
+}
+function addOpen(){
+  addSel=null; $('add-q').value=''; $('add-name').value='';
+  addDraw(); say('add-say',''); $('d-add').showModal(); $('add-list').scrollTop=0;
+  if(matchMedia('(pointer:coarse)').matches) $('add-q').blur();     // a phone's keyboard would cover the list
+}
+for(const b of $$('[data-dlg=d-add]')) b.onclick=addOpen;
+$('add-list').onclick=e=>{ const b=e.target.closest('[data-n]'); if(b) addPick(b.dataset.n); };
+$('add-q').oninput=()=>{ addDraw(); $('add-list').scrollTop=0; };
+$('add-q').onkeydown=e=>{
+  const b=$('add-list').querySelector('[data-n]:not(:disabled)');
+  if(e.key==='Enter'){ e.preventDefault(); addPick(b.dataset.n); }
+  if(e.key==='ArrowDown'){ e.preventDefault(); b.focus(); }
 };
+$('add-list').onkeydown=e=>{
+  const d={ArrowDown:1,ArrowUp:-1}[e.key]; if(!d) return;
+  e.preventDefault();
+  const r=[...$('add-list').querySelectorAll('[data-n]:not(:disabled)')], b=r[r.indexOf(document.activeElement)+d];
+  if(b) b.focus(); else if(d<0) $('add-q').focus();
+};
+byteCap($('add-name'),32);
+$('add-name').addEventListener('input',addHow);
+$('add-name').onkeydown=e=>{ if(e.key==='Enter'&&!$('add-go').disabled) $('add-go').click(); };
 $('add-go').onclick=async()=>{
-  if(await prPost({add_port:$('add-model').value},null,'add-say')) $('d-add').close();
+  const a=addSel, name=$('add-name').value.trim();
+  if(a.how!=='add'&&a!==OTHER){ $('d-add').close(); $(setup?'su-look':'pr-look').click(); return; }
+  if(!await prPost({add_port:a.as},null,'add-say')) return;
+  // the board adds a model; a printer that isn't on the list then takes the name typed for it
+  const p=a===OTHER&&PR.printers.find(p=>p.where==='port'&&p.model===a.as);
+  if(p&&!await prPost({id:p.id,name:name},null,'add-say')) return;
+  $('d-add').close();
 };
 $('pname').onchange=()=>{ const v=$('pname').value.trim(); prPost({id:sel,name:v},'Saved.'); };
 $('pname').onkeydown=e=>{ if(e.key==='Enter') $('pname').blur(); };

@@ -164,6 +164,19 @@ static int ask_ident(const sw_ops_t *o, uint8_t *r, size_t cap, uint32_t first_m
 
 static int ops_ok(const sw_ops_t *o) { return o && o->write && o->read && o->sleep_ms && o->now_ms; }
 
+// A reply to `?` that names no model: the one sw_ops_t.odd takes it for, once the printer has
+// said the same again. Two characters or more, all of them text, a letter first: an
+// ImageWriter's bytes at the wrong speed, or a reply cut to one byte, are not a model's name.
+static sw_model_t odd_reply(const sw_ops_t *o, const uint8_t *id, int n, uint32_t first_ms,
+                            sw_model_t want)
+{
+    if (!o->odd || n < 2 || !((id[0] | 0x20) >= 'a' && (id[0] | 0x20) <= 'z')) return SW_NONE;
+    for (int i = 0; i < n; i++) if (id[i] < 0x20 || id[i] > 0x7E) return SW_NONE;
+    uint8_t again[32];
+    if (ask_ident(o, again, sizeof again, first_ms) != n || memcmp(id, again, (size_t)n)) return SW_NONE;
+    return o->odd(o->ctx, id, (size_t)n, want);
+}
+
 // ---- Recognition and idle
 
 sw_model_t sw_ask_plain(const sw_ops_t *o)
@@ -174,7 +187,8 @@ sw_model_t sw_ask_plain(const sw_ops_t *o)
     if (n <= 0) return SW_NONE;
     int cs = 0;
     sw_model_t m = sw_model_from_id(id, (size_t)n, &cs);
-    if (!cs) return m;                         // nothing more is sent to a printer that is not a CS
+    if (!cs)                                   // nothing but `?` is sent to a printer that is not a CS
+        return m != SW_NONE ? m : odd_reply(o, id, n, ID_BYTE_MS, SW_NONE);
     // "CS" proves a colour StyleWriter, which is what `p` is for, so it follows as a write of
     // its own and its one byte names the model. No answer names none, as the full sequence's
     // does: a lost byte is not a model, and the next look asks again.
@@ -223,7 +237,7 @@ sw_model_t sw_ask_full(const sw_ops_t *o)
         if (n == 0) continue;                  // nothing at 10 s: the reset again, and 8 s
         int cs = 0;
         sw_model_t m = sw_model_from_id(id, (size_t)n, &cs);
-        if (!cs) return m;
+        if (!cs) return m != SW_NONE ? m : odd_reply(o, id, n, ID_BYTE_MS, SW_NONE);
         // Only a CS may be asked `p`: any other model takes it as a fault and resets.
         for (int t = 0; t < 2; t++) {
             uint8_t p;
@@ -635,6 +649,7 @@ int sw_session_begin(sw_session_t *s)
     s->last_heard = ms(s);
     int cs = 0;
     sw_model_t got = sw_model_from_id(id, (size_t)n, &cs);
+    if (!cs && got == SW_NONE) got = odd_reply(&s->o, id, n, ANSWER_MS, m);
     if (!(cs ? is_cs_model(m) : got == m)) return SW_E_MODEL;
 
     // D or N, the free buffer with the printer empty, the cartridge (session.rs:599-619).

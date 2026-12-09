@@ -451,6 +451,19 @@ int main(void)
             CHECK_EQ_INT(got.model, ids[k].model);
             CHECK_EQ_INT(got.ribbon, ids[k].ribbon);
         }
+        // Text that names no model may be a real LQ's; a known reply, part of a II's, silence
+        // and noise are not.
+        static const struct { const char *s; size_t n; int odd; } odd[] = {
+            { "LQCF\r", 5, 1 }, { "\xCC\xD1 24", 5, 1 }, { "AW27C", 5, 1 },
+            { "LQ1CF1", 6, 0 }, { "IW10CF", 6, 0 }, { "IW1", 3, 0 }, { "XIW", 3, 0 },
+            { "", 0, 0 }, { "LQ", 2, 0 }, { "\r\n\r", 3, 0 }, { "L\x01Q2", 4, 0 },
+            { "1234", 4, 0 }, { "\x7F\x7F\x7F", 3, 0 },
+        };
+        for (size_t k = 0; k < sizeof odd / sizeof odd[0]; k++) {
+            int got = iw_self_id_odd((const uint8_t *)odd[k].s, odd[k].n);
+            if (got != odd[k].odd) fprintf(stderr, "  odd case %zu\n", k);
+            CHECK_EQ_INT(got, odd[k].odd);
+        }
     }
 
     /* -- a resync sent between jobs (W-1064: before asking the ribbon) settles
