@@ -1207,11 +1207,12 @@ static esp_err_t doc_begin(void *ctx, const char *format, const char *name,
     line_source();                  // the port's own line, not the box's
     printer_state_post(PS_EV_JOB_START);
     serial_out_loopback_reset();
-    // the job's own print-quality (3 draft, 4 normal, 5 high), or the page's setting.
-    int q = opts && opts->quality == 3 ? IW_Q_DRAFT : opts && opts->quality == 5 ? IW_Q_BEST
-          : opts && opts->quality == 4 ? IW_Q_NORMAL : s_set.quality;
+    // W-1269: the page's Print Quality is the most a job gets; its own print-quality can ask
+    // for less.
+    int q = iw_quality_for_job(opts ? opts->quality : 0, (iw_quality_t)s_set.quality);
     job_pipe_set_quality(q);
-    ESP_LOGI(TAG, "print quality %s%s", quality_name(q), opts && opts->quality ? ", the job's" : "");
+    ESP_LOGI(TAG, "print quality %s (the job asked %d, the page allows %s)", quality_name(q),
+             opts ? opts->quality : 0, quality_name(s_set.quality));
     esp_err_t err = job_pipe_begin(name, roll);
     s_job_pipe_ok = (err == ESP_OK);
     return err;

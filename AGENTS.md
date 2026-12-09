@@ -60,7 +60,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   an app that asks for a roll prints a banner up to 10 ft as one strip (SPEC §3.5, §3.8).
   An ImageWriter's page prints at Draft (half the dots across, about half the time), Normal or
   Best (each row from two passes half a strip apart, no lines between strips, about twice the
-  time), by the job's print quality or the page's Print Quality (W-1269, SPEC §3.8). Its
+  time). The page's Print Quality is the most a job gets and a job's own print quality can ask
+  for less: an iPhone asks for best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
   colour ribbon's tone curves are measured from a printed chart (`tools/chart`).
   PostScript LaserWriters on AppleTalk are shared as
   printers of their own, tested on a Personal LaserWriter NTR only. StyleWriters on the printer

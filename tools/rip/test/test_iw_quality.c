@@ -185,5 +185,21 @@ int main(void)
         CHECK_EQ_INT(dots, 16 * (int)k[i].w);
     }
 
+    /* The page's setting is the most a job gets: a job's own print-quality (3 draft, 4 normal,
+     * 5 high) can ask for less, never more, and one that names none prints at the setting. */
+    static const struct { int asked; iw_quality_t setting, want; } j[] = {
+        { 0, IW_Q_NORMAL, IW_Q_NORMAL }, { 0, IW_Q_DRAFT, IW_Q_DRAFT }, { 0, IW_Q_BEST, IW_Q_BEST },
+        { 5, IW_Q_NORMAL, IW_Q_NORMAL },        /* a phone's photo asks for high by itself */
+        { 5, IW_Q_BEST, IW_Q_BEST },
+        { 5, IW_Q_DRAFT, IW_Q_DRAFT },
+        { 4, IW_Q_BEST, IW_Q_NORMAL },          /* a phone's mail asks for normal */
+        { 4, IW_Q_NORMAL, IW_Q_NORMAL },
+        { 4, IW_Q_DRAFT, IW_Q_DRAFT },
+        { 3, IW_Q_BEST, IW_Q_DRAFT }, { 3, IW_Q_NORMAL, IW_Q_DRAFT }, { 3, IW_Q_DRAFT, IW_Q_DRAFT },
+        { 9, IW_Q_BEST, IW_Q_BEST }, { -1, IW_Q_NORMAL, IW_Q_NORMAL },   /* not a quality */
+    };
+    for (unsigned i = 0; i < sizeof j / sizeof j[0]; i++)
+        CHECK_EQ_INT(iw_quality_for_job(j[i].asked, j[i].setting), j[i].want);
+
     TEST_END;
 }

@@ -1369,7 +1369,8 @@ $('pstart').onchange=async()=>{
   pdDraw();
 };
 let qBusy=false;
-const Q_NOTE={draft:'Lighter. Prints in about half the time.',best:'Smoother. Takes about twice as long.'};
+const Q_NOTE={draft:'Lighter. Prints in about half the time.',
+  best:'Smoother. Takes about twice as long. Photos from an iPhone print this way; mail prints at Normal.'};
 function qNote(hide){ const t=Q_NOTE[$('quality').value]||''; $('q-note').textContent=t; $('q-note').classList.toggle('hide',hide||!t); }
 $('quality').onchange=async()=>{
   const v=$('quality').value, was=S.quality||'normal'; qBusy=true; qNote(false);

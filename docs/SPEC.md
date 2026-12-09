@@ -567,12 +567,15 @@ a strip's edge falls inside the other pass's strip. The light and dark lines bet
 the worst flaw on a photo, are spread into an even grain. The paper holds exactly Normal's
 dots, each printed once, in twice the passes: a full colour photo took 12 min 36 s against
 6 min 38 s. The page's first four rows print whole in the first pass, so the page sits where it
-always did. Black ribbon and colour alike. A job's own `print-quality` (3 draft, 4 normal,
-5 high) decides; a job that names none prints at the setting, `quality` (`draft`, `normal`,
-`best`; NVS `quality`), which is Print Quality on an ImageWriter's page, `POST /api/general
-{"quality":"best"}`, and the printer's `print-quality-default`, so a print dialog opens on it.
-The test page and a vintage Mac's job are not changed. Not known: whether iOS names a quality
-on every job.*
+always did. Black ribbon and colour alike. The setting, `quality` (`draft`, `normal`, `best`; NVS `quality`), is Print
+Quality on an ImageWriter's page, `POST /api/general {"quality":"best"}`, and the printer's
+`print-quality-default`, so a print dialog opens on it. It is the most a job gets
+(`iw_quality_for_job`): a job's own `print-quality` (3 draft, 4 normal, 5 high) can ask for
+less, never more, and a job that names none prints at the setting. An iPhone names one on
+every job, high from Photos and normal from Mail, so with the setting at Normal a phone's
+photo prints as it always has, and at Best its photos are woven and its mail is not; Best's
+twice the time never comes unasked. All three stay in `print-quality-supported`, which iOS
+wants to see. The test page and a vintage Mac's job are not changed.*
 
 *Amended (2026-11-20, `W-1178 ImageWriter: text and thin lines print crisp, faint hairlines
 included`): an ImageWriter's page, gray or colour, goes through W-1174's text and lines
