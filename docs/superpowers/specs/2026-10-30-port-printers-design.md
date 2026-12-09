@@ -443,6 +443,25 @@ Rulings made during the build that change what the sections above say:
   plugged in, because another is, at the wrong fix. What to check goes in the wiki's Offline
   row. Print Test Page's own refusal on an offline printer keeps its line of help.
 
+## Amended 2026-12-08 by W-1266
+
+`W-1266 Add a Printer… lists every supported printer, and a printer AirWriter doesn't know shows
+as unrecognized` (SPEC §3.15 has the rules):
+
+- **R20 ends after three rounds.** Beside other printers' records a device AirWriter doesn't know
+  gets no Unknown printer record, so W-1175's re-ask sent it `ESC ?` every 5 s for as long as it
+  stayed, and the page showed nothing. Now three unanswered rounds stop that, and the page shows
+  an **Unrecognized printer** row for the port.
+- **The person's pick is trusted.** A readable reply that names no known model, the same twice
+  running, is the ImageWriter LQ or StyleWriter the person picked. Nobody has seen those models'
+  replies on a wire here, and without this a reply a letter off would leave the printer Offline.
+- **Adding by hand** lists every supported printer, not only the models the board takes by hand.
+  Wells: "the current list looks like airwriter supports only very few". Other Printer… is for a
+  serial printer with an ImageWriter mode, under a name the person types.
+
+Wells tried the page on board 1. No unknown printer, Other Printer… or odd reply has been tried
+on a wire; the host tests script them.
+
 ## Amended 2026-11-20 by W-1175
 
 `W-1175 An ImageWriter that misses its first "who are you?" after a restart is never found`:

@@ -296,9 +296,11 @@
 </div></dialog>
 
 <dialog id=d-add><div class=dlg>
-  <b id=add-title>Add a printer on the printer port</b>
-  <p>Add a printer that’s switched off, or an original ImageWriter or StyleWriter. Printers on AppleTalk show up by themselves.</p>
-  <div class=box><div class=row><span class=txt>Model</span><select class=pop id=add-model aria-label=Model></select></div></div>
+  <b>Add a printer</b>
+  <input class=fld id=add-q placeholder="Search" autocomplete=off autocapitalize=off autocorrect=off spellcheck=false enterkeyhint=search aria-label="Search printers" aria-controls=add-list>
+  <div class="box nets addl" id=add-list role=group aria-label=Printers></div>
+  <input class="fld hide" id=add-name placeholder="Printer name" autocomplete=off spellcheck=false aria-label="Printer name">
+  <p id=add-how aria-live=polite></p>
   <p class=say id=add-say></p>
   <div class=btnrow><button class=btn type=button data-close>Cancel</button><button class="btn primary" type=button id=add-go>Add</button></div>
 </div></dialog>

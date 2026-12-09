@@ -15,6 +15,11 @@ the printer port, found by the clock it drives on HSKi; its record has the model
 `Personal LaserWriter 300`, Apple's screen as a halftone choice, and makes the stored list
 version 4, which older firmware leaves unread (SPEC §3.15, §3.18).
 
+**Amended 2026-12-08** by `W-1266 Add a Printer… lists every supported printer, and a printer
+AirWriter doesn't know shows as unrecognized`: Add a Printer… is a searchable list of every
+supported printer with its icon, AppleTalk ones included, which say where to connect them, and
+an Other Printer… row that takes a typed name (SPEC §3.15).
+
 **Amended 2026-12-04** by `W-1245 Settings page: every printer shows a halftone sample, and the
 sample is the test page's picture`: "Halftone with its printed sample" below holds for every
 kind of printer, where the page had drawn the sample for ImageWriters only (settings-redesign

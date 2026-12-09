@@ -92,6 +92,11 @@ typedef struct {
     // whichever call here sends one: the caller keeps the time, so nothing resets the printer
     // again inside SW_RESET_GAP_MS. May be NULL.
     void     (*reset_sent)(void *ctx);
+    // `?` got a reply in readable text, the same twice running, that names no StyleWriter known
+    // here: what a model nobody has tried may say. Returns the model to take it for, the one a
+    // person picked, or SW_NONE. `want` is the model a job was made for, SW_NONE for the port's
+    // own questions. NULL: such a reply names nothing.
+    sw_model_t (*odd)(void *ctx, const uint8_t *id, size_t n, sw_model_t want);
 } sw_ops_t;
 
 // A StyleWriter gets no second reset within this of the last, whoever sent either: a second
@@ -115,7 +120,9 @@ uint32_t sw_reset_wait(uint64_t last_ms, uint64_t now_ms, uint32_t gap_ms);
 // printer is unknown is asked one byte and no more. "CS" names the colour family but not a
 // member; it proves a colour StyleWriter, which is what `p` is for, so `FF FF FF 70` follows
 // as a write of its own and its byte (250 ms) names the model (sw_model_from_p). A CS that
-// does not answer `p` names no model (SW_NONE), as in the full sequence.
+// does not answer `p` names no model (SW_NONE), as in the full sequence. With sw_ops_t.odd, a
+// readable reply that names no model is asked for once more with the same `?`, and the same
+// again is the model `odd` gives; so too in the full sequence and at a job's start.
 sw_model_t sw_ask_plain(const sw_ops_t *o);
 
 // The full sequence, for a printer the record or the person has named: `00 FF FF FF 49`

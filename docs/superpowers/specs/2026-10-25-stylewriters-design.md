@@ -5,6 +5,11 @@
 `W-1102 QuickDraw LaserWriters on the printer port (Personal LaserWriter LS/300, Select 300)`.
 Reverses the StyleWriter cut in `2026-08-04-printer-support-scope-design.md`.
 
+**Amended 2026-12-08** by `W-1266 Add a Printer… lists every supported printer, and a printer
+AirWriter doesn't know shows as unrecognized`: a readable reply to `?` that names no model, the
+same twice running, is the StyleWriter the person picked, and is logged (SPEC 3.16). Six of the
+seven replies come from lpstyl and InkTalk and have not been seen here.
+
 **Amended 2026-11-30** by `W-1230 A job to a printer that isn't there shows Printing, on the
 wrong printer`: an AirPrint job to a StyleWriter that is not answering waits about 50 s for it
 with one reset and `1` once a second, showing Offline, and prints when it answers. Wells chose

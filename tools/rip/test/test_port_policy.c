@@ -87,8 +87,10 @@ static void test_invariants(void)
     for (int k = 0; k < N_KINDS; k++)
     for (unsigned f = 0; f < 65536; f++)
     for (int heard = PR_HEARD_NONE; heard <= PR_HEARD_STYLEWRITER; heard++)
-    for (int due = 0; due < 3; due++) {
+    for (int due = 0; due < 3; due++)
+    for (int asked = 0; asked < 2; asked++) {
         port_in_t in = base(KINDS[k]);
+        in.silent = asked ? PORT_SILENT_MAX : PORT_SILENT_MAX - 1;
         in.iw_unnamed = (f >> 15) & 1;
         in.said_other = f & 1;
         in.answering = (f >> 1) & 1;
@@ -115,9 +117,10 @@ static void test_invariants(void)
         int event = in.line_up_edge || (in.look && in.line_ready);
         int person_look = in.look && in.look_person;
         // R20: a port whose ESC ? answer was lost, its line up, its record not answering (any
-        // printer's record, or none; not an Unknown printer or Something else): asked again.
+        // printer's record, or none; not an Unknown printer or Something else): asked again,
+        // until it has had its three asks.
         int reask = in.line_ready && in.iw_unnamed && !in.answering && in.kind != PR_KIND_UNKNOWN &&
-                    in.heard != PR_HEARD_STYLEWRITER;
+                    in.heard != PR_HEARD_STYLEWRITER && !asked;
 
         // An act the board wants repeated goes first, whatever else is true.
         if (in.confirm != PA_NONE) { CHECK_EQ_INT(a, in.confirm); continue; }
@@ -165,8 +168,9 @@ static void test_invariants(void)
 }
 
 // R20: an ImageWriter II or LQ record on the port whose ESC ? answer was lost (its line up, not
-// named, not answering; `iw_unnamed`) is asked for it again every 5 s: the cadence's plain
-// question, then ESC ? at once when that got nothing. Nothing once it is named and answering,
+// named, not answering; `iw_unnamed`) is asked for it again every 5 s, PORT_SILENT_MAX times in
+// all (test_unrecognized): the cadence's plain question, then ESC ? at once when that got
+// nothing. Nothing once it is named and answering,
 // no ESC ? while its line is down, nothing on a Something else port; a stale re-ask ends when
 // the record answers another way.
 static void test_lost_answer_reask(void)
@@ -174,17 +178,17 @@ static void test_lost_answer_reask(void)
     port_in_t in = base(PR_KIND_IMAGEWRITER);
     in.heard = PR_HEARD_IMAGEWRITER;
     in.iw_unnamed = 1;
-    tally_t t = run(in, in.now_ms, in.now_ms + 61 * SEC);     // the 12th ESC ? is at 60.5 s
+    tally_t t = run(in, in.now_ms, in.now_ms + 61 * SEC);
     CHECK_EQ_INT(t.counts[PA_PLAIN], 12);                     // 5, 10 ... 60 s
-    CHECK_EQ_INT(t.counts[PA_ESCQ], 12);                      // 500 ms after each
-    for (int i = 0; i < 12; i++) CHECK_EQ_INT(t.at[PA_ESCQ][i] - t.at[PA_PLAIN][i], 500);
+    CHECK_EQ_INT(t.counts[PA_ESCQ], PORT_SILENT_MAX);         // 500 ms after each of the first
+    for (int i = 0; i < PORT_SILENT_MAX; i++) CHECK_EQ_INT(t.at[PA_ESCQ][i] - t.at[PA_PLAIN][i], 500);
     CHECK_EQ_INT(t.at[PA_PLAIN][0], in.now_ms + 5 * SEC);
     CHECK_EQ_INT(t.counts[PA_KICK] + t.counts[PA_STATUS] + t.counts[PA_FULL], 0);
     // The same with a StyleWriter record listed: the plain question is first there anyway.
     in.sw_listed = 1;
     t = run(in, in.now_ms, in.now_ms + 61 * SEC);
     CHECK_EQ_INT(t.counts[PA_PLAIN], 12);
-    CHECK_EQ_INT(t.counts[PA_ESCQ], 12);
+    CHECK_EQ_INT(t.counts[PA_ESCQ], PORT_SILENT_MAX);
     in.sw_listed = 0;
     // Step by step: the plain question gets nothing, ESC ? follows and names it; the board
     // then clears iw_unnamed, and nothing more is asked.
@@ -278,8 +282,9 @@ static void test_lost_answer_reask_any_record(void)
         in.iw_unnamed = 1;
         tally_t t = run(in, in.now_ms, in.now_ms + 61 * SEC);
         CHECK_EQ_INT(t.counts[PA_PLAIN], 12);
-        CHECK_EQ_INT(t.counts[PA_ESCQ], 12);
-        for (int i = 0; i < 12; i++) CHECK_EQ_INT(t.at[PA_ESCQ][i] - t.at[PA_PLAIN][i], 500);
+        CHECK_EQ_INT(t.counts[PA_ESCQ], PORT_SILENT_MAX);
+        for (int i = 0; i < PORT_SILENT_MAX; i++)
+            CHECK_EQ_INT(t.at[PA_ESCQ][i] - t.at[PA_PLAIN][i], 500);
         // ...but not once a StyleWriter answered since the restart: it must not hear ESC ?.
         in.heard = PR_HEARD_STYLEWRITER;
         t = run(in, in.now_ms, in.now_ms + 61 * SEC);
@@ -291,7 +296,7 @@ static void test_lost_answer_reask_any_record(void)
     q.heard = PR_HEARD_QDLASER;
     q.iw_unnamed = 1;
     tally_t t = run(q, q.now_ms, q.now_ms + 61 * SEC);
-    CHECK_EQ_INT(t.counts[PA_ESCQ], 12);
+    CHECK_EQ_INT(t.counts[PA_ESCQ], PORT_SILENT_MAX);
     // An Unknown printer record: the cadence's plain question alone.
     port_in_t u = base(PR_KIND_UNKNOWN);
     u.iw_unnamed = 1;
@@ -2043,6 +2048,167 @@ static void test_two_sockets_own_books(void)
     CHECK_EQ_INT(escq_b, 0);            // its line never came up: nothing an ImageWriter speaks
 }
 
+// ---- a printer AirWriter doesn't know, beside records it does
+
+// The board's loop with a device whose line is up and which answers nothing, from its line-up
+// (the settle over) for `len_s`. *shown is when it first read as unrecognized, 0 for never.
+static tally_t stranger(port_in_t *in, uint32_t len_s, uint32_t *shown)
+{
+    tally_t t;
+    memset(&t, 0, sizeof t);
+    uint32_t t0 = in->now_ms;
+    *shown = 0;
+    for (uint32_t ms = t0; ms < t0 + len_s * SEC; ms += 500) {
+        in->now_ms = ms;
+        in->iw_unnamed = !in->line_up_edge && !in->line_named;      // as the board fills it
+        port_tick(in);
+        port_act_t a = port_policy(in);
+        t.counts[a]++;
+        port_after(in, a, PR_HEARD_NONE, 0);
+        if (!*shown && port_unrecognized(in)) *shown = ms - t0;
+    }
+    return t;
+}
+
+// With any printer's record listed, a device that raises its line and answers nothing is asked
+// ESC ? three times, not every 5 s for as long as it stays (it may print each one), and then
+// reads as unrecognized. The plain question, which a 9600 baud printer does not hear, goes on.
+static void test_unrecognized(void)
+{
+    uint32_t shown;
+    static const struct { int kind, sw_listed, heard, escq; } k[] = {
+        { PR_KIND_IMAGEWRITER,  0, PR_HEARD_NONE,        PORT_SILENT_MAX },
+        { PR_KIND_IMAGEWRITER,  1, PR_HEARD_IMAGEWRITER, PORT_SILENT_MAX },   // a II and a 2500
+        { PR_KIND_QDLASER,      0, PR_HEARD_QDLASER,     PORT_SILENT_MAX },
+        { PR_KIND_STYLEWRITER,  1, PR_HEARD_NONE,        PORT_SILENT_MAX },
+        // A StyleWriter answered last: ESC ? at the line-up alone, as ever. The plain questions
+        // that follow count instead, so it shows all the same.
+        { PR_KIND_STYLEWRITER,  1, PR_HEARD_STYLEWRITER, 1 },
+        { PR_KIND_IMAGEWRITER,  1, PR_HEARD_STYLEWRITER, 1 },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        port_in_t in = base(k[i].kind);
+        in.sw_listed = k[i].sw_listed;
+        in.heard = k[i].heard;
+        in.line_up_edge = 1;
+        tally_t t = stranger(&in, 600, &shown);
+        CHECK_EQ_INT(t.counts[PA_ESCQ], k[i].escq);
+        CHECK(t.counts[PA_PLAIN] >= 118);
+        CHECK(shown >= 5 * SEC && shown <= 12 * SEC);
+        CHECK(port_unrecognized(&in));
+        // A look asks once more, and it stays as it was when that gets nothing.
+        in.look = in.look_person = 1;
+        t = stranger(&in, 60, &shown);
+        CHECK_EQ_INT(t.counts[PA_ESCQ], 1);
+        CHECK(port_unrecognized(&in));
+    }
+
+    // A StyleWriter that was answering, swapped for the device: the line-up asks its status,
+    // whose silence is the stop's look.
+    port_in_t in = base(PR_KIND_STYLEWRITER);
+    in.heard = PR_HEARD_STYLEWRITER;
+    in.answering = in.line_up_edge = 1;
+    tally_t t = stranger(&in, 60, &shown);
+    CHECK_EQ_INT(t.counts[PA_STATUS], 1);
+    CHECK_EQ_INT(t.counts[PA_ESCQ], 1);
+    CHECK(shown && shown <= 14 * SEC);
+
+    // Looks close together are not the later asks: an ImageWriter that is slow to answer keeps
+    // its 5 s between them however often the page is opened.
+    in = base(PR_KIND_IMAGEWRITER);
+    for (int i = 0; i < 6; i++) {
+        in.look = 1;
+        port_after(&in, PA_ESCQ, PR_HEARD_NONE, 0);
+    }
+    CHECK(!port_unrecognized(&in));
+}
+
+static port_in_t unrecognized(void)
+{
+    uint32_t shown;
+    port_in_t in = base(PR_KIND_IMAGEWRITER);
+    in.line_up_edge = 1;
+    stranger(&in, 60, &shown);
+    CHECK(port_unrecognized(&in));
+    return in;
+}
+
+// It goes with the device, or with any answer; the next line-up starts over.
+static void test_unrecognized_ends(void)
+{
+    uint32_t shown;
+    // The line down a second or more: unplugged, switched off.
+    port_in_t in = unrecognized();
+    in.line_ready = 0;
+    port_tick(&in);
+    CHECK(port_unrecognized(&in));                            // a blip: what its CR does to a printer
+    in.line_gone = 1;
+    port_tick(&in);
+    CHECK(!port_unrecognized(&in));
+    in.line_gone = 0;
+    in.line_ready = in.line_up_edge = 1;
+    tally_t t = stranger(&in, 60, &shown);
+    CHECK_EQ_INT(t.counts[PA_ESCQ], PORT_SILENT_MAX);
+    CHECK(port_unrecognized(&in));
+    // A line-up whose second down was never seen (the port task was busy) starts over too.
+    in = unrecognized();
+    in.line_up_edge = 1;
+    port_tick(&in);
+    CHECK(!port_unrecognized(&in));
+    // An ImageWriter after all, at a look; or named by a job's own ESC ?.
+    in = unrecognized();
+    in.look = 1;
+    CHECK_EQ_INT(port_policy(&in), PA_ESCQ);
+    port_after(&in, PA_ESCQ, PR_HEARD_IMAGEWRITER, 1);
+    CHECK(!port_unrecognized(&in));
+    in = unrecognized();
+    in.line_named = 1;
+    port_tick(&in);
+    CHECK(!port_unrecognized(&in));
+    // A StyleWriter answering the plain question, its first sighting too.
+    in = unrecognized();
+    port_after(&in, PA_PLAIN, PR_HEARD_STYLEWRITER, 0);
+    CHECK(!port_unrecognized(&in));
+    // A QuickDraw LaserWriter's clock.
+    in = unrecognized();
+    in.clocked = 1;
+    port_tick(&in);
+    CHECK(!port_unrecognized(&in));
+    // The person adds an original ImageWriter: the look that follows takes its silence for it.
+    in = unrecognized();
+    in.iw1_listed = 1;
+    in.look = 1;
+    CHECK_EQ_INT(port_policy(&in), PA_PLAIN);
+    port_after(&in, PA_PLAIN, PR_HEARD_NONE, 0);
+    CHECK_EQ_INT(port_policy(&in), PA_ESCQ);
+    port_after(&in, PA_ESCQ, PR_HEARD_NONE, 0);
+    CHECK(in.answering && !port_unrecognized(&in));
+}
+
+// Never on a port where silence means something else: a line already named (an ImageWriter II
+// that misses a look's ESC ? still reads Ready; a link left dirty by a job cut short is sent no
+// ESC ? at all), a line that is down, a StyleWriter that raises none.
+static void test_unrecognized_never(void)
+{
+    uint32_t shown;
+    port_in_t in = base(PR_KIND_IMAGEWRITER);
+    in.line_named = 1;
+    in.line_up_edge = 1;
+    stranger(&in, 120, &shown);
+    CHECK_EQ_INT(shown, 0);
+    for (int i = 0; i < 6; i++) {
+        in.look = 1;
+        port_after(&in, PA_ESCQ, PR_HEARD_NONE, 0);
+    }
+    CHECK(!port_unrecognized(&in));
+    in = base(PR_KIND_STYLEWRITER);
+    in.heard = PR_HEARD_STYLEWRITER;
+    in.line_ready = 0;
+    in.line_gone = 1;
+    stranger(&in, 120, &shown);
+    CHECK_EQ_INT(shown, 0);
+}
+
 int main(void)
 {
     test_invariants();
@@ -2056,6 +2222,9 @@ int main(void)
     test_quiet_cadence();
     test_lost_answer_reask();
     test_lost_answer_reask_any_record();
+    test_unrecognized();
+    test_unrecognized_ends();
+    test_unrecognized_never();
     test_original_imagewriter();
     test_no_record();
     test_kick();

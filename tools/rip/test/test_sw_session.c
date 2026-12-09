@@ -356,7 +356,19 @@ static void o_reset_sent(void *c) { (void)c; F.reset_said++; }
 static sw_ops_t ops(void)
 {
     return (sw_ops_t){ o_write, o_read, o_drain, o_sleep, o_now, o_cancelled, o_state, NULL,
-                       o_reset_sent };
+                       o_reset_sent, NULL };
+}
+
+// The board's answer to a reply nobody knows: the model the person picked.
+static sw_model_t g_pick;
+static int        g_odd;                       // how often it was asked
+static sw_model_t g_want;
+static sw_model_t o_odd(void *ctx, const uint8_t *id, size_t n, sw_model_t want)
+{
+    (void)ctx; (void)id; (void)n;
+    g_odd++;
+    g_want = want;
+    return g_pick;
 }
 
 static sw_session_t *session(sw_model_t m, int quality, int colour_job, uint32_t stall_ms)
@@ -1335,6 +1347,61 @@ static void test_reset_said(void)
     CHECK_EQ_INT(SW_RESET_GAP_MS, 10000);
 }
 
+// A reply in text that names no model is the one the person picked, once the printer has said
+// it twice; with nobody asked, or nothing picked, it is none, as before.
+static void test_odd_reply(void)
+{
+    sw_ops_t o = ops();
+    o.odd = o_odd;
+    fake_init(SW_1200, 0);
+    F.ident = "SW4\r";
+    g_pick = SW_1200;
+    g_odd = 0;
+    CHECK_EQ_INT(sw_ask_plain(&o), SW_1200);
+    CHECK_STR(F.trace, "? ?");                              // nothing but the question
+    CHECK_EQ_INT(g_odd, 1);
+    CHECK_EQ_INT(g_want, SW_NONE);
+    CHECK_EQ_INT(sw_ask_full(&o), SW_1200);
+    g_pick = SW_NONE;
+    CHECK_EQ_INT(sw_ask_plain(&o), SW_NONE);
+    // A reply AirWriter knows, one byte, noise and silence never ask.
+    static const struct { const char *ident; sw_model_t want; } t[] = {
+        { "SW\r", SW_II }, { "SW3\r", SW_1200 }, { "S\r", SW_NONE }, { "S\x01W\r", SW_NONE },
+        { "\xE0\xFE\r", SW_NONE }, { "12\r", SW_NONE }, { "\r", SW_NONE },
+    };
+    g_pick = SW_C2500;
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
+        fake_init(SW_II, 0);
+        F.ident = t[i].ident;
+        g_odd = 0;
+        CHECK_EQ_INT(sw_ask_plain(&o), t[i].want);
+        CHECK_EQ_INT(g_odd, 0);
+    }
+    // A job: it begins when its own model is the person's pick, and not for another's.
+    sw_job_cfg_t c = { SW_1200, 4, 0, 600000, 0 };
+    fake_init(SW_1200, 0);
+    F.ident = "SW4\r";
+    g_pick = SW_1200;
+    sw_session_t *s = sw_session_new(&o, &c);
+    CHECK_EQ_INT(sw_session_begin(s), SW_OK);
+    CHECK_EQ_INT(g_want, SW_1200);
+    sw_session_free(s);
+    fake_init(SW_1200, 0);
+    F.ident = "SW4\r";
+    g_pick = SW_NONE;
+    s = sw_session_new(&o, &c);
+    CHECK_EQ_INT(sw_session_begin(s), SW_E_MODEL);
+    CHECK_STR(F.trace, "00 [I] [1] [2] ? ?");
+    sw_session_free(s);
+    // A printer that names another model is that one, whatever was picked.
+    fake_init(SW_II, 0);
+    g_pick = SW_1200;
+    s = sw_session_new(&o, &c);
+    CHECK_EQ_INT(sw_session_begin(s), SW_E_MODEL);
+    CHECK_STR(F.trace, "00 [I] [1] [2] ?");
+    sw_session_free(s);
+}
+
 static void test_wrong_model(void)
 {
     // The printer says SW3; the job was made for a StyleWriter II.
@@ -1835,6 +1902,7 @@ int main(void)
     test_reset_alone();
     test_reset_said();
     test_wrong_model();
+    test_odd_reply();
     test_b_one_short();
     test_letters_counted();
     test_cancel();

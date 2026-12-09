@@ -659,6 +659,23 @@ void printers_port_clock_gone(int k)
     unlock();
 }
 
+void printers_port_unrecognized(int k, int on)
+{
+    if (!s_started) return;
+    lock();
+    pr_port_unrecognized(s_l, k, on);
+    unlock();
+}
+
+pr_model_t printers_port_picked(int k, pr_model_t want)
+{
+    if (!s_started) return PR_MODEL_NONE;
+    lock();
+    pr_model_t m = pr_port_picked(s_l, k, want);
+    unlock();
+    return m;
+}
+
 qd_model_t printers_port_qd_model(int k)
 {
     if (!s_started) return QD_NONE;

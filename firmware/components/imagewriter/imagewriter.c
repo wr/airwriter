@@ -188,6 +188,19 @@ iw_self_id_t iw_self_id(const uint8_t *reply, size_t n)
     return (iw_self_id_t){ IW_MODEL_NONE, IW_RIBBON_UNKNOWN };
 }
 
+int iw_self_id_odd(const uint8_t *reply, size_t n)
+{
+    if (iw_self_id(reply, n).model != IW_MODEL_NONE) return 0;
+    while (n && (reply[n - 1] & 0x7F) < 0x20) n--;            // the CR or LF that ends it
+    int letters = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = reply[i] & 0x7F, next = i + 1 < n ? reply[i + 1] & 0x7F : 0;
+        if (c < 0x20 || c == 0x7F || (c == 'I' && next == 'W')) return 0;
+        letters += (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    }
+    return n >= 3 && letters >= 2;
+}
+
 iw_ribbon_t iw_self_id_ribbon(const uint8_t *reply, size_t n)
 {
     return iw_self_id(reply, n).ribbon;

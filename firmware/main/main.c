@@ -364,7 +364,13 @@ typedef struct {
     volatile int         screen_check;    // the record changed under a job: its screen follows after
     // The port task's books between its calls of port_policy (port_policy.h's port_in_t).
     uint32_t             last_plain_ms, last_status_ms;
-    int                  plain_asked, plain_unanswered, event_plain, full_due;
+    int                  plain_asked, plain_unanswered, event_plain, full_due, silent;
+    int                  unrecognized;    // port_unrecognized as the printer list was last told it
+    // A reply to the StyleWriter's `?` that names no model AirWriter knows (sw_odd_cb): the last
+    // one, logged once, and whether the port's last question got one with no pick to take it for.
+    uint8_t              odd[16];
+    size_t               odd_n;
+    volatile int         sw_odd;
     // W-1116: an act to repeat at once (port_in_t.confirm), set after a seen call that returned
     // PR_SEEN_AGAIN (one sighting of an answer that would change the list: a model with no
     // record, or one that would replace a Something else record or drop an Unknown one; the
@@ -766,6 +772,17 @@ static sw_model_t job_ask_plain(void)
     return sw;
 }
 
+// ESC ?, under ribbon_ask's rules. The printer acts on a command when it reaches the line
+// holding it (the note under Table 6-7), so if it said nothing, end the line. Idle, the head is
+// at the left margin and a CR moves nothing.
+static int self_id_query(uint8_t *reply, size_t cap)
+{
+    static const uint8_t self_id[] = { 0x1B, '?' }, cr[] = { '\r' };
+    serial_out_rx_drop();
+    int n = serial_out_query(self_id, sizeof self_id, reply, cap, 500);
+    return n ? n : serial_out_query(cr, sizeof cr, reply, cap, 1000);
+}
+
 static int ribbon_ask(int for_job)
 {
     if (AW_LOOPBACK) { P->iw_named = 1; return 0; }  // no printer to ask: the record reads Ready
@@ -837,25 +854,28 @@ static int ribbon_ask(int for_job)
         iw_link_resynced(&P->link);
         ESP_LOGW(TAG, "last job was cut short; resynced the printer before asking its ribbon");
     }
-    static const uint8_t self_id[] = { 0x1B, '?' }, cr[] = { '\r' };
     uint8_t reply[16];
-    serial_out_rx_drop();
-    int n = serial_out_query(self_id, sizeof self_id, reply, sizeof reply, 500);
-    // The printer acts on a command when it reaches the line holding it (the
-    // note under Table 6-7), so if it said nothing, end the line. Idle, the
-    // head is at the left margin and a CR moves nothing.
-    if (n == 0) n = serial_out_query(cr, sizeof cr, reply, sizeof reply, 1000);
+    int n = self_id_query(reply, sizeof reply);
     if (n < 0) return 0;
     char hex[3 * sizeof reply + 1] = "";
     for (int i = 0; i < n; i++) snprintf(hex + 3 * i, 4, " %02x", reply[i]);
     iw_self_id_t id = iw_self_id(reply, (size_t)n);
+    // A reply AirWriter can't place, the same twice running, is the ImageWriter LQ the person
+    // picked: a real LQ's is known only from an emulator. Its ribbon is then black until the
+    // reply can be read; the log has it.
+    int picked = 0;
+    if (iw_self_id_odd(reply, (size_t)n) && printers_port_picked(SK, PR_MODEL_IWLQ) == PR_MODEL_IWLQ) {
+        uint8_t twice[sizeof reply];
+        picked = self_id_query(twice, sizeof twice) == n && !memcmp(reply, twice, (size_t)n);
+        if (picked) id = (iw_self_id_t){ IW_MODEL_LQ, IW_RIBBON_BLACK };
+    }
     iw_ribbon_t r = id.ribbon;
     // An idle silent line is logged once until something answers or the line comes up again:
     // R20 asks one every 5 s while it stays up, which would push the log's history out. A
     // job's are all logged, as its wait is bounded.
     if (n > 0 || for_job || !P->self_id_quiet)
         ESP_LOGI(TAG, "self-ID%s: %d byte%s%s, %s, %s ribbon", port_on_tag(SK), n, n == 1 ? "" : "s", hex,
-                 id.model == IW_MODEL_LQ ? "LQ" : id.model == IW_MODEL_II ? "II" : "no model",
+                 picked ? "unknown, taken for the LQ picked" : id.model == IW_MODEL_LQ ? "LQ" : id.model == IW_MODEL_II ? "II" : "no model",
                  ribbon_name(r));
     if (n > 0) P->self_id_quiet = 0;
     else if (!for_job) P->self_id_quiet = 1;
@@ -2838,6 +2858,37 @@ static int qd_break_of(int k)
     return b;
 }
 
+// The selected socket's printer gave `?` a reply no known StyleWriter gives
+// (stylewriter_cfg_t.odd): the model the person picked is taken for it, and the reply is logged
+// for a report. With no pick the page shows an unrecognized printer.
+static sw_model_t sw_odd_cb(const uint8_t *id, size_t n, sw_model_t want)
+{
+    sw_model_t m = pr_model_to_sw(printers_port_picked(SK, pr_model_from_sw(want)));
+    if (n > sizeof P->odd) n = sizeof P->odd;
+    if (n != P->odd_n || memcmp(id, P->odd, n)) {
+        char hex[3 * sizeof P->odd + 1] = "";
+        for (size_t i = 0; i < n; i++) snprintf(hex + 3 * i, 4, " %02x", id[i]);
+        ESP_LOGW(TAG, "StyleWriter question%s: unknown reply%s, %s", port_on_tag(SK), hex,
+                 m == SW_NONE ? "no model picked for it" : sw_spec(m)->name);
+        memcpy(P->odd, id, n);
+        P->odd_n = n;
+    }
+    if (m == SW_NONE) P->sw_odd = 1;
+    return m;
+}
+
+// Socket k's device answers nothing AirWriter knows, or no longer: the page's row for it follows.
+static void port_unrecognized_sync(int k, const port_in_t *in)
+{
+    psock_t *p = &s_ps[k];
+    if (in->answering) p->sw_odd = 0;       // another printer has the port since
+    int on = port_unrecognized(in) || p->sw_odd;
+    if (on == p->unrecognized) return;
+    p->unrecognized = on;
+    printers_port_unrecognized(k, on);
+    if (on) ESP_LOGI(TAG, "unrecognized printer%s: no answer AirWriter knows", port_on_tag(k));
+}
+
 // W-1179: one visit of the port task to printer socket k (port_visit, below), with the socket
 // selected under the job lock before anything is asked; 1 when a question may follow at once.
 static int port_visit(int k)
@@ -2908,6 +2959,10 @@ static int port_visit(int k)
               : mode == PORT_QDLASER ? PR_KIND_QDLASER : PR_KIND_UNKNOWN,
         .iw1_listed = iw1_listed, .sw_listed = sw_listed, .sw1_listed = sw1_listed,
         .said_other = mode == PORT_UNKNOWN_SAID, .line_ready = line_ready,
+        // A second, as printer_line_changed's line-up has it: a printer's own busy blip, or the
+        // one the CR after ESC ? gives it, is not the device going.
+        .line_gone = p->hsko == 0 && xTaskGetTickCount() - p->line_low_at >= pdMS_TO_TICKS(1000),
+        .line_named = p->iw_named || p->link.dirty, .silent = p->silent,
         // R20: a line ESC ? has not named since it came up (a lost answer) is asked again
         // every 5 s, whatever printer the socket's record is: after a restart that is the
         // oldest record on it, which may be another family's (board 1, 2026-11-20, W-1175; the
@@ -2939,6 +2994,8 @@ static int port_visit(int k)
     }
     port_tick(&in);
     p->answering = in.answering;
+    p->silent = in.silent;
+    port_unrecognized_sync(k, &in);
     port_act_t act = port_policy(&in);
     if (act == PA_NONE) return again;
     if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
@@ -2962,6 +3019,7 @@ static int port_visit(int k)
     // for no seen call. `mine` is whether it named a record; a first sighting is repeated.
     int seen = -1;
     sw_model_t plain = SW_NONE;             // the model the plain question or the full sequence named
+    if (act == PA_PLAIN || act == PA_FULL || act == PA_STATUS) p->sw_odd = 0;   // asked again below
     switch (act) {
     case PA_ESCQ: {
         int answered = ribbon_check(0);     // printers_port_seen: the record, or the notice
@@ -3088,6 +3146,8 @@ static int port_visit(int k)
     p->plain_unanswered = in.plain_unanswered;
     p->event_plain = in.event_plain;
     p->full_due = in.full_due;
+    p->silent = in.silent;
+    port_unrecognized_sync(k, &in);
     p->last_qd_ms = in.last_qd_ms;
     p->qd_asked = in.qd_asked;
     // A first sighting (PR_SEEN_AGAIN: the answer would change the list, R16): the same
@@ -4762,6 +4822,7 @@ static void psock_reset(int k)
     p->sw_reset_ms = reset_ms;               // and a StyleWriter just reset is still owed its quiet
     p->last_plain_ms = uptime_ms();
     printers_port_clock_gone(k);
+    printers_port_unrecognized(k, 0);
     printer_state_port_line(k, 0);
     look_ask_p(p);
 }
@@ -5393,7 +5454,8 @@ void app_main(void)
     // W-1103: the StyleWriter's line, over the port serial_out just brought up.
     stylewriter_cfg_t swc = { .record_is_sw = sw_record_is_sw, .unheard = sw_job_unheard, .state = sw_state_cb,
                               .cart = sw_cart_seen, .cancelled = sw_cancelled,
-                              .swapped = sw_swapped, .reset_sent = sw_reset_sent_cb };
+                              .swapped = sw_swapped, .reset_sent = sw_reset_sent_cb,
+                              .odd = sw_odd_cb };
     stylewriter_start(&swc);
     static const qdlaser_cfg_t qdc = { .state = qd_state_cb, .cancelled = sw_cancelled,
                                        .page = qd_page_cb };

@@ -3644,6 +3644,76 @@ static void test_two_sockets_removal_and_model(void)
     CHECK_EQ_INT(pr_port_current(&L, 1)->id, sw);
 }
 
+// A device on a port that answers nothing, beside records for printers that do: the page is
+// told which port, and the list is left as it is.
+static void test_port_unrecognized(void)
+{
+    static char buf[8192];
+    pr_live_t live[PR_MAX] = { 0 };
+    fresh();
+    seen_iw(PR_PORT_IW2);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[]") != NULL);
+    pr_port_unrecognized(&L, 0, 1);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[1]") != NULL);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.n_notes, 0);
+    pr_port_unrecognized(&L, 0, 0);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[]") != NULL);
+    // An Unknown printer record, or the person's Something else, is that device's row already.
+    fresh();
+    int u = pr_port_seen(&L, 0, PR_PORT_SILENT);
+    pr_port_unrecognized(&L, 0, 1);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[]") != NULL);
+    CHECK_EQ_INT(pr_set_model(&L, u, PR_MODEL_NONE), 0);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[]") != NULL);
+    // Two sockets, each its own.
+    fresh2();
+    seen_iw_on(0, PR_PORT_IW2);
+    seen_sw_on(1, PR_MODEL_SW2);
+    pr_port_unrecognized(&L, 1, 1);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[2]") != NULL);
+    pr_port_unrecognized(&L, 0, 1);
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"port_unrecognized\":[1,2]") != NULL);
+}
+
+// The model a person picked, for a printer whose reply AirWriter doesn't know. Never one the
+// board found, whose printer gave a reply it does.
+static void test_port_picked(void)
+{
+    fresh();
+    seen_iw(PR_PORT_IWLQ);
+    seen_sw(PR_MODEL_SW2);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_IWLQ), PR_MODEL_NONE);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_SW2), PR_MODEL_NONE);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_NONE), PR_MODEL_NONE);
+    fresh();
+    CHECK(pr_add_port(&L, PR_MODEL_IWLQ) > 0);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_IWLQ), PR_MODEL_IWLQ);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_NONE), PR_MODEL_NONE);     // no StyleWriter
+    CHECK(pr_add_port(&L, PR_MODEL_SW1200) > 0);
+    CHECK(pr_add_port(&L, PR_MODEL_SWC1500) > 0);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_SW1200), PR_MODEL_SW1200); // a job's own
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_SW2), PR_MODEL_NONE);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_NONE), PR_MODEL_SWC1500);  // the newest
+    pr_port_seen_sw(&L, 0, PR_MODEL_SW1200);                               // until one is on the port
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_NONE), PR_MODEL_SW1200);
+    // Two sockets: not the pick whose printer the other socket holds.
+    fresh2();
+    CHECK(pr_add_port(&L, PR_MODEL_SW1200) > 0);
+    CHECK_EQ_INT(pr_port_picked(&L, 1, PR_MODEL_NONE), PR_MODEL_SW1200);
+    pr_port_seen_sw(&L, 0, PR_MODEL_SW1200);
+    pr_port_up(&L, 0, 1);
+    CHECK_EQ_INT(pr_port_picked(&L, 1, PR_MODEL_NONE), PR_MODEL_NONE);
+    CHECK_EQ_INT(pr_port_picked(&L, 0, PR_MODEL_NONE), PR_MODEL_SW1200);
+}
+
 static void test_two_sockets_json(void)
 {
     static char buf[8192];
@@ -4004,6 +4074,8 @@ int main(void)
     test_unknown_and_said_other_per_socket();
     test_original_imagewriter_moves_when_its_socket_is_quiet();
     test_two_sockets_removal_and_model();
+    test_port_unrecognized();
+    test_port_picked();
     test_two_sockets_json();
     test_one_socket_reads_no_port_byte();
     test_swa_offers_by_model_and_type();

@@ -63,7 +63,10 @@
 //    original ImageWriter record): after a restart the current record is the oldest, which
 //    need not be the printer plugged in (W-1175). The policy then re-asks only while the
 //    current record is not an Unknown printer and does not answer, and a StyleWriter did not
-//    answer last.
+//    answer last, and PORT_SILENT_MAX asks at most.
+//  - fills `line_named` (ESC ? named the line since it came up, or the link is dirty and is sent
+//    none) and `line_gone` (HSKo down a second or more, the board's line-up rule), and shows
+//    the port's device as unrecognized while port_unrecognized says so.
 //  - may set `answering` itself from other answers (a job's, a status read elsewhere), and
 //    `last_status_ms` when something else asked `1` and `2`.
 #pragma once
@@ -78,6 +81,10 @@ enum { PORT_STATUS_EVERY_MS = 10000, PORT_PLAIN_EVERY_MS = 5000 };
 // W-1102: a clocked port's identity while nothing of ours answers it, and a QuickDraw
 // LaserWriter record's status while it does.
 enum { PORT_QD_ID_EVERY_MS = 2000, PORT_QD_STATUS_EVERY_MS = 3000 };
+// How many times a line that is up is asked and says nothing before its device is taken for a
+// printer AirWriter doesn't know: ESC ? is then sent no more on the board's own account (a
+// printer at 9600 that is not an ImageWriter may print it), and port_unrecognized is true.
+enum { PORT_SILENT_MAX = 3 };
 
 typedef struct {
     // What is true now, each call.
@@ -90,6 +97,8 @@ typedef struct {
                               // whatever the current record, the link clean and the line-up's own
                               // question run (the board holds it off in the settle)
     int      line_ready;      // HSKo
+    int      line_gone;       // HSKo has been down a second or more: the device is off or unplugged
+    int      line_named;      // ESC ? has named the line since it came up, or the link is dirty
     int      want_kick;       // printer_state_want_kick()
     int      heard;           // pr_heard_t: the family that last answered on the port
     uint32_t now_ms;          // any 32-bit millisecond clock; the policy only subtracts
@@ -107,6 +116,7 @@ typedef struct {
     int      plain_unanswered;  // the last plain question got nothing
     int      event_plain;     // the plain question asked for the pending line-up or look got nothing
     int      full_due;        // owed a StyleWriter record: start-up, or the person's look got nothing
+    int      silent;          // rounds of questions the line got since it came up, none answered
     uint32_t last_qd_ms;      // W-1102: when PA_QDID or PA_QDSTATUS was last asked
     int      qd_asked;        // ...and whether one has been since the clock came
     port_act_t confirm;       // an act to repeat at once: the caller sets it after port_after, which clears it
@@ -122,7 +132,8 @@ static inline uint32_t port_plain_due(uint32_t now_ms)
 // Before each port_policy call: an ImageWriter record whose line has been down for the kick
 // delay (`want_kick`) is not answering any more, whatever it said before; nor is a QuickDraw
 // LaserWriter record with no clock (W-1102), so rules 4 to 7 look for another printer as for
-// any silent record.
+// any silent record. `silent` starts over once the line is gone, comes up again or is named,
+// the port's printer answers, or a clock comes.
 void port_tick(port_in_t *in);
 
 // The one thing to ask now, or PA_NONE. When several apply the order is:
@@ -157,7 +168,9 @@ void port_tick(port_in_t *in);
 //                   up and the current record does not answer, whatever printer that record is
 //                   (W-1175: after a restart it is the oldest, a QuickDraw LaserWriter switched
 //                   off say; not an Unknown printer, whose device would be asked for good),
-//                   unless a StyleWriter answered last (a once-sighted one must not hear ESC ?);
+//                   unless a StyleWriter answered last (a once-sighted one must not hear ESC ?),
+//                   and only until `silent` is PORT_SILENT_MAX (after that a line-up, a look or
+//                   a job asks it);
 //                   PA_ESCQ follows that re-ask's plain question when it got nothing.
 //   5. PA_PLAIN     on a look with the line down, while the port's printer is not answering.
 //   6. PA_FULL      `full_due` with a StyleWriter record listed, while nothing answers: set
@@ -193,8 +206,17 @@ port_act_t port_policy(const port_in_t *in);
 // an answer of any kind, or the sequence itself, clears that. A status that got
 // nothing on the person's look keeps the look theirs. W-1102: PA_QDID and PA_QDSTATUS stamp
 // last_qd_ms, clear qd_break and the events, set `answering` to `mine`, and `heard` takes the
-// answer; a status that got nothing makes the identity due at once.
+// answer; a status that got nothing makes the identity due at once. `silent` counts an ESC ?
+// that got nothing on a line not yet named: the first whatever asked it, then R20's re-asks, 5 s
+// apart, never a look's, so looks close together don't use them up. Where no re-ask may follow
+// (a StyleWriter answered last) the 5 s plain questions count in their place. Any answer
+// clears it.
 void port_after(port_in_t *in, port_act_t act, int heard, int mine);
+
+// The port's line is up and its device has answered none of PORT_SILENT_MAX rounds: a printer
+// AirWriter doesn't know, or one that gives no answer and has no record (an original
+// ImageWriter).
+int port_unrecognized(const port_in_t *in);
 
 // HSKo went down: a new busy spell gets a fresh plain question before its first kick.
 void port_line_down(port_in_t *in);

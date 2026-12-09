@@ -47,6 +47,9 @@ typedef struct {
     // the time, so a Mac's driver, which resets the printer itself, is held off
     // SW_RESET_GAP_MS. On whichever task sent it, the job lock held. NULL: nobody keeps it.
     void (*reset_sent)(void);
+    // sw_ops_t.odd: the selected port's printer gave a reply no known StyleWriter gives. The
+    // model the person picked for it, or SW_NONE. On whichever task asked, the job lock held.
+    sw_model_t (*odd)(const uint8_t *id, size_t n, sw_model_t want);
 } stylewriter_cfg_t;
 
 void stylewriter_start(const stylewriter_cfg_t *cfg);

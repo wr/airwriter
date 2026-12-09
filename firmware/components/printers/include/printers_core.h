@@ -140,6 +140,7 @@ typedef struct {
     uint8_t qd_other;       // W-1102: an unsupported QuickDraw LaserWriter's engine identity, 0 none
     uint8_t qd_pending;     // ...one answered once
     uint8_t up;             // W-1179: a printer shows itself on it now (pr_port_up)
+    uint8_t unrecognized;   // its line is up and nothing there answers (pr_port_unrecognized)
 } pr_port_state_t;
 
 typedef struct {
@@ -231,6 +232,16 @@ int  pr_port_seen_qd(pr_list_t *l, int s, uint8_t engine);
 // W-1102: the clock on HSKi stopped: no QuickDraw LaserWriter is on the port. Forgets
 // qd_other and a sighting of one pending.
 void pr_port_clock_gone(pr_list_t *l, int s);
+// A device on socket s whose line is up and which answers none of the port's questions
+// (port_policy.h, port_unrecognized), or no longer. Never a record: pr_json names the port in
+// port_unrecognized, unless an Unknown printer or Something else record there says it already.
+void pr_port_unrecognized(pr_list_t *l, int s, int on);
+// Socket s's printer gave a reply that names no model AirWriter knows. The model the person
+// picked for it, whose record the answer then is: `want` (a job's) when a person picked that,
+// else with want PR_MODEL_NONE the StyleWriter on the port if it is their pick, else the newest
+// they picked; PR_MODEL_NONE for none. A record the board found never counts: its printer's
+// own reply was one AirWriter knows. PR_MODEL_IWLQ asks about an ImageWriter LQ.
+pr_model_t pr_port_picked(const pr_list_t *l, int s, pr_model_t want);
 // W-1103/W-1116: the printer, asked with the full sequence, says the port's StyleWriter is
 // `m`. The person named port record `id` a StyleWriter (Add a Printer…, the Model detail); its
 // record takes `m`, quietly, when `m` has no record of its own, and either way `m` is the
@@ -455,7 +466,8 @@ int    pr_seen_load(pr_list_t *l, const uint8_t *buf, size_t n);
 // port record's `port` (1 or 2) and a record heard on LocalTalk the LocalTalk socket's
 // (lt_port); with two printer sockets also port 2's `port2_on` and `port_unsupported_port`, and
 // port_on, said_other and port_unsupported are then either socket's, port 1 first. Rev A says
-// what it always did.
+// what it always did. `port_unrecognized`, on every board, lists the ports (1, 2) with a device
+// that answers nothing (pr_port_unrecognized).
 size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size_t cap);
 
 // What the Printers section sends: flat JSON, {"look":true}, {"add_port":

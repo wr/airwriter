@@ -151,7 +151,8 @@ http://192.168.4.1/.
   `tools/webui/mkheader.py` builds it.
 - When the wiki's Supported Printers page drops a printer's **Yes\*** star, add its model to
   `CONFIRMED` in `tools/webui/app.js` (a port printer's model, an AppleTalk printer's `product`)
-  in the same change, so its page stops saying it isn't confirmed.
+  in the same change, so its page stops saying it isn't confirmed. When that page gains or
+  loses a supported printer, change `ADD` there too: it is what **Add a Printer…** lists.
 - Never hand-edit the test page's generated headers: after a change to `tp_scene.c` or
   `ink_gray`, `make -C tools/rip scene` traces `tp_pictures.h` again (the host tests fail until it
   does); `testpage/tools/mkart.py` writes `tp_words.h` and `tp_icons.h`, and
