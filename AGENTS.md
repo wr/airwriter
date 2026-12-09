@@ -323,6 +323,9 @@ http://192.168.4.1/.
   writes AirWriter's panel (`hardware/combined-fab.zip`) and the LC's main board
   (`hardware/airwriter-lc-fab.zip`), and asserts their position-row counts and the 0.30 drill
   floor (`docs/ORDER-NOTES.md`).
+- **Instruction card:** `tools/card/.venv/bin/python tools/card/card.py` builds the flat card
+  and one-up and two-up duplex Letter proofs. See `tools/card/README.md` for fonts, print settings and the
+  crease guide. Keep the fonts and generated PDFs out of git.
 
 ## On a real board
 - **A board with a password answers curl 401.** `python3 tools/webui/signin.py http://<board>`,
@@ -375,6 +378,7 @@ tools/iwview/         iwview.py draws any ImageWriter stream (test page, a Local
 tools/lights/         the wiki's GIF of every panel light effect, played through led_grid_core;
                       after changing an effect, `make -C tools/lights OUT=<wiki>/images/lights`
 tools/release/        release.sh (build, check, sign, publish), tamper.py (refusal-test images)
+tools/card/           instruction cards, Letter proofs and the 3¾ × 5 scoring board
 tools/bench/          bench.py: label sheets on the Personal LaserWriter 300, and each board's
                       serial and password burned into its chip (W-1156)
 tools/stackcheck/     stackcheck.py: worst-case stack of the tasks that make ESP-IDF's deep calls
