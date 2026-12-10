@@ -387,6 +387,30 @@ int main(void)
         CHECK_EQ_INT(dots[IW_MAGENTA], 0);
         CHECK_EQ_INT(under, 0);
 
+        /* Nor on a mask screen, where cyan reads black's tile upside down and is beside its
+         * dots only until the two fill the page: a navy's cyan is solid and its black is not
+         * nothing, so every black dot would have had a cyan one under it. */
+        static const ht_algo_t masks[] = { HT_BAYER, HT_BLUENOISE, HT_APPLE };
+        for (unsigned a = 0; a < sizeof masks / sizeof masks[0]; a++) {
+            for (int x = 0; x < W; x++) { rgb[x * 3] = 0; rgb[x * 3 + 1] = 0; rgb[x * 3 + 2] = 128; }
+            CHECK_EQ_INT(ink_screens_init(&s, masks[a], 0, W), 0);
+            int black = 0, cyan = 0;
+            under = 0;
+            for (int y = 0; y < R; y++) {
+                ink_screens_row(&s, rgb, bits);
+                for (int n = 0; n < NB; n++) {
+                    black += __builtin_popcount(b[IW_BLACK][n]);
+                    cyan += __builtin_popcount(b[IW_CYAN][n]);
+                    for (int i = 0; i < IW_INKS; i++)
+                        if (i != IW_BLACK) under += __builtin_popcount(b[i][n] & b[IW_BLACK][n]);
+                }
+            }
+            ink_screens_free(&s);
+            CHECK(black > 0);
+            CHECK_EQ_INT(cyan, page - black);                /* cyan fills what black leaves */
+            CHECK_EQ_INT(under, 0);
+        }
+
         /* No black: (0, 200, 255)'s planes go to the screens as ink_split made them. */
         uint8_t sky[W * 3], pl[IW_INKS][W], want[NB];
         uint8_t *const planes[IW_INKS] = { pl[0], pl[1], pl[2], pl[3] };

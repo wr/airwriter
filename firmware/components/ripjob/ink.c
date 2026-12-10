@@ -208,8 +208,10 @@ void ink_screens_row(ink_screens_t *s, const uint8_t *rgb, uint8_t *const bits[I
     for (int k = 0; k < IW_INKS; k++) {
         iw_ink_t i = ink_order[k];
         // The ribbon's black hides a colour under it: the colours print beside its dots only.
-        const uint8_t *under = !s->inkjet && i != IW_BLACK && !beside_black(s->ht[i].algo, i)
-                                   ? bits[IW_BLACK] : NULL;
+        // An ink that reads black's tile upside down (beside_black) is beside them already
+        // until the two fill the page, and past that (a navy's solid cyan) loses the dots
+        // black covers like any other.
+        const uint8_t *under = !s->inkjet && i != IW_BLACK ? bits[IW_BLACK] : NULL;
         ht_row_under(&s->ht[i], s->plane[i], s->avoid, under, bits[i]);
         for (size_t b = 0; b < nb; b++) s->avoid[b] |= bits[i][b];
     }

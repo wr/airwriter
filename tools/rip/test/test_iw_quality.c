@@ -164,25 +164,28 @@ int main(void)
     static const struct { iw_quality_t q; uint32_t w; int across; } k[] = {
         { IW_Q_NORMAL, 64, 'p' }, { IW_Q_DRAFT, 32, 'n' }, { IW_Q_BEST, 64, 'p' },
     };
-    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
+    /* Then the same page naming no resolution, which is taken as the printer's own 144: Draft
+     * is still half as wide, not the page at twice its size. */
+    for (unsigned i = 0; i < 2 * sizeof k / sizeof k[0]; i++) {
+        if (i == sizeof k / sizeof k[0]) urf[12 + 23] = 0;
         memsrc_t m = { urf, len, 0 };
         urf_t u;
         CHECK_EQ_INT(urf_open(&u, memsrc_read, &m), URF_OK);
-        ripjob_cfg_t cfg = { .out = collect, .dither = HT_THRESHOLD, .quality = k[i].q };
+        ripjob_cfg_t cfg = { .out = collect, .dither = HT_THRESHOLD, .quality = k[i % 3].q };
         ripjob_stats_t st;
         memset(&st, 0, sizeof st);
         stream_n = 0;
         CHECK_EQ_INT(ripjob_run(&u, &cfg, &st), 0);
         urf_free(&u);
-        CHECK_EQ_INT((int)st.dst_w, (int)k[i].w);
+        CHECK_EQ_INT((int)st.dst_w, (int)k[i % 3].w);
         CHECK_EQ_INT((int)st.dst_h, 16);
         run(&draft);
-        CHECK_EQ_INT(draft.across, k[i].across);
+        CHECK_EQ_INT(draft.across, k[i % 3].across);
         CHECK_EQ_INT(draft.bad, 0);
         int dots = 0;
         for (int y = 0; y < 16; y++)
-            for (uint32_t x = 0; x < k[i].w; x++) dots += draft.hit[IW_BLACK][y][x] == 1;
-        CHECK_EQ_INT(dots, 16 * (int)k[i].w);
+            for (uint32_t x = 0; x < k[i % 3].w; x++) dots += draft.hit[IW_BLACK][y][x] == 1;
+        CHECK_EQ_INT(dots, 16 * (int)k[i % 3].w);
     }
 
     /* A job's own print-quality decides: 3 draft, 5 high, and 4, none or anything else Normal. */

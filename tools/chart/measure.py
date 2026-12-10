@@ -64,8 +64,12 @@ def label(mask):
 
 def find_squares(gray):
     """The four corner squares' centres in a small gray image, in no order."""
-    h, w = gray.shape
     paper = np.percentile(gray, 90)
+    # chart.py's own picture ends at the page's edge, a few dots from its squares: give it the
+    # paper a photo has round it, so a square there is still seen to stand on paper.
+    edge = max(gray.shape) // 16
+    gray = np.pad(gray, edge, constant_values=paper)
+    h, w = gray.shape
     # A real square is printed in passes with paper showing between them, and its black is a
     # dark gray: blur the passes together before asking what is dark.
     b = max(3, max(h, w) // 140) | 1
@@ -94,18 +98,28 @@ def find_squares(gray):
         ring = np.concatenate((gray[y0, x0:x1], gray[y1, x0:x1], gray[y0:y1, x0], gray[y0:y1, x1]))
         if np.median(ring) < 0.7 * paper:                 # not on paper
             continue
-        found.append((n, cx, cy))
+        found.append((n, cx - edge, cy - edge))
     found.sort(reverse=True)
     if len(found) < 4:
         sys.exit(f"measure: found {len(found)} of the 4 corner squares; is the whole chart in the photo?")
-    big = found[0][0]
-    c = [(x, y) for n, x, y in found if n > big * 0.45]
-    if len(c) < 4:
-        sys.exit("measure: the corner squares are not all alike; is the page flat and in frame?")
-    if len(c) > 4:                                        # the four farthest from the middle
+    # The corner squares are four alike, and no four alike on the page are farther apart. Not
+    # the biggest dark shape and those like it: patches that touch can make a bigger square.
+    best = None
+    for big, _, _ in found:
+        c = [(x, y) for n, x, y in found if big * 0.45 < n <= big]
+        if len(c) < 4:
+            continue
+        if len(c) > 4:                                    # the four farthest from the middle
+            mx, my = np.mean([p[0] for p in c]), np.mean([p[1] for p in c])
+            c = sorted(c, key=lambda p: -((p[0] - mx) ** 2 + (p[1] - my) ** 2))[:4]
         mx, my = np.mean([p[0] for p in c]), np.mean([p[1] for p in c])
-        c = sorted(c, key=lambda p: -((p[0] - mx) ** 2 + (p[1] - my) ** 2))[:4]
-    return c
+        r = sorted(c, key=lambda p: np.arctan2(p[1] - my, p[0] - mx))
+        area = abs(sum(r[i][0] * r[(i + 1) % 4][1] - r[(i + 1) % 4][0] * r[i][1] for i in range(4))) / 2
+        if best is None or area > best[0]:
+            best = (area, c)
+    if best is None:
+        sys.exit("measure: the corner squares are not all alike; is the page flat and in frame?")
+    return best[1]
 
 
 def homography(src, dst):

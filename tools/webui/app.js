@@ -432,7 +432,7 @@ function render(){
       for(let y=0;y<H;y++)for(let x=0;x<W;x++)
         p[y*W+x]=(s[(2*y)*W+x]+s[(2*y+1)*W+x])/2; }
     const bits=halftone(p,W,H,mode,avoid,colour?phase[k]:mode=='apple'?phase[3]:null,tone,
-                        colour&&iw&&k!==3&&!(k===2&&(mode=='bayer'||mode=='bluenoise'))?planes[3]:null);
+                        colour&&iw&&k!==3?planes[3]:null);
     planes[k]=bits;
     if(avoid)for(let i=0;i<W*H;i++)avoid[i]|=bits[i];
   }

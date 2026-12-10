@@ -241,7 +241,9 @@ http://192.168.4.1/.
 - **Print chart** (python3.14 with numpy and Pillow): `tools/chart/chart.py` writes the chart
   as a URF and its patch list, printed on a board with an `ipptool` Print-Job;
   `tools/chart/measure.py` reads a scan of the sheet into a CSV of each patch's colour and its
-  errors; `tools/chart/curves.py` makes `ribbon_tone.h` from that CSV. Scans and CSVs are kept
+  errors; `tools/chart/curves.py` makes `ribbon_tone.h` from that CSV, with `--had OLD.h` when
+  the board that printed the chart already had a table. `python3.14 -m unittest
+  tools/chart/test_chart.py` holds all three to the chart's own picture. Scans and CSVs are kept
   outside this repo. A ribbon fades from print to print, so compare charts printed together.
 - **Test page preview:** every printer prints the same page (`testpage`). `tools/rip/build/rip
   --testpage colour --out-stream tp.bin` (or `black`, `unknown`) makes the ImageWriter's and
