@@ -75,6 +75,14 @@ void ht_set_phase(ht_t *h, uint32_t dx, uint32_t dy, int invert);
 // avoid is ht_row.
 void ht_row_avoid(ht_t *h, const uint8_t *gray, const uint8_t *avoid, uint8_t *bits);
 
+// As ht_row_avoid, but where `under` has a bit set (a dot of an ink that hides
+// this one, black) this ink prints nothing and the pixel is no part of its
+// picture: `gray` there is ignored, and the error diffusion carries what
+// reached it on whole. So `gray` is the tint wanted in the room the other ink
+// leaves, not on the whole page. NULL under is ht_row_avoid.
+void ht_row_under(ht_t *h, const uint8_t *gray, const uint8_t *avoid, const uint8_t *under,
+                  uint8_t *bits);
+
 // Test hooks: error carried for a row `ahead` rows from now, at column x; the
 // blue-noise tile at x, y.
 int16_t ht_peek_err(const ht_t *h, uint32_t ahead, uint32_t x);

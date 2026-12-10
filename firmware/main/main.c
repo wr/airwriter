@@ -676,6 +676,12 @@ static const char *lt_chip_name(lt_chip_t c)
     }
 }
 
+// An ImageWriter's print quality by name (imagewriter.h iw_quality_t), for the log.
+static const char *quality_name(int q)
+{
+    return q == IW_Q_DRAFT ? "draft" : q == IW_Q_BEST ? "best" : "normal";
+}
+
 // The page saved queue, hostname, dither or gain (W-1068): re-read them, and
 // give the pipe and the test page the screen they now name. The hostname
 // and queue still take a restart to reach mDNS, as they always have.
@@ -1194,6 +1200,10 @@ static esp_err_t doc_begin(void *ctx, const char *format, const char *name,
     line_source();                  // the port's own line, not the box's
     printer_state_post(PS_EV_JOB_START);
     serial_out_loopback_reset();
+    // W-1269: the job's own print-quality decides how the page is put on paper.
+    int q = iw_quality_of_ipp(opts ? opts->quality : 0);
+    job_pipe_set_quality(q);
+    ESP_LOGI(TAG, "print quality %s (the job asked %d)", quality_name(q), opts ? opts->quality : 0);
     esp_err_t err = job_pipe_begin(name, roll);
     s_job_pipe_ok = (err == ESP_OK);
     return err;

@@ -58,6 +58,11 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   them. The LQ's self-ID reply is taken from GSport's emulator; the original ImageWriter sends
   none, so it never prints in colour. ImageWriters offer continuous fanfold beside Letter, so
   an app that asks for a roll prints a banner up to 10 ft as one strip (SPEC §3.5, §3.8).
+  An ImageWriter's page prints at Draft (half the dots across, about half the time), Normal or
+  Best (each row from two passes half a strip apart, no lines between strips, about twice the
+  time), as the job's own print quality asks: an iPhone's print sheet offers the choice, and
+  comes up on best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
+  colour ribbon's tone curves are measured from a printed chart (`tools/chart`).
   PostScript LaserWriters on AppleTalk are shared as
   printers of their own, tested on a Personal LaserWriter NTR only. StyleWriters on the printer
   port, the seven models lpstyl covers (StyleWriter, II, 1200, Color 1500, 2200, 2400, 2500),
@@ -104,7 +109,7 @@ Where things are (`firmware/components/` unless a path is given):
 |---|---|---|
 | AirPrint, IPP attributes, icons | `ipp_server`, `ipp_attrs`, `printer_caps` | SPEC §3.2–3.5 |
 | Job pipeline (1 MB PSRAM buffer) | `job_pipe`, `ripjob` | SPEC §3.4 |
-| Raster, halftone screens, colour inks | `urf_decode`, `resample`, `halftone`, `ripjob/ink.c` | SPEC §3.6–3.8 |
+| Raster, halftone screens, colour inks | `urf_decode`, `resample`, `halftone`, `ripjob/ink.c`; the ribbon's tone curves are `ripjob/ribbon_tone.h`, made by `tools/chart` | SPEC §3.6–3.8 |
 | Serial port, flow control, printer state | `serial_out`, `imagewriter`, `printer_state` | SPEC §3.8–3.9 |
 | Recovery, factory resets | `ota_health`, `firmware/bootloader_components/` | SPEC §3.11 |
 | Signed updates | `fw_update` | SPEC §3.12 |
@@ -158,6 +163,8 @@ http://192.168.4.1/.
   does); `testpage/tools/mkart.py` writes `tp_words.h` and `tp_icons.h`, and
   `testpage/tools/mktype.py` `tp_type.h` (its fonts, TeX Gyre Heros and Termes, live in
   `~/.config/airwriter/type-fonts/`, never committed).
+- Never hand-edit `ripjob/ribbon_tone.h`: `python3.14 tools/chart/curves.py CHART.csv
+  firmware/components/ripjob/ribbon_tone.h` writes it from a measured chart (Verification).
 - Never change `fixtures/checker.expected.bin` (see Verification).
 - Generate `.kicad_sch` and `.kicad_pcb` files with the tools, never by hand.
 - Releases are cut only by `tools/release/release.sh`, by a maintainer.
@@ -227,6 +234,17 @@ http://192.168.4.1/.
   are regenerated with the reason in the commit. A blank strip is only its held line feed, in
   gray as in colour. `rip --colour --out-preview` draws a colour page in its four inks, and
   `rip --times` logs where each page's time went, as the board does.
+- **Print quality:** `rip --quality draft|normal|best` rips a page each way; `python3.14
+  tools/iwview/iwview.py STREAM OUT.png --dots DOTS.png` draws the raw dots, and Best's are
+  Normal's. `make -C tools/rip test` holds that for both ribbons, and Draft's width
+  (`test_iw_quality.c`).
+- **Print chart** (python3.14 with numpy and Pillow): `tools/chart/chart.py` writes the chart
+  as a URF and its patch list, printed on a board with an `ipptool` Print-Job;
+  `tools/chart/measure.py` reads a scan of the sheet into a CSV of each patch's colour and its
+  errors; `tools/chart/curves.py` makes `ribbon_tone.h` from that CSV, with `--had OLD.h` when
+  the board that printed the chart already had a table. `python3.14 -m unittest
+  tools/chart/test_chart.py` holds all three to the chart's own picture. Scans and CSVs are kept
+  outside this repo. A ribbon fades from print to print, so compare charts printed together.
 - **Test page preview:** every printer prints the same page (`testpage`). `tools/rip/build/rip
   --testpage colour --out-stream tp.bin` (or `black`, `unknown`) makes the ImageWriter's and
   `python3 tools/iwview/iwview.py tp.bin tp.png` draws it as ink on paper; `--sw-testpage`,
@@ -371,6 +389,8 @@ tools/ethertalk/      etpeer.py, a software EtherTalk Mac for the tunnel and the
                       test_sw_adapter_interop.py
 tools/webui/          settings page sources; mkheader.py generates firmware's webui_page.h;
                       preview.py serves the page in any of states.json's states with no board
+tools/chart/          the ImageWriter's print chart: chart.py makes it, measure.py reads a scan,
+                      curves.py writes ripjob/ribbon_tone.h from the measurements
 tools/icon/           the printer icons as pixel grids (apple/, one per Apple icon); mkicons.py writes
                       ipp_server/icons/*.png, and a new set also goes in ipp_icons.h and that
                       component's CMakeLists.txt

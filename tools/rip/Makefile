@@ -62,8 +62,12 @@ build/mkscene: mkscene.c $(COMP)/testpage/tp_scene.c $(COMP)/ripjob/ink.c \
 scene: build/mkscene
 	./build/mkscene $(COMP)/testpage/tp_pictures.h
 
-build/rip: main.c png_write.c $(SRCS) | build
-	$(CC) $(CFLAGS) $(INCS) -Itest -o $@ $^ -lm -lz
+# Generated headers the sources take their numbers from: a new ribbon_tone.h (tools/chart) has
+# to rebuild the rip, or `make regress` passes on the old table.
+GEN     := $(COMP)/ripjob/ribbon_tone.h
+
+build/rip: main.c png_write.c $(SRCS) $(GEN) | build
+	$(CC) $(CFLAGS) $(INCS) -Itest -o $@ $(filter %.c,$^) -lm -lz
 
 build/test_printer_state: test/test_printer_state.c ../../firmware/components/printer_state/printer_state_core.c | build
 	$(CC) $(CFLAGS) $(INCS) -I../../firmware/components/printer_state/include -Itest -o $@ $^
@@ -169,8 +173,8 @@ CT := ../../firmware/components/cable_test
 build/test_cable: test/test_cable.c $(CT)/cable_core.c $(LT)/lt_proto.c | build
 	$(CC) $(CFLAGS) -I$(CT)/include -I$(LT)/include -Itest -o $@ $^
 
-build/%: test/%.c $(SRCS) | build
-	$(CC) $(CFLAGS) $(INCS) -Itest -o $@ $^ -lm -lz
+build/%: test/%.c $(SRCS) $(GEN) | build
+	$(CC) $(CFLAGS) $(INCS) -Itest -o $@ $(filter %.c,$^) -lm -lz
 
 # The board's StyleWriter glue, the real stylewriter.c, against stand-ins for the ESP-IDF headers
 # (test/shim) and a printer scripted in the test (W-1103).

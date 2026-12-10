@@ -236,6 +236,9 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
     const printer_caps_t *caps = cfg->caps ? cfg->caps : &printer_caps_imagewriter;
     const rip_stage_t *stage = cfg->stage;
     uint32_t dpi_x = caps->rip_dpi_x, dpi_y = caps->rip_dpi_y, max = caps->max_dots;
+    const uint32_t dpi_in = dpi_x;      // what a page that names no resolution was drawn at
+    // Draft: an ImageWriter's page at half the dots across (ESC n), the rows as they were.
+    if (!stage && cfg->quality == IW_Q_DRAFT) { dpi_x /= 2; max /= 2; }
 
     int pages = 0, rc;
 
@@ -251,7 +254,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
         // With a stage, colour is the stage's to take: four rows a pixel row, or none.
         int colour = rgb && cfg->colour && (!stage || stage->ink_row);
 
-        uint32_t res    = u->page.res_x ? u->page.res_x : dpi_x;
+        uint32_t res    = u->page.res_x ? u->page.res_x : dpi_in;
         uint32_t full_w = (uint32_t)((uint64_t)u->page.width * dpi_x / res);
 
         // SPEC.md 3.5 declares a 0.25in left/right margin to iOS, so the
@@ -360,6 +363,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
                 for (int i = 0; i < IW_INKS; i++) apple_page_start(&p->inks.ht[i]);
             if (!stage) {
                 iwc_init(p->iwc, dst_w, cfg->out, cfg->out_ctx);
+                iwc_set_quality(p->iwc, (iw_quality_t)cfg->quality);
                 iwc_begin_page(p->iwc);
                 // The margin's blank rows: ibits are still all zeros here.
                 for (int r = 0; r < pad; r++)
@@ -402,6 +406,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
             }
             if (!stage) {
                 iw_init(&p->iw, dst_w, cfg->out, cfg->out_ctx);
+                iw_set_quality(&p->iw, (iw_quality_t)cfg->quality);
                 iw_begin_page(&p->iw);
                 for (int r = 0; r < pad; r++) iw_row(&p->iw, p->bits);   // still zeros
             }

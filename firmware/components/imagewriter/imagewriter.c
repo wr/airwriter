@@ -22,10 +22,39 @@ void iw_init(iw_t *w, uint32_t width_dots, iw_out_fn out, void *ctx)
     w->ctx = ctx;
 }
 
+// A page's first bytes: reset, the dots an inch across, the line feed.
+static void page_init(iw_out_fn out, void *ctx, int quality)
+{
+    uint8_t init[] = { 0x1B, 'c', 0x1B, 'p', 0x1B, 'T', '1', '6' };
+    if (quality == IW_Q_DRAFT) init[3] = 'n';                       // 72 dots an inch
+    if (quality == IW_Q_BEST) { init[6] = '0'; init[7] = '8'; }     // half a strip a step
+    out(ctx, init, sizeof init);
+}
+
+// Woven pass k holds rows 4k to 4k+7 and keeps the dots where column + row + k is even: a
+// row's two passes are k and k+1, so between them they print every dot once. The first pass
+// prints its top four rows whole; no pass comes before it.
+static void weave_mask(uint8_t *cols, uint32_t width_dots, uint32_t pass)
+{
+    uint8_t keep[2] = { 0, 0 };              // by column parity: the pins to keep
+    for (uint32_t i = 0; i < 8; i++) {
+        if (!pass && i < 4) { keep[0] |= (uint8_t)(1u << i); keep[1] |= (uint8_t)(1u << i); }
+        else keep[i & 1] |= (uint8_t)(1u << i);   // 4k + i + k is even when i + k is
+    }
+    for (uint32_t x = 0; x < width_dots; x++) cols[x] &= keep[(x + pass) & 1];
+}
+
+void iw_set_quality(iw_t *w, iw_quality_t q) { w->quality = q; }
+
+iw_quality_t iw_quality_of_ipp(int ipp_quality)
+{
+    return ipp_quality == 3 ? IW_Q_DRAFT : ipp_quality == 5 ? IW_Q_BEST : IW_Q_NORMAL;
+}
+
 void iw_begin_page(iw_t *w)
 {
-    static const uint8_t init[] = { 0x1B, 'c', 0x1B, 'p', 0x1B, 'T', '1', '6' };
-    w->out(w->ctx, init, sizeof init);
+    page_init(w->out, w->ctx, w->quality);
+    w->pass    = 0;
     w->nrows   = 0;
     w->held_lf = 0;
 }
@@ -37,6 +66,13 @@ static void flush(iw_t *w)
         rows[i] = i < w->nrows ? w->rows[i] : NULL;   // pad short strips blank
 
     iw_transpose(rows, w->cols, w->width_dots);
+    int best = w->quality == IW_Q_BEST;
+    if (best) {
+        // The bottom four rows are the next pass's top four.
+        weave_mask(w->cols, w->width_dots, w->pass++);
+        memcpy(w->rows[0], w->rows[4], 4 * sizeof w->rows[0]);
+    }
+    uint32_t left = best && w->nrows > 4 ? w->nrows - 4 : 0;
 
     // The LF that separates this strip from the next is held back until a
     // strip below it prints: emit the LFs owed so far now, immediately
@@ -49,7 +85,7 @@ static void flush(iw_t *w)
     uint32_t n = w->width_dots;                        // one byte per column
     int blank = 1;
     for (uint32_t x = 0; x < n && blank; x++) blank = !w->cols[x];
-    w->nrows = 0;
+    w->nrows = left;
     if (blank) {
         w->held_lf++;
         return;
@@ -78,7 +114,8 @@ void iw_row(iw_t *w, const uint8_t *bits)
 
 void iw_end_page(iw_t *w)
 {
-    if (w->nrows) flush(w);
+    // Woven: the rows held are owed their second pass, and a part strip below them its first.
+    while (w->nrows) flush(w);
     // The widely reported "you have to press Select to make it print" is
     // almost always a missing form feed, not a hardware fault.
     static const uint8_t ff[] = { 0x0C };
@@ -96,10 +133,12 @@ void iwc_init(iwc_t *w, uint32_t width_dots, iw_out_fn out, void *ctx)
     w->ink = -1;
 }
 
+void iwc_set_quality(iwc_t *w, iw_quality_t q) { w->quality = q; }
+
 void iwc_begin_page(iwc_t *w)
 {
-    static const uint8_t init[] = { 0x1B, 'c', 0x1B, 'p', 0x1B, 'T', '1', '6' };
-    w->out(w->ctx, init, sizeof init);
+    page_init(w->out, w->ctx, w->quality);
+    w->pass    = 0;
     w->nrows   = 0;
     w->held_lf = 0;
     w->ink     = -1;     // ESC c selects black, but only once it has run
@@ -121,6 +160,7 @@ static void flush_colour(iwc_t *w)
         for (uint32_t i = 0; i < 8; i++)
             rows[i] = i < w->nrows ? w->rows[ink][i] : NULL;
         iw_transpose(rows, w->cols, w->width_dots);
+        if (w->quality == IW_Q_BEST) weave_mask(w->cols, w->width_dots, w->pass);
 
         uint32_t n = w->width_dots;
         while (n && !w->cols[n - 1]) n--;
@@ -138,7 +178,12 @@ static void flush_colour(iwc_t *w)
     // This strip's own LF, owed to whatever prints next; never sent after a
     // page's last strip (see flush above).
     w->held_lf++;
-    w->nrows = 0;
+    if (w->quality != IW_Q_BEST) { w->nrows = 0; return; }
+    // The bottom four rows are the next pass's top four.
+    w->pass++;
+    for (int ink = 0; ink < IW_INKS; ink++)
+        memcpy(w->rows[ink][0], w->rows[ink][4], 4 * sizeof w->rows[ink][0]);
+    w->nrows = w->nrows > 4 ? w->nrows - 4 : 0;
 }
 
 void iwc_row(iwc_t *w, const uint8_t *const bits[IW_INKS])
@@ -150,7 +195,8 @@ void iwc_row(iwc_t *w, const uint8_t *const bits[IW_INKS])
 
 void iwc_end_page(iwc_t *w)
 {
-    if (w->nrows) flush_colour(w);
+    // Woven: the rows held are owed their second pass, and a part strip below them its first.
+    while (w->nrows) flush_colour(w);
     if (w->ink >= 0 && w->ink != IW_BLACK) select_ink(w, IW_BLACK);
     static const uint8_t ff[] = { 0x0C };
     w->out(w->ctx, ff, sizeof ff);

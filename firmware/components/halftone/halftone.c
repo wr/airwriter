@@ -139,7 +139,11 @@ static inline void set_ink(uint8_t *bits, uint32_t x)
 // Atkinson or Floyd-Steinberg, serpentine: dir is +1 on a row scanned left to right and -1 on
 // one scanned back, and the kernel is mirrored with it, so "ahead" is always the way the scan
 // goes. Row pointers are taken once a row and the screen chosen once a row (W-1143).
-static void diffuse_row(ht_t *h, const uint8_t *gray, const uint8_t *avoid, uint8_t *bits)
+// `under` marks an earlier ink's dots that hide this ink: such a pixel prints nothing and is no
+// part of this ink's picture, so what was carried to it moves on whole, half along the row and
+// half to the row below.
+static void diffuse_row(ht_t *h, const uint8_t *gray, const uint8_t *avoid, const uint8_t *under,
+                        uint8_t *bits)
 {
     const int32_t w = (int32_t)h->width;
     int16_t *r0 = errrow(h, h->y), *r1 = errrow(h, h->y + 1), *r2 = errrow(h, h->y + 2);
@@ -151,6 +155,11 @@ static void diffuse_row(ht_t *h, const uint8_t *gray, const uint8_t *avoid, uint
     for (int32_t i = 0; i < w; i++, x += dir) {
         int v = tone[gray[x]];
         int carried = r0[x];
+        if (under && (under[x >> 3] & (0x80 >> (x & 7)))) {
+            r0[x + dir] += (int16_t)(carried / 2);
+            r1[x]       += (int16_t)(carried - carried / 2);
+            continue;
+        }
         // White with nothing carried prints nothing and carries nothing on: most of a page.
         if (v == 255 && carried == 0) continue;
         // The published algorithms derive the quantisation error from the
@@ -189,11 +198,17 @@ void ht_row(ht_t *h, const uint8_t *gray, uint8_t *bits)
 
 void ht_row_avoid(ht_t *h, const uint8_t *gray, const uint8_t *avoid, uint8_t *bits)
 {
+    ht_row_under(h, gray, avoid, NULL, bits);
+}
+
+void ht_row_under(ht_t *h, const uint8_t *gray, const uint8_t *avoid, const uint8_t *under,
+                  uint8_t *bits)
+{
     const uint32_t w = h->width;
     memset(bits, 0, (w + 7) / 8);
 
     if (h->algo == HT_ATKINSON || h->algo == HT_FLOYD) {
-        diffuse_row(h, gray, avoid, bits);
+        diffuse_row(h, gray, avoid, under, bits);
         h->y++;
         return;
     }
@@ -253,5 +268,7 @@ void ht_row_avoid(ht_t *h, const uint8_t *gray, const uint8_t *avoid, uint8_t *b
     default:
         break;
     }
+    if (under)
+        for (uint32_t b = 0; b < (w + 7) / 8; b++) bits[b] &= (uint8_t)~under[b];
     h->y++;
 }

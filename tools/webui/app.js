@@ -271,6 +271,12 @@ const SHEET_NOTE={
 SHEET_NOTE.lw=SHEET_NOTE.qd;
 /* with a color cartridge in */
 const SW_COLOUR_NOTE=' Color comes from four inks: cyan, magenta, yellow and black.';
+/* The colour ribbon's tone curves, and the black a pure colour takes for its depth
+   (ripjob/ink.c deep[]): none at full strength, all at black. */
+const RT=Uint8Array.from(atob(RIBBON_TONE),c=>c.charCodeAt(0)),
+      DEEP=Uint8Array.from({length:256},(_,mx)=>{
+        const d=1-mx/255, l=1-d*d, v=l<=.0031308?l*12.92:1.055*Math.pow(l,1/2.4)-.055;
+        return Math.round(255*(1-v));});
 /* fam 'sw' in colour splits as an inkjet does (ripjob/ink.c split_inkjet): a colour prints in
    its own inks, and black takes only what is gray or very dark. `curve`, Apple's tone curve
    for a StyleWriter, goes on each channel before the split, as the board puts it. */
@@ -287,8 +293,22 @@ function sourceAt(W,H,mode,colour,fam,curve){
       const f=256+((full-256)*(256-gray)/256|0), ink=v=>255-Math.min(255,(v-lo)*f/256|0);
       out[0][i]=ink(y); out[1][i]=ink(m); out[2][i]=ink(c); out[3][i]=255-k;
     }else if(colour){
-      const mx=Math.max(r,gg,b);
-      out[0][i]=255-(mx-b); out[1][i]=255-(mx-gg); out[2][i]=255-(mx-r); out[3][i]=mx;
+      /* the ribbon's split (ripjob/ink.c split, room, ribbon_tone.h): each colour at full
+         strength, black for the gray in the colour and a little for its depth, magenta
+         giving up half of what it shares with cyan; then each colour as a tint of the room
+         black leaves, but cyan on a mask screen, beside black already; then each ink's
+         tone curve */
+      const mx=Math.max(r,gg,b), mn=Math.min(r,gg,b);
+      if(!mx){ out[0][i]=out[1][i]=out[2][i]=255; out[3][i]=0; }
+      else{
+        const K=255-Math.floor(((255-mx)*mn+DEEP[mx]*(mx-mn)+(mx>>1))/mx),
+              of=v=>Math.floor(((mx-v)*255+(mx>>1))/mx),
+              rm=a=>K==255?a:K?Math.min(255,Math.floor((a*255+(K>>1))/K)):0;
+        let c=of(r), m=of(gg);
+        m-=Math.min(c,m)>>1;
+        out[0][i]=RT[255-rm(of(b))]; out[1][i]=RT[256+255-rm(m)];
+        out[2][i]=RT[512+255-(mode=='bayer'||mode=='bluenoise'?c:rm(c))]; out[3][i]=RT[768+K];
+      }
     }else out[0][i]=.299*r+.587*gg+.114*b;
     /* a grain of noise keeps the diffusion screens from locking into a
        pattern on a smooth ramp; a mask screen would print it on bare paper */
@@ -304,7 +324,9 @@ function sourceAt(W,H,mode,colour,fam,curve){
    gain at a half tint the board reports in its status). The error-diffusion
    screens scan serpentine and, told to `avoid` another ink's dots, print on
    one only when a quarter darker. The mask screens start their tile at a
-   `phase` and read it upside down if asked, which keeps two inks apart. */
+   `phase` and read it upside down if asked, which keeps two inks apart.
+   `under` is the ribbon's black: a colour prints no dot under one, and the
+   diffusion carries what reached that pixel on whole (ht_row_under). */
 let GAIN=0;                       // the ImageWriter's, from the status
 const setGain=g=>{ GAIN=g; };
 function gainCurve(g){
@@ -330,15 +352,20 @@ const AP={s16:b64(APPLE.s16),cs:b64(APPLE.cs),sw:b64(APPLE.sw),lw8:b64(APPLE.lw8
 /* `tone` is the curve every gray goes through first. 'apple' is the StyleWriter's screen: an
    ink prints where its amount is over the tile's threshold, read mirrored about 254 if asked.
    'applelw' is the LaserWriter 300's: its own curve after `tone`, then its tile. */
-function halftone(p,W,H,mode,avoid,phase,tone){
+function halftone(p,W,H,mode,avoid,phase,tone,under){
   const TONE=tone;
   const px=phase?phase[0]:0, py=phase?phase[1]:0, inv=phase?phase[2]:0;
   const add=(i,e)=>{if(i>=0&&i<W*H)p[i]+=e;};
   const bits=new Uint8Array(W*H), ed=mode=='floyd'||mode=='atkinson';
+  const asked=under&&ed?Float32Array.from(p):null;
   for(let y=0;y<H;y++){
     const dir=ed&&(y&1)?-1:1;
     for(let i=0;i<W;i++){
       const x=dir>0?i:W-1-i, j=y*W+x;
+      if(under&&under[j]){
+        if(ed){const c=p[j]-asked[j]; add(x+dir>=0&&x+dir<W?j+dir:-1,c/2); if(y+1<H)add(j+W,c/2);}
+        continue;
+      }
       const v=TONE[Math.max(0,Math.min(255,Math.round(p[j])))];let on;
       if(mode=='bayer'){let b=BAYER[(y+py)&7][(x+px)&7]; if(inv)b=63-b; on=v<(b+.5)*4;}
       else if(mode=='bluenoise'){let t=MASK[((y+py)&63)*64+((x+px)&63)]; if(inv)t=255-t; on=v<255&&v<=t;}
@@ -404,7 +431,8 @@ function render(){
     if(iw){ p=new Float32Array(W*H);
       for(let y=0;y<H;y++)for(let x=0;x<W;x++)
         p[y*W+x]=(s[(2*y)*W+x]+s[(2*y+1)*W+x])/2; }
-    const bits=halftone(p,W,H,mode,avoid,colour?phase[k]:mode=='apple'?phase[3]:null,tone);
+    const bits=halftone(p,W,H,mode,avoid,colour?phase[k]:mode=='apple'?phase[3]:null,tone,
+                        colour&&iw&&k!==3?planes[3]:null);
     planes[k]=bits;
     if(avoid)for(let i=0;i<W*H;i++)avoid[i]|=bits[i];
   }

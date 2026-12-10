@@ -35,6 +35,19 @@ def bluenoise_js():
     assert len(vals) == 64 * 64
     return "const BLUENOISE='%s';\n" % base64.b64encode(vals).decode()
 
+RIBBON = HERE / "../../firmware/components/ripjob/ribbon_tone.h"
+
+def ribbon_js():
+    """The colour ribbon's tone curves (ribbon_tone.h), the firmware's own bytes: yellow,
+    magenta, cyan, black, 256 each, so the ImageWriter's colour sample is toned as a page is."""
+    src, vals = RIBBON.read_text(), b""
+    for ink in ("IW_YELLOW", "IW_MAGENTA", "IW_CYAN", "IW_BLACK"):
+        body = re.search(r"\[%s\] = \{(.*?)\}" % ink, src, re.S).group(1)
+        one = bytes(int(v) for v in body.replace("\n", "").split(",") if v.strip())
+        assert len(one) == 256, (ink, len(one))
+        vals += one
+    return "const RIBBON_TONE='%s';\n" % base64.b64encode(vals).decode()
+
 APPLE_SW = HERE / "../../firmware/components/halftone/apple_tables.c"
 APPLE_LW = HERE / "../../firmware/components/halftone/apple_tables_lw.c"
 
@@ -111,7 +124,7 @@ def build_page():
     body = (body.replace("{{icon}}", png_uri(ICON))
                 .replace("{{infinitemac}}", png_uri(INFINITEMAC)))
     assert "{{" not in body, "a placeholder in body.html has no source"
-    js = (bluenoise_js() + apple_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
+    js = (bluenoise_js() + apple_js() + ribbon_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
           + (HERE / "app.js").read_text())
 
     # Comments are for whoever edits the sources, not for the device.

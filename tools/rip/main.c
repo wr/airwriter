@@ -548,7 +548,7 @@ int main(int argc, char **argv)
     const char *sw_tp = NULL, *qd_tp = NULL;
     const char *out_qd = NULL, *out_qd_bits = NULL, *source = "main";
     int sp_on = 0;
-    int colour = 0, gain = 0, top = 0, hex = 0, times = 0, no_lineart = 0;
+    int colour = 0, quality = 0, gain = 0, top = 0, hex = 0, times = 0, no_lineart = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--in") && i + 1 < argc)               in = argv[++i];
@@ -556,6 +556,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out-preview") && i + 1 < argc) out_preview = argv[++i];
         else if (!strcmp(argv[i], "--dither") && i + 1 < argc)      dither = argv[++i];
         else if (!strcmp(argv[i], "--colour"))                       colour = 1;
+        else if (!strcmp(argv[i], "--quality") && i + 1 < argc) {
+            const char *q = argv[++i];
+            quality = !strcmp(q, "draft") ? IW_Q_DRAFT : !strcmp(q, "best") ? IW_Q_BEST : IW_Q_NORMAL;
+        }
         else if (!strcmp(argv[i], "--no-lineart"))                   no_lineart = 1;
         else if (!strcmp(argv[i], "--gain") && i + 1 < argc)        gain = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--testpage") && i + 1 < argc)    testpage = argv[++i];
@@ -691,6 +695,7 @@ int main(int argc, char **argv)
         .dither   = algo,
         .gain     = gain,
         .colour   = colour,
+        .quality  = quality,
         // W-1178: an ImageWriter's page has crisp text and lines, faint hairlines included, as
         // the board's job_pipe gives it; the other printers' set their own below.
         .lineart  = !no_lineart && !laser,

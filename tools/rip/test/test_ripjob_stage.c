@@ -11,6 +11,7 @@
 #include "resample.h"
 #include "iw_stage.h"
 #include <stdlib.h>
+#include "../../../firmware/components/ripjob/ribbon_tone.h"
 
 typedef struct {
     int      begins, ends, rows, index;
@@ -408,12 +409,13 @@ static void test_tone(void)
 // Apple's screen as the drivers read it (apple_tables.h): a gray page prints on the
 // black ink's placement, its tile turned over, and every page starts on the tile's
 // second row. Written out here from the table, not from the halftoner.
-// W-1177: cfg.inkjet puts the page through an inkjet's split. A dark teal (0, 105, 105) on the
-// ribbon's split is black under a pale cyan; on an inkjet's it is full cyan, with no black.
+// W-1177: cfg.inkjet puts the page through an inkjet's split. A dark teal (0, 105, 105) is
+// full cyan and no black on both, a pure colour. A dark grayish teal (40, 60, 60) on the
+// ribbon's split is black, its cyan hidden under it and so not printed.
 static void test_inkjet(void)
 {
     wrec_t *r = calloc(1, sizeof *r);
-    g_rgb[0] = 0; g_rgb[1] = 105; g_rgb[2] = 105;
+    g_rgb[0] = 40; g_rgb[1] = 60; g_rgb[2] = 60;
     size_t m = make_urf_rgb(rgb_page, 3060, 4, px_const_rgb);
     CHECK(m < sizeof rgb_page);
     rip_stage_t cst = { w_begin, w_row, w_end, r, w_ink_row, NULL };
@@ -422,6 +424,8 @@ static void test_inkjet(void)
     CHECK_EQ_INT(popcount_row(r->plane[IW_BLACK], r->w), (int)r->w);
     CHECK_EQ_INT(popcount_row(r->plane[IW_CYAN], r->w), 0);
     memset(r, 0, sizeof *r);
+    g_rgb[0] = 0; g_rgb[1] = 105; g_rgb[2] = 105;
+    m = make_urf_rgb(rgb_page, 3060, 4, px_const_rgb);
     ccfg.inkjet = 1;
     CHECK_EQ_INT(rip(rgb_page, m, &ccfg), 0);
     CHECK_EQ_INT(popcount_row(r->plane[IW_BLACK], r->w), 0);
@@ -453,12 +457,21 @@ static void test_apple(void)
     CHECK(ink > 20 * (int)r->w / 4);               // about half the cells, not none or all
 
     // A colour page: yellow reads the tile as it is, black turned over, from the second row.
-    static const struct { uint8_t rgb[3]; iw_ink_t ink; int inverted; } k[] = {
-        { { 255, 255, 127 }, IW_YELLOW, 0 },
-        { { 127, 255, 255 }, IW_CYAN, 0 },
-        { { 255, 127, 255 }, IW_MAGENTA, 0 },
-        { { 127, 127, 127 }, IW_BLACK, 1 },
+    // The split here is the ribbon's, so each channel is the one its tone curve turns into about half.
+    struct { uint8_t rgb[3]; iw_ink_t ink; int inverted, amount; } k[] = {
+        { { 255, 255, 255 }, IW_YELLOW, 0, 0 },
+        { { 255, 255, 255 }, IW_CYAN, 0, 0 },
+        { { 255, 255, 255 }, IW_MAGENTA, 0, 0 },
+        { { 255, 255, 255 }, IW_BLACK, 1, 0 },
     };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        int v = 0;
+        while (v < 255 && ribbon_tone[k[i].ink][v] < 127) v++;
+        k[i].amount = 255 - ribbon_tone[k[i].ink][v];
+        CHECK(k[i].amount >= 127 && k[i].amount <= 129);
+        if (k[i].ink == IW_BLACK) k[i].rgb[0] = k[i].rgb[1] = k[i].rgb[2] = (uint8_t)v;
+        else k[i].rgb[k[i].ink == IW_CYAN ? 0 : k[i].ink == IW_MAGENTA ? 1 : 2] = (uint8_t)v;
+    }
     ripjob_cfg_t ccfg = { .dither = HT_APPLE, .caps = sw_caps(SW_C2500), .stage = &st, .colour = 1 };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
         memcpy(g_rgb, k[i].rgb, 3);
@@ -474,7 +487,7 @@ static void test_apple(void)
             for (uint32_t x = 0; x < r->w; x++) {
                 int t = apple_screen16[(((y + 1) & 15) << 4) | (x & 15)];
                 if (k[i].inverted) t = 254 - t;
-                int want = 128 > t;
+                int want = k[i].amount > t;
                 on += want;
                 bad2 += bit(rows[y], x) != want;
             }

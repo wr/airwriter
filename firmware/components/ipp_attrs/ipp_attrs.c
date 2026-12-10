@@ -33,9 +33,9 @@ static const int32_t k_operations[] = {
     IPP_OP_GET_JOB_ATTRIBUTES, IPP_OP_GET_JOBS, IPP_OP_GET_PRINTER_ATTRIBUTES
 };
 
-// 3 draft, 4 normal, 5 high. Each printer has one mode (the ImageWriter one
-// pass at 144x72), so all three map to the same output; iOS wants the choice
-// to exist.
+// 3 draft, 4 normal, 5 high. An ImageWriter prints each its own way
+// (imagewriter.h iw_quality_of_ipp); a LaserWriter has one mode, so all three
+// map to the same output. iOS wants the choice to exist.
 static const int32_t k_qualities[] = { 3, 4, 5 };
 static const int32_t k_finishings[] = { 3 };   // 'none'
 
