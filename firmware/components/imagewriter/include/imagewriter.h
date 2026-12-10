@@ -43,10 +43,9 @@ typedef struct {
 //                first pass, so the page sits where it always did.
 typedef enum { IW_Q_NORMAL, IW_Q_DRAFT, IW_Q_BEST } iw_quality_t;
 void iw_set_quality(iw_t *w, iw_quality_t q);
-// The quality a job prints at. `setting` is the most the printer's owner allows; a job's own
-// IPP print-quality (3 draft, 4 normal, 5 high; 0 when it named none) can ask for less, never
-// more: a phone's photo asks for high by itself, and Best takes twice the time.
-iw_quality_t iw_quality_for_job(int ipp_quality, iw_quality_t setting);
+// A job's IPP print-quality as a way to print: 3 draft, 5 high (Best), and 4 or none named
+// Normal. An iPhone names one on every job, high from Photos and normal from Mail.
+iw_quality_t iw_quality_of_ipp(int ipp_quality);
 
 void iw_init(iw_t *w, uint32_t width_dots, iw_out_fn out, void *ctx);
 void iw_begin_page(iw_t *w);

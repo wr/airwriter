@@ -1216,10 +1216,6 @@ function pdDraw(){
     :atiw?'Vintage Macs on every AppleTalk connection can use it. Phones and computers can’t.'
     :'AirWriter prints on ImageWriters, StyleWriters and LaserWriters.';
   $('ht-box').classList.toggle('hide',unk||atiw);
-  // An ImageWriter's print quality, when the job names none
-  $('q-box').classList.toggle('hide',!iw||unk||atiw);
-  if(document.activeElement!==$('quality')&&!qBusy) $('quality').value=S.quality||'normal';
-  qNote(!iw||unk||atiw);
   $('ht-paper').classList.toggle('cut',!iw);        // tractor paper is the ImageWriter's
   screenList(sw||qd);                               // W-1103: Apple's screen is a StyleWriter's or a 300's
   if(document.activeElement!==$('screen')&&p.dither&&p.dither!==$('screen').value)
@@ -1367,16 +1363,6 @@ $('pstart').onchange=async()=>{
   spSaving=false;
   if(!ok) b.checked=!on;
   pdDraw();
-};
-let qBusy=false;
-const Q_NOTE={draft:'Lighter. Prints in about half the time.',
-  best:'Smoother. Takes about twice as long. Photos from an iPhone print this way; mail prints at Normal.'};
-function qNote(hide){ const t=Q_NOTE[$('quality').value]||''; $('q-note').textContent=t; $('q-note').classList.toggle('hide',hide||!t); }
-$('quality').onchange=async()=>{
-  const v=$('quality').value, was=S.quality||'normal'; qBusy=true; qNote(false);
-  const r=await postJSON('/api/general',{quality:v});
-  qBusy=false;
-  if(r.error){ $('quality').value=was; qNote(false); say('prn-say',r.error,1); } else { S.quality=v; say('prn-say','Saved.'); }
 };
 $('screen').onchange=()=>{
   dither=$('screen').value; render();

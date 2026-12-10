@@ -46,14 +46,9 @@ static void weave_mask(uint8_t *cols, uint32_t width_dots, uint32_t pass)
 
 void iw_set_quality(iw_t *w, iw_quality_t q) { w->quality = q; }
 
-// Draft, normal, best as 3, 4, 5, IPP's own numbers.
-static int quality_rank(iw_quality_t q) { return q == IW_Q_DRAFT ? 3 : q == IW_Q_BEST ? 5 : 4; }
-
-iw_quality_t iw_quality_for_job(int ipp_quality, iw_quality_t setting)
+iw_quality_t iw_quality_of_ipp(int ipp_quality)
 {
-    int most = quality_rank(setting);
-    int q = ipp_quality >= 3 && ipp_quality <= 5 && ipp_quality < most ? ipp_quality : most;
-    return q == 3 ? IW_Q_DRAFT : q == 5 ? IW_Q_BEST : IW_Q_NORMAL;
+    return ipp_quality == 3 ? IW_Q_DRAFT : ipp_quality == 5 ? IW_Q_BEST : IW_Q_NORMAL;
 }
 
 void iw_begin_page(iw_t *w)

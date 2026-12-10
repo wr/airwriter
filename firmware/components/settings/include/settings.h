@@ -39,8 +39,6 @@ typedef struct {
     // ... and whether LocalTalk had been heard on it in that job: AppleTalk goes out on a
     // socket only once it has (W-1179), and a restart keeps that.
     uint8_t port_heard[2];
-    uint8_t quality;                 // an ImageWriter's print quality when a job names none
-                                     //: 0 normal, 1 draft, 2 best (iw_quality_t)
     int16_t top_margin;              // 1/144 in: + blank paper ahead of each AirPrint
                                      // page and the test page, - drops their first
                                      // rows; CONFIG_AIRWRITER_TOP_MARGIN
@@ -95,8 +93,6 @@ esp_err_t settings_save_port_job(int i, int job);
 esp_err_t settings_save_port_heard(int i, int heard);
 // SET_TOP_MIN to SET_TOP_MAX, 1/144 in.
 esp_err_t settings_save_top_margin(int top);
-// 0 normal, 1 draft, 2 best.
-esp_err_t settings_save_quality(int quality);
 
 // W-1088: a fresh setup's finish sheet ("AirWriter is ready"): on once the
 // setup page saves Wi-Fi, off for good when the person closes it.

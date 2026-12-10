@@ -60,8 +60,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   an app that asks for a roll prints a banner up to 10 ft as one strip (SPEC §3.5, §3.8).
   An ImageWriter's page prints at Draft (half the dots across, about half the time), Normal or
   Best (each row from two passes half a strip apart, no lines between strips, about twice the
-  time). The page's Print Quality is the most a job gets and a job's own print quality can ask
-  for less: an iPhone asks for best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
+  time), as the job's own print quality asks: an iPhone's print sheet offers the choice, and
+  comes up on best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
   colour ribbon's tone curves are measured from a printed chart (`tools/chart`).
   PostScript LaserWriters on AppleTalk are shared as
   printers of their own, tested on a Personal LaserWriter NTR only. StyleWriters on the printer
@@ -138,8 +138,7 @@ StyleWriter's, whichever came last),
 board with a password every route but the page and `/api/auth/*` answers 401 until the browser
 signs in (`tools/webui/signin.py` for curl). The page's own addresses
 (`/about`, `/about/log`, `/printers/2`) are listed in `webui_paths.h` and, for the preview,
-`tools/webui/preview.py`. An ImageWriter's Print Quality is `{"quality":"draft"}`, `"normal"` or
-`"best"` on `/api/general`. Some settings have no control on the
+`tools/webui/preview.py`. Some settings have no control on the
 page: Top margin (`{"top_margin":N}`, 1/144 in, -216 to 144, default -144), dot gain
 (`{"gain":N}`, 0–45, default 0) and, on rev 2026.11, each socket's job (`{"port1":"auto"}`,
 `"printer"` or `"localtalk"`, and `port2`; default auto). `{"stats":false}` unchecks Share

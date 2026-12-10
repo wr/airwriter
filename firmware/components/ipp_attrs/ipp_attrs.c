@@ -33,9 +33,9 @@ static const int32_t k_operations[] = {
     IPP_OP_GET_JOB_ATTRIBUTES, IPP_OP_GET_JOBS, IPP_OP_GET_PRINTER_ATTRIBUTES
 };
 
-// 3 draft, 4 normal, 5 high. An ImageWriter prints each its own way, up to the
-// quality its page allows (imagewriter.h iw_quality_for_job); every other printer
-// has one mode, so all three map to the same output. iOS wants the choice to exist.
+// 3 draft, 4 normal, 5 high. An ImageWriter prints each its own way
+// (imagewriter.h iw_quality_of_ipp); a LaserWriter has one mode, so all three
+// map to the same output. iOS wants the choice to exist.
 static const int32_t k_qualities[] = { 3, 4, 5 };
 static const int32_t k_finishings[] = { 3 };   // 'none'
 
@@ -466,8 +466,7 @@ void ipp_write_printer_attrs(ipp_enc_t *e, const ipp_printer_t *p,
                       p->colour ? k_color_modes_colour : k_color_modes,
                       p->colour ? NELEM(k_color_modes_colour) : NELEM(k_color_modes));
     if (W("print-quality-default", JT))
-        ipp_attr_int(e, IPP_TAG_ENUM, "print-quality-default",
-                     p->quality_default ? p->quality_default : 4);
+        ipp_attr_int(e, IPP_TAG_ENUM, "print-quality-default", 4);
     if (W("print-quality-supported", JT))
         ipp_attr_ints(e, IPP_TAG_ENUM, "print-quality-supported",
                       k_qualities, NELEM(k_qualities));
