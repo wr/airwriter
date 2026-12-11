@@ -1326,12 +1326,17 @@ void laser_json(char *buf, size_t cap)
         esc(e_name, sizeof e_name, g->name_utf8);
         esc(e_msg, sizeof e_msg, v.message);
         esc(e_product, sizeof e_product, g->have_info ? g->info.product : "");
+        // W-1090: an ImageWriter's last status word as its card sent it (lt_node.h LT_IW_*),
+        // for the bench; -1 before it has answered.
+        char e_word[24] = "";
+        if (g->kind == LASER_KIND_IW)
+            snprintf(e_word, sizeof e_word, ",\"word\":%ld", (long)lwc_iw_word(&s_core, i));
         k += (size_t)snprintf(buf + k, cap - k,
             "%s{\"id\":%u,\"name\":\"%s\",\"slot\":%d,\"link\":\"%s\",\"state\":\"%s\","
-            "\"reason\":\"%s\",\"message\":\"%s\",\"product\":\"%s\",\"queried\":%s}",
+            "\"reason\":\"%s\",\"message\":\"%s\",\"product\":\"%s\",\"queried\":%s%s}",
             i ? "," : "", g->id, e_name, g->slot,
             link_name(v.idx >= 0 ? s_core.heard[v.idx].link : g->where), state_name(&v),
-            v.reason, e_msg, e_product, s_core.t[i].queried ? "true" : "false");
+            v.reason, e_msg, e_product, s_core.t[i].queried ? "true" : "false", e_word);
     }
     if (k < cap) {                               // W-1098: printers checking their names
         char name[3 * NBP_NAME_MAX + 1], e_name[200];
