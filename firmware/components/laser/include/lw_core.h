@@ -77,8 +77,9 @@ typedef struct {
     uint8_t    name[NBP_NAME_MAX + 1];
     uint8_t    online, queried, printing, fails;
     uint64_t   answered, asked, query_at;
-    char       status[240];                       // its last status, UTF-8
+    char       status[240];                       // its last status, UTF-8; an ImageWriter's words
     lw_state_t st;
+    int32_t    iw_word;                           // W-1090: an ImageWriter's last word, or -1
 } lwc_target_t;
 
 typedef struct {
@@ -125,7 +126,14 @@ int        lwc_target(const lwc_t *c, int id);   // t[] index, or -1
 void       lwc_found(lwc_t *c, const nbp_tuple_t *t, uint8_t link, const lt_route_t *r, uint64_t now);
 // A node on `link` looked up one name (lt_ops_t's name_check).
 void       lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now);
+// A SendStatus answer (Pascal). A LaserWriter's is a string. W-1090: an ImageWriter's
+// LocalTalk Option Card's is a two-byte word, low byte first (lt_node.h LT_IW_*): its faults
+// stop it in the StyleWriter's words, deselected reads "press SELECT", busy or active is
+// printing. An ImageWriter's answer that is no word keeps the state it had.
 void       lwc_status(lwc_t *c, int ti, const uint8_t *pstr, uint64_t now);
+// W-1090: an ImageWriter target's last status word (LT_IW_RIBBON: the colour ribbon), or -1
+// for none yet or a LaserWriter.
+int32_t    lwc_iw_word(const lwc_t *c, int ti);
 // The query job ended: answered (1) or not (0).
 void       lwc_queried(lwc_t *c, int ti, int ok, uint64_t now);
 void       lwc_job(lwc_t *c, int ti, int printing);

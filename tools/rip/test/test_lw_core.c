@@ -428,6 +428,75 @@ static void test_two_cables(void)
     CHECK(lwc_view(&c, lwc_target(&c, 5), 3000).online);
 }
 
+// W-1090: an ImageWriter's LocalTalk Option Card answers SendStatus with a two-byte word, low
+// byte first (lt_node.h LT_IW_*): its state in the port's and the StyleWriter's words, the
+// ribbon from bit 0x80, never a query.
+static void word(lwc_t *c, int ti, uint16_t w, uint64_t now)
+{
+    uint8_t p[3] = { 2, (uint8_t)(w & 0xFF), (uint8_t)(w >> 8) };
+    lwc_status(c, ti, p, now);
+}
+
+static void test_iw_status(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    lwc_target_in_t in = target(4, "ImageWriter II", LWC_KIND_IW);
+    lwc_targets(&c, &in, 1, 0);
+    int ti = lwc_target(&c, 4);
+    CHECK_EQ_INT(lwc_iw_word(&c, ti), -1);             // nothing said yet
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 9, 1000);
+    for (uint64_t t = 1100; t < 20000; t += 100) {
+        lwc_want_t w = lwc_tick(&c, t);
+        CHECK_EQ_INT(w.query_ti, LWC_NONE);            // no PostScript to ask
+        if (w.status_ti != LWC_NONE) word(&c, w.status_ti, 0x0000, t + 10);
+    }
+    lwc_view_t v = lwc_view(&c, ti, 20000);
+    CHECK(v.online);
+    CHECK_EQ_INT(v.ipp_state, LWC_IDLE);
+    CHECK(!strcmp(v.reason, "none"));
+    CHECK(!strcmp(v.message, ""));
+    CHECK_EQ_INT(lwc_iw_word(&c, ti), 0);
+
+    static const struct { uint16_t w; uint8_t state; const char *reason, *message; } k[] = {
+        { 0x0080, LWC_IDLE,       "none",              "" },                  // colour ribbon, ready
+        { 0x00AA, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper" },
+        { 0x0020, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper" },
+        { 0x000C, LWC_STOPPED,    "media-jam-error",   "Needs attention: clear the paper jam" },
+        { 0x0018, LWC_STOPPED,    "door-open-error",   "Needs attention: close the cover" },
+        { 0x000A, LWC_STOPPED,    "other",             "Needs attention: check the printer" },
+        { 0x0088, LWC_STOPPED,    "other",             "Needs attention: press SELECT" },
+        { 0x8000, LWC_PROCESSING, "none",              "Printing" },
+        { 0x0081, LWC_PROCESSING, "none",              "Printing" },
+        { 0x0040, LWC_IDLE,       "none",              "" },                  // a sheet feeder
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        word(&c, ti, k[i].w, 20100 + i);
+        v = lwc_view(&c, ti, 20100 + i);
+        CHECK_EQ_INT(v.ipp_state, k[i].state);
+        CHECK(!strcmp(v.reason, k[i].reason));
+        CHECK(!strcmp(v.message, k[i].message));
+        CHECK_EQ_INT(lwc_iw_word(&c, ti), k[i].w);
+    }
+    word(&c, ti, 0x0000, 21000);
+    lwc_job(&c, ti, 1);                                // our own job: printing while it lasts
+    CHECK_EQ_INT(lwc_view(&c, ti, 21000).ipp_state, LWC_PROCESSING);
+    lwc_job(&c, ti, 0);
+
+    // An answer that is no word (a LaserWriter's string under the same name) says nothing
+    // about the printer's state: it is online and keeps the last word it gave.
+    status(&c, ti, "status: idle", 21100);
+    v = lwc_view(&c, ti, 21100);
+    CHECK(v.online);
+    CHECK_EQ_INT(v.ipp_state, LWC_IDLE);
+    CHECK_EQ_INT(lwc_iw_word(&c, ti), 0);
+    // A LaserWriter target has no word.
+    lwc_target_in_t lw = target(6, "LaserWriter II NT", LWC_KIND_LW);
+    lwc_targets(&c, &lw, 1, 22000);
+    CHECK_EQ_INT(lwc_iw_word(&c, lwc_target(&c, 6)), -1);
+    CHECK_EQ_INT(lwc_iw_word(&c, -1), -1);
+}
+
 int main(void)
 {
     test_cadence();
@@ -439,5 +508,6 @@ int main(void)
     test_name_check();
     test_name_check_renamed();
     test_two_cables();
+    test_iw_status();
     TEST_END;
 }

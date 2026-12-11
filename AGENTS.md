@@ -257,7 +257,9 @@ http://192.168.4.1/.
   renders the rip's PostScript and requires its own dots, binary and hex, with every
   non-Level-1 operator trapped, and the test page (`rip --ps-testpage F [--hex]`) to render; `make -C tools/rip interop` prints with the firmware's PAP client
   to `etpeer.py`'s fake LaserWriter (lookup, query, print, busy, paper out, PostScript error,
-  cancel, a silent printer). `tools/ipp/test/golden/` pins the IPP answers byte for byte.
+  cancel, a silent printer) and its fake ImageWriter with the LocalTalk Option Card (W-1090: the
+  status word, a stream byte for byte, busy, paper out, cancel, a card that never answers
+  reads). `tools/ipp/test/golden/` pins the IPP answers byte for byte.
 - **StyleWriters** (Python 3 with numpy): `make -C tools/rip swcheck` decodes the rip's pages
   with `swfake.py` (a software StyleWriter) and the same dots coded with lpstyl's coder, and
   holds both to the dots the rip made; `make -C tools/rip swinterop` prints from `build/swhost`
@@ -385,7 +387,8 @@ tools/ipp/            IPP host tests and gpa_server (the real encoder on localho
 tools/ippcap/         stub IPP server that captures a Print-Job body (how fixtures were made)
 tools/ethertalk/      etpeer.py, a software EtherTalk Mac for the tunnel and the relay (PAP
                       as the ImageWriter and LaserWriter drivers, ADSP as the StyleWriter
-                      driver), and a fake LaserWriter; test_interop.py, test_adsp_peer.py,
+                      driver), a fake LaserWriter and a fake ImageWriter with the LocalTalk
+                      card; test_interop.py, test_adsp_peer.py,
                       test_sw_adapter_interop.py
 tools/webui/          settings page sources; mkheader.py generates firmware's webui_page.h;
                       preview.py serves the page in any of states.json's states with no board

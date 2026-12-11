@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lw_core.h"
+#include <stdio.h>
 #include <string.h>
 
 static uint64_t since(uint64_t now, uint64_t then) { return now > then ? now - then : 0; }
@@ -73,6 +74,7 @@ static void reset_target(lwc_target_t *t)
     t->answered = t->asked = t->query_at = 0;
     t->status[0] = '\0';
     lw_status_map(NULL, &t->st);
+    t->iw_word = -1;
 }
 
 static void answered(lwc_t *c, int ti, uint64_t now)
@@ -223,15 +225,52 @@ void lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now)
     c->check_look_at = now + LW_CHECK_SETTLE_MS;      // the next check puts it off again
 }
 
+// W-1090: an ImageWriter's state from its Option Card's word, in the words the phone shows for
+// the port's printers (sw_status.c's, and the port's SELECT). TailTalk read a real card: out of
+// paper is 0x002A, paper out with off line and fault, so the named faults come first.
+static void iw_state(uint16_t w, lw_state_t *st, const char **words)
+{
+    st->reason = "none";
+    st->stopped = 0;
+    st->busy = 0;
+    *words = "";
+    if (w & LT_IW_PAPER_OUT)    { st->reason = "media-empty-error"; *words = "Needs attention: check paper"; }
+    else if (w & LT_IW_JAM)     { st->reason = "media-jam-error";   *words = "Needs attention: clear the paper jam"; }
+    else if (w & LT_IW_COVER)   { st->reason = "door-open-error";   *words = "Needs attention: close the cover"; }
+    else if (w & LT_IW_FAULT)   { st->reason = "other";             *words = "Needs attention: check the printer"; }
+    else if (w & LT_IW_OFFLINE) { st->reason = "other";             *words = "Needs attention: press SELECT"; }
+    else if (w & (LT_IW_BUSY | LT_IW_ACTIVE)) {
+        st->busy = 1;
+        *words = "Printing";
+        return;
+    }
+    st->stopped = strcmp(st->reason, "none") != 0;
+}
+
 void lwc_status(lwc_t *c, int ti, const uint8_t *p, uint64_t now)
 {
     if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used) return;
     lwc_target_t *t = &c->t[ti];
-    nbp_utf8(t->status, sizeof t->status, p);         // MacRoman: a Mac's job name (review I4)
-    lw_status_map(t->status, &t->st);
+    if (t->kind == LWC_KIND_IW) {
+        if (p[0] == 2) {
+            const char *words;
+            t->iw_word = (int32_t)(p[1] | p[2] << 8);
+            iw_state((uint16_t)t->iw_word, &t->st, &words);
+            snprintf(t->status, sizeof t->status, "%s", words);
+        }
+    } else {
+        nbp_utf8(t->status, sizeof t->status, p);     // MacRoman: a Mac's job name (review I4)
+        lw_status_map(t->status, &t->st);
+    }
     int h = heard_of(c, ti);
     if (h >= 0) c->heard[h].heard = now ? now : 1;
     answered(c, ti, now);
+}
+
+int32_t lwc_iw_word(const lwc_t *c, int ti)
+{
+    if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used || c->t[ti].kind != LWC_KIND_IW) return -1;
+    return c->t[ti].iw_word;
 }
 
 void lwc_queried(lwc_t *c, int ti, int ok, uint64_t now)
