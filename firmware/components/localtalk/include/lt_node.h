@@ -66,7 +66,7 @@ typedef struct { uint8_t obj[NBP_NAME_MAX + 1], type[NBP_NAME_MAX + 1], id; } sw
 // printing someone else's job: a Mac told "busy" on its own open connection
 // sits on it and never sends (bench, 2026-10-15). TailTalk never sets it.
 #define LT_IW_BUSY      0x8000
-#define LT_IW_RIBBON    0x0080   // colour ribbon fitted
+#define LT_IW_RIBBON    0x0080   // colour ribbon fitted (clear for black or none)
 #define LT_IW_FEEDER    0x0040
 #define LT_IW_PAPER_OUT 0x0020
 #define LT_IW_COVER     0x0010

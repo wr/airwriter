@@ -437,10 +437,10 @@ static void word(lwc_t *c, int ti, uint16_t w, uint64_t now)
     lwc_status(c, ti, p, now);
 }
 
-// W-1090 bench: for several seconds after the lid opens and closes, or SELECT is pressed, a
-// real card says no ribbon while the printer checks it again (board 1, 2026-12-11: 0x009a,
-// 0x0088, then 0x0000 for 7 s, then 0x0080). The ribbon a phone is offered stays as it was
-// until the card has said the other one for 15 s with the printer ready.
+// W-1090 bench: the printer senses only a colour cartridge, so with the colour ribbon lifted
+// out its card says black (board 1, 2026-12-11: 0x009a, 0x0088, then 0x0000 for 7 s with the
+// ribbon out, then 0x0080 with it back). The ribbon a phone is offered stays as it was until
+// the card has said the other one for 15 s with the printer ready.
 static void test_iw_ribbon(void)
 {
     static lwc_t c;
@@ -462,7 +462,7 @@ static void test_iw_ribbon(void)
     word(&c, ti, 0x0080, 50000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     CHECK_EQ_INT(lwc_iw_word(&c, ti), 0x0080);         // the raw word as it came
-    // Board 1's lid, as it went: nothing the card says on the way changes the ribbon.
+    // Board 1's ribbon lifted out and put back, as it went: nothing on the way changes it.
     static const uint16_t lid[] = { 0x009a, 0x0088, 0x0000, 0x0000, 0x0080,
                                     0x001a, 0x0008, 0x0000, 0x0000, 0x0080 };
     uint64_t t = 50000;

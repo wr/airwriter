@@ -138,9 +138,10 @@ void       lwc_status(lwc_t *c, int ti, const uint8_t *pstr, uint64_t now);
 // W-1090: an ImageWriter target's last status word (LT_IW_RIBBON: the colour ribbon), or -1
 // for none yet or a LaserWriter.
 int32_t    lwc_iw_word(const lwc_t *c, int ti);
-// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. Its card says
-// no ribbon for several seconds after the lid or SELECT while the printer checks it, so a
-// ribbon counts once the card has said it for LWC_RIBBON_MS with the printer ready.
+// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. The printer
+// senses only a colour cartridge, so no cartridge reads as black: a colour ribbon lifted out,
+// or swapped for another, would turn colour off and on. A ribbon counts once the card has
+// said it for LWC_RIBBON_MS with the printer ready.
 #define    LWC_RIBBON_MS 15000
 int        lwc_iw_ribbon(const lwc_t *c, int ti);
 // The query job ended: answered (1) or not (0).
