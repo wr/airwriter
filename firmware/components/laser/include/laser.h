@@ -118,9 +118,9 @@ int       laser_test_page(int id, const tp_info_t *info, const char *icon);
 // ImageWriter's strips at top_margin (1/144 in, iw_stage_init's), in its record's screen and
 // gain. 1 if it printed. laser_job_cancel stops it.
 int       laser_iw_test_page(int id, const tp_info_t *info, int top_margin);
-// W-1090: ImageWriter id's last status word (lt_node.h LT_IW_*), or -1 for none yet or no
-// such ImageWriter.
-int32_t   laser_iw_word(int id);
+// W-1090: ImageWriter id's ribbon, settled from its card's words (lwc_iw_ribbon): -1 not
+// known or no such ImageWriter, 0 black, 1 colour.
+int       laser_iw_ribbon(int id);
 
 // W-1099: turns LaserWriter id's start page on (1) or off (0) with a job
 // that prints nothing (lw_start_page_job), on the laser task as a query is,

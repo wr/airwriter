@@ -75,6 +75,8 @@ static void reset_target(lwc_target_t *t)
     t->status[0] = '\0';
     lw_status_map(NULL, &t->st);
     t->iw_word = -1;
+    t->iw_ribbon = t->iw_ribbon_next = -1;
+    t->iw_ribbon_since = 0;
 }
 
 static void answered(lwc_t *c, int ti, uint64_t now)
@@ -249,6 +251,25 @@ static void iw_state(uint16_t w, lw_state_t *st, const char **words)
     st->stopped = strcmp(st->reason, "none") != 0;
 }
 
+// W-1090: a word's ribbon counts toward the one offered only with the printer ready (busy and
+// active are ready), and becomes it once said for LWC_RIBBON_MS; a word with the offered ribbon,
+// or a printer not ready, starts the count again.
+static void iw_ribbon_seen(lwc_target_t *t, uint16_t w, uint64_t now)
+{
+    int ready = !(w & (LT_IW_OFFLINE | LT_IW_COVER | LT_IW_FAULT | LT_IW_JAM | LT_IW_PAPER_OUT));
+    int8_t r = (w & LT_IW_RIBBON) ? 1 : 0;
+    if (!now) now = 1;
+    if (!ready || r == t->iw_ribbon) {
+        t->iw_ribbon_since = 0;
+    } else if (!t->iw_ribbon_since || r != t->iw_ribbon_next) {
+        t->iw_ribbon_next = r;
+        t->iw_ribbon_since = now;
+    } else if (now - t->iw_ribbon_since >= LWC_RIBBON_MS) {
+        t->iw_ribbon = r;
+        t->iw_ribbon_since = 0;
+    }
+}
+
 void lwc_status(lwc_t *c, int ti, const uint8_t *p, uint64_t now)
 {
     if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used) return;
@@ -258,6 +279,7 @@ void lwc_status(lwc_t *c, int ti, const uint8_t *p, uint64_t now)
             const char *words;
             t->iw_word = (int32_t)(p[1] | p[2] << 8);
             iw_state((uint16_t)t->iw_word, &t->st, &words);
+            iw_ribbon_seen(t, (uint16_t)t->iw_word, now);
             snprintf(t->status, sizeof t->status, "%s", words);
         }
     } else {
@@ -273,6 +295,12 @@ int32_t lwc_iw_word(const lwc_t *c, int ti)
 {
     if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used || c->t[ti].kind != LWC_KIND_IW) return -1;
     return c->t[ti].iw_word;
+}
+
+int lwc_iw_ribbon(const lwc_t *c, int ti)
+{
+    if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used || c->t[ti].kind != LWC_KIND_IW) return -1;
+    return c->t[ti].iw_ribbon;
 }
 
 void lwc_queried(lwc_t *c, int ti, int ok, uint64_t now)

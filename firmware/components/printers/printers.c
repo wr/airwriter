@@ -23,7 +23,6 @@
 #include "printer_caps.h"
 #include "lw_caps.h"
 #include "lt_proto.h"
-#include "lt_node.h"
 #include "ipp_req.h"
 #include "at_printer.h"
 
@@ -566,9 +565,9 @@ static void live_fill(void)
         if (laser_state(r->id, &st)) continue;
         s_live[i] = (pr_live_t){ .present = st.online, .ready = st.ready, .printing = st.printing,
                                  .attention = st.stopped };
-        if (r->kind == PR_KIND_AT_IMAGEWRITER) {     // W-1090: its ribbon, from its card's word
-            int32_t w = laser_iw_word(r->id);
-            s_live[i].ribbon = w < 0 ? 0 : (w & LT_IW_RIBBON) ? 2 : 1;
+        if (r->kind == PR_KIND_AT_IMAGEWRITER) {     // W-1090: its ribbon, from its card's words
+            int rb = laser_iw_ribbon(r->id);
+            s_live[i].ribbon = rb < 0 ? 0 : rb ? 2 : 1;
         }
     }
 }

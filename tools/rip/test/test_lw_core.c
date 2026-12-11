@@ -437,6 +437,66 @@ static void word(lwc_t *c, int ti, uint16_t w, uint64_t now)
     lwc_status(c, ti, p, now);
 }
 
+// W-1090 bench: for several seconds after the lid opens and closes, or SELECT is pressed, a
+// real card says no ribbon while the printer checks it again (board 1, 2026-12-11: 0x009a,
+// 0x0088, then 0x0000 for 7 s, then 0x0080). The ribbon a phone is offered stays as it was
+// until the card has said the other one for 15 s with the printer ready.
+static void test_iw_ribbon(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    lwc_target_in_t in = target(4, "ImageWriter II", LWC_KIND_IW);
+    lwc_targets(&c, &in, 1, 0);
+    int ti = lwc_target(&c, 4);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 9, 1000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);           // nothing said yet
+    // Its first words: deselected, then ready with the colour ribbon. Known once that has
+    // held 15 s, and only counting from the first ready word.
+    word(&c, ti, 0x0088, 2000);
+    word(&c, ti, 0x0088, 30000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);           // not ready: nothing counts
+    word(&c, ti, 0x0080, 35000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);
+    word(&c, ti, 0x0080, 45000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);
+    word(&c, ti, 0x0080, 50000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    CHECK_EQ_INT(lwc_iw_word(&c, ti), 0x0080);         // the raw word as it came
+    // Board 1's lid, as it went: nothing the card says on the way changes the ribbon.
+    static const uint16_t lid[] = { 0x009a, 0x0088, 0x0000, 0x0000, 0x0080,
+                                    0x001a, 0x0008, 0x0000, 0x0000, 0x0080 };
+    uint64_t t = 50000;
+    for (size_t i = 0; i < sizeof lid / sizeof lid[0]; i++) {
+        word(&c, ti, lid[i], t += 5000);
+        CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    }
+    CHECK_EQ_INT(lwc_iw_word(&c, ti), 0x0080);
+    // A ribbon swapped for black: black once the card has said so, ready, for 15 s. A word
+    // with the old ribbon on the way starts the count again.
+    word(&c, ti, 0x0000, t += 5000);
+    word(&c, ti, 0x0000, t += 10000);
+    word(&c, ti, 0x0080, t += 1000);
+    word(&c, ti, 0x0000, t += 1000);
+    word(&c, ti, 0x0000, t += 10000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    word(&c, ti, 0x0000, t += 5000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 0);
+    // A printing card's word (busy, active) is a ready one.
+    word(&c, ti, 0x8081, t += 5000);
+    word(&c, ti, 0x8081, t += 15000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    // A deselect in the middle starts the count again.
+    word(&c, ti, 0x0001, t += 5000);
+    word(&c, ti, 0x0008, t += 10000);
+    word(&c, ti, 0x0000, t += 5000);
+    word(&c, ti, 0x0000, t += 10000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    word(&c, ti, 0x0000, t += 5000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 0);
+    // A LaserWriter's target, and no target, have none.
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, -1), -1);
+}
+
 static void test_iw_status(void)
 {
     static lwc_t c;
@@ -509,5 +569,6 @@ int main(void)
     test_name_check_renamed();
     test_two_cables();
     test_iw_status();
+    test_iw_ribbon();
     TEST_END;
 }

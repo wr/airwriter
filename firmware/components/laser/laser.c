@@ -764,10 +764,9 @@ static void push_states(uint64_t now)
         // printer's, so a job's printer out of paper shows and another one offline does not.
         if (s_job_id >= 0 ? g->id == s_job_id : slot > 0 && ready < 0)
             ready = v.online && v.ipp_state != LWC_STOPPED;
-        // W-1090: an ImageWriter's ribbon, from its card's word: its slot offers colour with
-        // the colour ribbon in, and a Mac's Supply Levels shows which.
-        int32_t word = g->kind == LASER_KIND_IW ? lwc_iw_word(&s_core, k) : -1;
-        int ribbon = word < 0 ? -1 : (word & LT_IW_RIBBON) != 0;
+        // W-1090: an ImageWriter's ribbon, from its card's words once settled: its slot offers
+        // colour with the colour ribbon in, and a Mac's Supply Levels shows which.
+        int ribbon = g->kind == LASER_KIND_IW ? lwc_iw_ribbon(&s_core, k) : -1;
         int push_ribbon = slot > 0 && g->kind == LASER_KIND_IW &&
                           (g->pushed_slot != slot || ribbon != g->pushed_ribbon);
         if (push_ribbon) g->pushed_ribbon = (int8_t)ribbon;
@@ -1058,7 +1057,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
     ps_cfg_t pc = { .out = spool_write };
     ht_algo_t algo = HT_ATKINSON;
     int gain = 0;
-    int32_t word = iw ? lwc_iw_word(&s_core, ti) : -1;
+    int ribbon = iw ? lwc_iw_ribbon(&s_core, ti) : -1;
     if (ok) {
         if (!iw) {
             lw_caps_fill(&s_big->job_caps, &g->info);
@@ -1139,8 +1138,8 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
              raw ? "as it is" : iw ? "an ImageWriter's" : pc.binary ? "binary" : "hex");
     if (raw) return 0;
     if (iw) {
-        *t = (job_pipe_target_t){ .iw = 1, .dither = algo, .gain = gain,
-                                  .colour = word >= 0 && (word & LT_IW_RIBBON), .prn = iw_out };
+        *t = (job_pipe_target_t){ .iw = 1, .dither = algo, .gain = gain, .colour = ribbon == 1,
+                                  .prn = iw_out };
         return 0;
     }
     // Its own copy, made above: the list may give the targets again while the rip runs.
@@ -1208,13 +1207,13 @@ int laser_iw_test_page(int id, const tp_info_t *info, int top_margin)
     return laser_job_end(rc == TP_DONE);
 }
 
-int32_t laser_iw_word(int id)
+int laser_iw_ribbon(int id)
 {
     if (!s_started) return -1;
     lock();
-    int32_t w = lwc_iw_word(&s_core, ti_of(id));
+    int r = lwc_iw_ribbon(&s_core, ti_of(id));
     unlock();
-    return w;
+    return r;
 }
 
 int laser_job_end(int ok)

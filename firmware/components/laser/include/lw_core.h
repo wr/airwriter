@@ -80,6 +80,10 @@ typedef struct {
     char       status[240];                       // its last status, UTF-8; an ImageWriter's words
     lw_state_t st;
     int32_t    iw_word;                           // W-1090: an ImageWriter's last word, or -1
+    // W-1090: an ImageWriter's ribbon as offered (lwc_iw_ribbon), and the other one its card has
+    // said, ready, since when (0: none).
+    int8_t     iw_ribbon, iw_ribbon_next;
+    uint64_t   iw_ribbon_since;
 } lwc_target_t;
 
 typedef struct {
@@ -134,6 +138,11 @@ void       lwc_status(lwc_t *c, int ti, const uint8_t *pstr, uint64_t now);
 // W-1090: an ImageWriter target's last status word (LT_IW_RIBBON: the colour ribbon), or -1
 // for none yet or a LaserWriter.
 int32_t    lwc_iw_word(const lwc_t *c, int ti);
+// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. Its card says
+// no ribbon for several seconds after the lid or SELECT while the printer checks it, so a
+// ribbon counts once the card has said it for LWC_RIBBON_MS with the printer ready.
+#define    LWC_RIBBON_MS 15000
+int        lwc_iw_ribbon(const lwc_t *c, int ti);
 // The query job ended: answered (1) or not (0).
 void       lwc_queried(lwc_t *c, int ti, int ok, uint64_t now);
 void       lwc_job(lwc_t *c, int ti, int printing);

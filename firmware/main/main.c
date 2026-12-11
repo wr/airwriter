@@ -3432,11 +3432,10 @@ static void ps_test_task(void *arg)
     tp_info_t info = tp_details(id, &x);
     int printed;
     if (printers_test_kind(id) == PR_TEST_AT_IMAGEWRITER) {
-        int32_t w = laser_iw_word(id);
+        int rb = laser_iw_ribbon(id);
         tp_geom_t geom;
         tp_iw_geom("ImageWriter II", pr_icon(PR_KIND_AT_IMAGEWRITER, PR_MODEL_NONE, NULL),
-                   w < 0 ? IW_RIBBON_UNKNOWN : (w & LT_IW_RIBBON) ? IW_RIBBON_COLOUR : IW_RIBBON_BLACK,
-                   &geom);
+                   rb < 0 ? IW_RIBBON_UNKNOWN : rb ? IW_RIBBON_COLOUR : IW_RIBBON_BLACK, &geom);
         info.geom = &geom;
         printed = laser_iw_test_page(id, &info, s_set.top_margin < -144 ? -144 : s_set.top_margin);
     } else {
