@@ -66,7 +66,7 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   PostScript LaserWriters on AppleTalk are shared as
   printers of their own, tested on a Personal LaserWriter NTR only. An ImageWriter with the
   LocalTalk Option Card on AppleTalk is shared too, as an ImageWriter II with its ribbon read
-  from the card, tested on board 1 (W-1090, SPEC §3.14); statistics count nothing for it.
+  from the card, tested on board 1 (W-1090, SPEC §3.14).
   StyleWriters on the printer
   port, the seven models lpstyl covers (StyleWriter, II, 1200, Color 1500, 2200, 2400, 2500),
   are found by the plain question or named by the person, and print over AirPrint in colour

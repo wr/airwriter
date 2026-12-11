@@ -60,8 +60,13 @@ export const APPLETALK_MODELS = [
   "Color LaserWriter 12/660 PS",
 ];
 
+// Printers on AppleTalk that are not LaserWriters: an ImageWriter II with
+// Apple's LocalTalk Option Card, which the board names by its port model
+// (W-1090; printers_describe in firmware/components/printers/printers.c).
+export const APPLETALK_IMAGEWRITERS = ["ImageWriter II"];
+
 // What the public page calls an AppleTalk printer whose product name is not
-// on the list above.
+// on either list above.
 export const OTHER_APPLETALK = "Other LaserWriter";
 
 // Each model's icon, Apple's: a file name in

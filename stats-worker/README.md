@@ -132,7 +132,8 @@ An AirWriter posts once a day, and once more each time it is switched on.
 
 It prints failed jobs by model and reason, and the AppleTalk names that aren't in `models.js`.
 It only reads. When a real LaserWriter's name turns up there, add it to `APPLETALK_MODELS` and
-deploy. Reports from then on count under its own name.
+deploy. An ImageWriter on its LocalTalk card reports as "ImageWriter II" on AppleTalk, which
+`APPLETALK_IMAGEWRITERS` lists. Reports from then on count under its own name.
 
 ## After a flood
 

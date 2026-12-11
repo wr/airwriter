@@ -4,7 +4,7 @@
 // index.js gives these a parsed body and today's day number and runs the SQL
 // they return. `node --test` holds them (test/count.test.js).
 
-import { PORT_MODELS, APPLETALK_MODELS, OTHER_APPLETALK } from "../models.js";
+import { PORT_MODELS, APPLETALK_MODELS, APPLETALK_IMAGEWRITERS, OTHER_APPLETALK } from "../models.js";
 
 export const MAX_BODY = 2048;        // bytes; a real report is under 1 KB
 export const MAX_PRINTERS = 6;       // the most printers one AirWriter shares
@@ -14,7 +14,7 @@ export const BOARDS = ["rev-a", "2026.11", "2026.11-lc"];
 export const REASONS = ["paper", "jam", "cartridge", "cover", "offline", "cut_short", "error"];
 
 const PORT = new Set(PORT_MODELS);
-const APPLETALK = new Set(APPLETALK_MODELS);
+const APPLETALK = new Set([...APPLETALK_MODELS, ...APPLETALK_IMAGEWRITERS]);
 const DAY_MS = 86_400_000;
 
 // ---- days ----------------------------------------------------------------

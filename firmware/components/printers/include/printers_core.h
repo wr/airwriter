@@ -445,6 +445,11 @@ void pr_migrate(pr_list_t *l, const pr_legacy_t *old);
 // StyleWriter's (W-1177), which prints its pale tints and thin lines. The board does this once
 // for each (printers.c), so one chosen since stays. How many moved.
 int pr_to_bluenoise(pr_list_t *l, int kind);
+// W-1090: every AppleTalk ImageWriter record not shared is shared, as a printer found now is,
+// or with no room gets the "too many" notice. Before W-1090 none could be shared, so none was
+// unshared by a person; the board does this once (printers.c), so one unshared since stays.
+// How many were shared.
+int pr_share_at_imagewriters(pr_list_t *l);
 
 size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap);   // 0: too small
 int    pr_load(pr_list_t *l, const uint8_t *buf, size_t n);     // -1: refused, l untouched

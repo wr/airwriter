@@ -1451,6 +1451,23 @@ int pr_to_bluenoise(pr_list_t *l, int kind)
     return n;
 }
 
+int pr_share_at_imagewriters(pr_list_t *l)
+{
+    int n = 0;
+    for (int i = 0; i < l->n; i++) {
+        pr_rec_t *r = &l->r[i];
+        if (r->kind != PR_KIND_AT_IMAGEWRITER || r->shared) continue;
+        r->identified = r->announced = 1;
+        if (can_share(l, r)) {
+            r->shared = 1;
+            n++;
+        } else {
+            note_add(l, PR_NOTE_TOO_MANY, r->id, 0);
+        }
+    }
+    return n;
+}
+
 // ------------------------------------------------------------- stored form
 
 enum { HDR = 6 };

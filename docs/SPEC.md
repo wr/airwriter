@@ -1042,7 +1042,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
 - **AppleTalk ImageWriters** (`W-1090 AirPrint to ImageWriters with the LocalTalk Option
   Card`; tested on board 1, an ImageWriter II with its card on the cable). An `=:ImageWriter@*`
   answer that is not another AirWriter is an AppleTalk ImageWriter record, shared at once when a
-  slot is free; a record made before W-1090 stays unshared until someone shares it. Its AirPrint
+  slot is free. Records made before W-1090, which could not be shared, are shared once at
+  start, or get the "too many" notice (`pr_share_at_imagewriters`; `w1090` in NVS says it has
+  run, so one unshared since stays so). Its AirPrint
   printer is an ImageWriter II's (`printer_caps_imagewriter_model`: the port ImageWriter's URF,
   paper, roll and print quality, and its icon) at `ipp/p<id>`. No query job: the card answers
   SendStatus alone, a two-byte word, low byte first (`lt_node.h` `LT_IW_*`), mapped by
@@ -1060,9 +1062,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   page is. The card opens with flow quantum 1, one 512-byte packet per SendData, about 1 KB/s
   (the 2672-byte checker in about 10 s, the test page's 90,292 bytes in about 90 s), and sends
   its EOF straight after ours. Its test page is the ImageWriter's (`tp_iw_geom`,
-  `laser_iw_test_page`), at the top margin but no higher than -1 in. Statistics count nothing
-  for it (`printers_describe` gives no product). `/api/laser` gives its target's last raw
-  `word`.
+  `laser_iw_test_page`), at the top margin but no higher than -1 in. Statistics count it as an
+  "ImageWriter II" on AppleTalk (`printers_describe`'s product; 3.21). `/api/laser` gives its
+  target's last raw `word`.
 - **Panel.** A LaserWriter job is an AirPrint job (3.15's box state).
 - **Web.** `GET /api/laser` is diagnostics (heard, targets, the last job's figures); the page
   reads `/api/printers`. `/api/status` `laser`: `{"targets":N,"online":M,"job":bool}`.
@@ -2649,7 +2651,10 @@ and both test-button erases wipe NVS: the box is checked again and the board cou
 part of a firmware build) keeps per-day totals and no row per board or per address. It refuses
 a report whose version isn't a release's, clamps what one report can add (500 pages and 100 jobs
 a printer), takes a port model only from the board's own list, and publishes an AppleTalk
-product name only from a list of Apple's, counting any other as "Other LaserWriter".
+product name only from a list of Apple's, counting any other as "Other LaserWriter". An
+AppleTalk ImageWriter is reported as "ImageWriter II" on AppleTalk, which the server publishes
+from a list of its own (`APPLETALK_IMAGEWRITERS`, W-1090); the page draws one row per model,
+whatever its connection.
 `GET /api/stats.json` is the public totals; failures and unlisted names are read only with
 `stats-worker/report.sh`.
 

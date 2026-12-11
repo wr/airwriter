@@ -11,7 +11,7 @@ import {
   dayNumber, weekNumber, monthNumber, weekStart, monthStart,
   usageFlags, clampCount, publicModel, validate, statements,
 } from "../src/count.js";
-import { PORT_MODELS, APPLETALK_MODELS, OTHER_APPLETALK } from "../models.js";
+import { PORT_MODELS, APPLETALK_MODELS, APPLETALK_IMAGEWRITERS, OTHER_APPLETALK } from "../models.js";
 
 const day = (iso) => dayNumber(Date.parse(iso + "T00:00:00Z"));
 const flags = (last, today) => usageFlags(last, today);
@@ -227,6 +227,18 @@ test("every port model and every listed AppleTalk model keeps its name", () => {
   for (const m of [...PORT_MODELS, ...APPLETALK_MODELS, OTHER_APPLETALK]) {
     assert.match(m, /^[\x20-\x7e]{1,32}$/);
   }
+});
+
+test("an ImageWriter on its LocalTalk card keeps its name on AppleTalk", () => {
+  for (const m of APPLETALK_IMAGEWRITERS) assert.deepEqual(publicModel(m, "appletalk"), { model: m });
+  assert.deepEqual(publicModel("ImageWriter II", "appletalk"), { model: "ImageWriter II" });
+  assert.deepEqual(publicModel("ImageWriter LQ", "appletalk"),
+    { model: OTHER_APPLETALK, unlisted: "ImageWriter LQ" });
+  const b = sample();
+  b.printers = [{ model: "ImageWriter II", conn: "appletalk", first: true, pages: 2, done: 1 }];
+  const r = report(b);
+  assert.deepEqual(r.printers.map((p) => [p.model, p.conn]), [["ImageWriter II", "appletalk"]]);
+  assert.deepEqual(r.unlisted, []);
 });
 
 test("an unlisted AppleTalk name is Other LaserWriter in public and kept in private", () => {

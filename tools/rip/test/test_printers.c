@@ -344,6 +344,42 @@ static void test_at_imagewriter(void)
     CHECK_EQ_INT(pr_at_seen(&L, PR_WHERE_CABLE, P("Fred"), P("Workstation"), 0), -1);
 }
 
+// W-1090: a board found its AppleTalk ImageWriters before it could share them, and kept them
+// unshared and announced. Once, at start, each is shared as one found now would be; with no
+// room, the "too many" notice. Other printers' records are left as they are.
+static void test_at_imagewriter_from_before(void)
+{
+    fresh();
+    int a = pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
+    int b = pr_at_seen(&L, PR_WHERE_TUNNEL, P("Den"), P("ImageWriter"), 0);
+    int lw = pr_at_seen(&L, PR_WHERE_CABLE, P("Office"), P("LaserWriter"), 0);
+    pr_get(&L, a)->shared = pr_get(&L, b)->shared = 0;   // as main left them
+    CHECK_EQ_INT(pr_get(&L, lw)->shared, 0);             // its query has not answered
+    CHECK_EQ_INT(pr_share_at_imagewriters(&L), 2);
+    CHECK_EQ_INT(pr_get(&L, a)->shared, 1);
+    CHECK_EQ_INT(pr_get(&L, b)->shared, 1);
+    CHECK_EQ_INT(pr_get(&L, lw)->shared, 0);
+    CHECK_EQ_INT(L.n_notes, 0);
+    CHECK_EQ_INT(pr_share_at_imagewriters(&L), 0);       // nothing left to share
+
+    // No room: six shared already, so the seventh gets the notice and stays unshared.
+    fresh();
+    char nm[8];
+    for (int i = 0; i < PR_SHARE_MAX; i++) {
+        snprintf(nm, sizeof nm, "IW %d", i);
+        uint8_t ps[9] = { (uint8_t)strlen(nm) };
+        memcpy(ps + 1, nm, ps[0]);
+        CHECK(pr_get(&L, pr_at_seen(&L, PR_WHERE_CABLE, ps, P("ImageWriter"), 0))->shared);
+    }
+    int last = pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
+    CHECK_EQ_INT(pr_get(&L, last)->shared, 0);           // the too-many notice already
+    int notes = L.n_notes;
+    pr_get(&L, last)->announced = 1;
+    CHECK_EQ_INT(pr_share_at_imagewriters(&L), 0);
+    CHECK_EQ_INT(pr_get(&L, last)->shared, 0);
+    CHECK_EQ_INT(L.n_notes, notes);                      // one notice, not two
+}
+
 static void test_link_preference(void)
 {
     fresh();
@@ -4031,6 +4067,7 @@ int main(void)
     test_at_laserwriter();
     test_at_no_answer();
     test_at_imagewriter();
+    test_at_imagewriter_from_before();
     test_link_preference();
     test_skip_airwriter();
     test_cap();

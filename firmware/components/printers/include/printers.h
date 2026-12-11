@@ -130,8 +130,8 @@ typedef enum { PR_TEST_NONE, PR_TEST_IMAGEWRITER, PR_TEST_LASER, PR_TEST_STYLEWR
                PR_TEST_QDLASER, PR_TEST_AT_IMAGEWRITER } pr_test_kind_t;
 pr_test_kind_t printers_test_kind(int id);
 // A printer's name, and a LaserWriter's product and PostScript version ("" for
-// none): -1 with no such printer. An AppleTalk ImageWriter has none, so statistics
-// count nothing for it (stats_note's "no model").
+// none): -1 with no such printer. An AppleTalk ImageWriter's product is "ImageWriter
+// II", the model statistics count it as, and its version "".
 int         printers_describe(int id, char *name, size_t ncap, char *product, size_t pcap,
                               char *version, size_t vcap);
 

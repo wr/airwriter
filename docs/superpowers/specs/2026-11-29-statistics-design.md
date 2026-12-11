@@ -7,6 +7,11 @@ changed it on 2026-11-29: on by default with a checkbox in setup, published on a
 Mojito's instead of the wiki, and as little in the firmware as will do it (a checkbox, no page of
 its own). Stars coming off by themselves are left out of this design (Wells: skip). Lines marked "my call" are technical choices Wells hasn't seen.
 
+**Amended 2026-12-11** by `W-1090 AirPrint to ImageWriters with the LocalTalk Option Card`: an
+ImageWriter on its LocalTalk card is reported as "ImageWriter II" on AppleTalk, published from
+the Worker's `APPLETALK_IMAGEWRITERS`, and the page's Printers rows are one per model across
+connections, as "How it connects isn't shown" below always meant (SPEC §3.21).
+
 ## What changes, in one paragraph
 
 Every AirWriter counts what it prints: pages and jobs for each printer model, and how jobs that

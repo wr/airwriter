@@ -67,7 +67,22 @@ td.b i{display:block;height:6px;border-radius:3px;background:var(--bar);min-widt
 @media(max-width:560px){.tiles div{padding:12px 10px}.tiles b{font-size:28px}.tiles .small{display:block;font-size:12px}.two{grid-template-columns:1fr}td.b,th:last-child{display:none}}
 `.trim();
 
-function printers(rows) {
+// One row per model, most pages first: an ImageWriter II on the port and one
+// on its LocalTalk card are the same printer to a reader.
+function byModel(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const e = m.get(r.model);
+    if (!e) { m.set(r.model, { ...r }); continue; }
+    e.boards = num(e.boards) + num(r.boards);
+    e.pages = num(e.pages) + num(r.pages);
+    e.jobs = num(e.jobs) + num(r.jobs);
+  }
+  return [...m.values()].sort((a, b) => num(b.pages) - num(a.pages) || num(b.jobs) - num(a.jobs));
+}
+
+function printers(all) {
+  const rows = byModel(all);
   if (!rows.length) return `<p class=small>No reports yet.</p>`;
   const most = Math.max(1, ...rows.map((r) => num(r.pages)));
   const body = rows.map((r) => {

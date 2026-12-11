@@ -499,6 +499,25 @@ static void screens_once(const char *key, int kind, const char *what)
     nvs_close(h);
 }
 
+// W-1090: AppleTalk ImageWriters a board found before it could share them are shared, once:
+// "w1090" in NVS says it has, so one unshared afterwards stays unshared.
+static void at_imagewriters_once(void)
+{
+    if (s_keep) return;
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return;
+    uint8_t done = 0;
+    if (nvs_get_u8(h, "w1090", &done) != ESP_OK || !done) {
+        int n = pr_share_at_imagewriters(s_l);
+        if (n) {
+            ESP_LOGI(TAG, "%d AppleTalk ImageWriter%s now shared", n, n == 1 ? "" : "s");
+            save();
+        }
+        if (nvs_set_u8(h, "w1090", 1) == ESP_OK) nvs_commit(h);
+    }
+    nvs_close(h);
+}
+
 esp_err_t printers_start(const printers_cfg_t *cfg)
 {
     s_big = heap_caps_calloc(1, sizeof *s_big, MALLOC_CAP_SPIRAM);
@@ -532,6 +551,7 @@ esp_err_t printers_start(const printers_cfg_t *cfg)
     s_l->port_names = cfg->port_names ? 1 : 0;
     screens_once("w1174", PR_KIND_QDLASER, "QuickDraw LaserWriter");
     screens_once("w1177", PR_KIND_STYLEWRITER, "StyleWriter");
+    at_imagewriters_once();
     s_started = 1;
     return ESP_OK;
 }
@@ -860,7 +880,11 @@ int printers_describe(int id, char *name, size_t ncap, char *product, size_t pca
     if (r) {
         snprintf(name, ncap, "%s", r->name);
         int lw = r->kind == PR_KIND_LASERWRITER;
-        snprintf(product, pcap, "%s", lw ? r->lw.product : "");
+        // W-1090: an AppleTalk ImageWriter is counted as the ImageWriter II its card fits
+        // (stats-worker/models.js APPLETALK_IMAGEWRITERS).
+        snprintf(product, pcap, "%s", lw ? r->lw.product
+                                         : r->kind == PR_KIND_AT_IMAGEWRITER
+                                               ? pr_model_name(PR_MODEL_IW2) : "");
         snprintf(version, vcap, "%s", lw ? r->lw.version : "");
     }
     unlock();
