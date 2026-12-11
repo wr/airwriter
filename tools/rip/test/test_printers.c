@@ -318,16 +318,26 @@ static void test_at_imagewriter(void)
     int id = pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
     CHECK_EQ_INT(pr_get(&L, id)->kind, PR_KIND_AT_IMAGEWRITER);
     CHECK_EQ_INT(pr_get(&L, id)->identified, 1);
-    // W-1088's AirPrint to an AppleTalk ImageWriter was cut: it is old Macs'
-    // (relayed), never shared over AirPrint, and nothing says it is.
-    CHECK_EQ_INT(pr_get(&L, id)->shared, 0);
+    // W-1090: its type says what it is, so it is shared at once, as a LaserWriter is once it
+    // answers its query; Share turns it off and on as any printer's.
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 1);
+    CHECK_EQ_INT(pr_get(&L, id)->announced, 1);
     CHECK_EQ_INT(L.n_notes, 0);
-    CHECK_EQ_INT(pr_set_shared(&L, id, 1), -1);
+    CHECK_EQ_INT(pr_set_shared(&L, id, 0), 0);
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 0);
+    CHECK_EQ_INT(pr_set_shared(&L, id, 1), 0);
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 1);
     pr_post_t r;
     char body[64];
+    snprintf(body, sizeof body, "{\"id\":%d,\"shared\":false}", id);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 0);
     snprintf(body, sizeof body, "{\"id\":%d,\"shared\":true}", id);
-    CHECK_EQ_INT(pr_post(&L, body, &r), -1);
-    CHECK(strstr(r.err, "can’t be shared with phones") != NULL);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 1);
+    // Heard again: the same record, still shared.
+    CHECK_EQ_INT(pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0), id);
+    CHECK_EQ_INT(pr_get(&L, id)->shared, 1);
     int ids[PR_MAX];
     CHECK_EQ_INT(pr_offers(&L, PR_WHERE_TUNNEL, ids, PR_MAX), 1);   // old Macs elsewhere see it
     // Other types are not printers AirWriter drives.
@@ -921,12 +931,25 @@ static void test_json(void)
     fresh();
     int a = seen_iw(PR_PORT_IW2);
     pr_rename(&L, a, "Wells' \"Desk\"");
-    pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
+    int atiw = pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
     pr_live_t live[PR_MAX];
     memset(live, 0, sizeof live);
     live[0].present = live[0].ready = 1;
     static char buf[4096];
     size_t n = pr_json(&L, live, buf, sizeof buf);
+    // W-1090: an AppleTalk ImageWriter's AirPrint path, and its ribbon only once its card said.
+    char atrp[32];
+    snprintf(atrp, sizeof atrp, "\"rp\":\"ipp/p%d\"", atiw);
+    CHECK(strstr(buf, atrp) != NULL);
+    CHECK(strstr(buf, "\"ribbon\"") == NULL);
+    live[pr_index(&L, atiw)].ribbon = 2;
+    n = pr_json(&L, live, buf, sizeof buf);
+    CHECK(strstr(buf, "\"ribbon\":\"colour\"") != NULL);
+    live[pr_index(&L, atiw)].ribbon = 1;
+    n = pr_json(&L, live, buf, sizeof buf);
+    CHECK(strstr(buf, "\"ribbon\":\"black\"") != NULL);
+    live[pr_index(&L, atiw)].ribbon = 0;
+    n = pr_json(&L, live, buf, sizeof buf);
     CHECK(n > 0 && n < sizeof buf);
     CHECK(strstr(buf, "\"name\":\"Wells' \\\"Desk\\\"\"") != NULL);
     CHECK(strstr(buf, "\"where\":\"port\"") != NULL);

@@ -1460,7 +1460,6 @@ static int s_laser_job_id;              // the record its job prints to, for its
 static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name,
                                  const ipp_job_opts_t *opts)
 {
-    (void)opts;
     int id = (int)((intptr_t)ctx & 0xFF);
     s_laser_owns = 1;                   // doc_claim took s_job_lock
     s_job_rec = 0;                      // not a port record's: its failure is no port printer's
@@ -1470,7 +1469,7 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
     s_laser_job_id = id;
     s_last_job_id = opts ? opts->job_id : 0;
     s_stats_pages = 0;
-    ESP_LOGI(TAG, "LaserWriter job %d for printer %d format %s", (int)s_last_job_id, id,
+    ESP_LOGI(TAG, "AppleTalk job %d for printer %d format %s", (int)s_last_job_id, id,
              format[0] ? format : "(unspecified)");
     s_job_error[0] = '\0';
     strncpy(s_last_job, name && name[0] ? name : "Untitled", sizeof s_last_job - 1);
@@ -1484,6 +1483,16 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
     job_pipe_target_t t = { 0 };
     s_laser_pipe_ok = 0;
     if (laser_job_begin(id, name, &t)) return ESP_FAIL;
+    if (t.iw) {
+        // W-1090: an ImageWriter with the LocalTalk Option Card prints as the port's does: the
+        // job's own print quality and roll (doc_begin).
+        t.continuous = opts && printer_caps_wants_roll(&printer_caps_imagewriter, opts->media_len,
+                                                       opts->media_roll);
+        int q = iw_quality_of_ipp(opts ? opts->quality : 0);
+        job_pipe_set_quality(q);
+        ESP_LOGI(TAG, "an ImageWriter's job, print quality %s%s", quality_name(q),
+                 t.continuous ? ", continuous paper" : "");
+    }
     esp_err_t err = job_pipe_begin_to(name, &t);
     s_laser_pipe_ok = err == ESP_OK;
     return err;
@@ -3404,6 +3413,8 @@ static void test_page_locked(int id)
 
 // W-1088: a LaserWriter's test page (laser_test_page, W-1140: the page every
 // printer prints, as PostScript), on its own task: the printer takes its time. s_job_lock is held; the task gives it back.
+// W-1090: an AppleTalk ImageWriter's too (laser_iw_test_page): the ImageWriter's page for the
+// ribbon its card says is in, at the box's top margin as the port's page is.
 static volatile int s_ps_test_running;
 static volatile int s_ps_test_stopped;  // the test button stopped it, for its count (W-1161)
 
@@ -3412,10 +3423,21 @@ static void ps_test_task(void *arg)
     int id = (int)(intptr_t)arg;
     tp_text_t x;
     tp_info_t info = tp_details(id, &x);
-    // Its AirPrint icon, by the product and version it answered with.
-    lw_info_t lw = { 0 };
-    printers_describe(id, NULL, 0, lw.product, sizeof lw.product, lw.version, sizeof lw.version);
-    int printed = laser_test_page(id, &info, pr_icon(PR_KIND_LASERWRITER, PR_MODEL_NONE, &lw));
+    int printed;
+    if (printers_test_kind(id) == PR_TEST_AT_IMAGEWRITER) {
+        int32_t w = laser_iw_word(id);
+        tp_geom_t geom;
+        tp_iw_geom("ImageWriter II", pr_icon(PR_KIND_AT_IMAGEWRITER, PR_MODEL_NONE, NULL),
+                   w < 0 ? IW_RIBBON_UNKNOWN : (w & LT_IW_RIBBON) ? IW_RIBBON_COLOUR : IW_RIBBON_BLACK,
+                   &geom);
+        info.geom = &geom;
+        printed = laser_iw_test_page(id, &info, s_set.top_margin < -144 ? -144 : s_set.top_margin);
+    } else {
+        // Its AirPrint icon, by the product and version it answered with.
+        lw_info_t lw = { 0 };
+        printers_describe(id, NULL, 0, lw.product, sizeof lw.product, lw.version, sizeof lw.version);
+        printed = laser_test_page(id, &info, pr_icon(PR_KIND_LASERWRITER, PR_MODEL_NONE, &lw));
+    }
     ESP_LOGI(TAG, "test page to printer %d: %s; %u bytes of stack to spare", id,
              printed ? "printed" : "not printed", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     printer_state_post(printed ? PS_EV_JOB_DONE : PS_EV_JOB_FAILED);
@@ -3939,7 +3961,7 @@ static int web_test_page(void *ctx, int which, char *msg, size_t cap)
         int k = printers_test_kind(which);
         if (!k) return 2;
         id = which;
-        port = k != PR_TEST_LASER;                 // a port printer's
+        port = k != PR_TEST_LASER && k != PR_TEST_AT_IMAGEWRITER;    // a port printer's
     }
     if (id < 0) return 2;
     // W-1116: this record is not the one on the port (another is): 409 with the sentence that

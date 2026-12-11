@@ -818,10 +818,10 @@ int pr_at_seen_on(pr_list_t *l, pr_where_t link, int cable_port, const uint8_t *
     own_name(r, n, sizeof n);
     set_name(l, r, n);
     if (kind == PR_KIND_AT_IMAGEWRITER) {       // its type says what it is
-        // AirPrint to it was cut from W-1088: old Macs on other links print
-        // to it through the relay, and nothing offers it to phones.
+        // W-1090: shared at once, as a LaserWriter is once its query answers. Old Macs on
+        // other links print to it through the relay as well.
         r->identified = 1;
-        r->announced = 1;
+        announce(l, r);
     }
     return r->id;
 }
@@ -946,7 +946,7 @@ int pr_set_shared(pr_list_t *l, int id, int on)
         r->shared = 0;
         return 0;
     }
-    if (r->kind == PR_KIND_UNKNOWN || r->kind == PR_KIND_AT_IMAGEWRITER || !r->identified) return -1;
+    if (r->kind == PR_KIND_UNKNOWN || !r->identified) return -1;
     if (r->shared) return 0;
     if (!can_share(l, r)) return -1;
     r->shared = 1;
@@ -1744,8 +1744,6 @@ int pr_post(pr_list_t *l, const char *body, pr_post_t *o)
     }
     if (json_has_bool(b, "shared", &v)) {
         pr_rec_t *r = pr_get(l, id);
-        if (v && r->kind == PR_KIND_AT_IMAGEWRITER)
-            return post_err(o, "This printer can’t be shared with phones and computers.");
         if (v && r->kind == PR_KIND_UNKNOWN)
             return post_err(o, "Choose this printer’s model to share it.");
         if (v && !r->identified)
@@ -1830,6 +1828,8 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
             snprintf(rp, sizeof rp, r == oldest ? "ipp/print" : "ipp/p%u", r->id);
         else if (r->shared && r->identified && r->kind == PR_KIND_LASERWRITER)
             snprintf(rp, sizeof rp, r->ipp_laser ? "ipp/laser" : "ipp/p%u", r->id);
+        else if (r->shared && r->identified && r->kind == PR_KIND_AT_IMAGEWRITER)
+            snprintf(rp, sizeof rp, "ipp/p%u", r->id);          // W-1090
         // W-1099: a LaserWriter's start page, null where it never said.
         int lw = r->kind == PR_KIND_LASERWRITER;
         const char *sp = lw && r->lw.start_page == LW_START_ON ? "true"
@@ -1838,6 +1838,9 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
         char swx[28 + 24] = "";   // the cartridge and the fault, as JSON fields
         if (r->kind == PR_KIND_STYLEWRITER && (live[i].cart == 1 || live[i].cart == 2))
             snprintf(swx, sizeof swx, ",\"cartridge\":\"%s\"", live[i].cart == 2 ? "colour" : "black");
+        // W-1090: an AppleTalk ImageWriter's ribbon, said only once its card has.
+        if (r->kind == PR_KIND_AT_IMAGEWRITER && (live[i].ribbon == 1 || live[i].ribbon == 2))
+            snprintf(swx, sizeof swx, ",\"ribbon\":\"%s\"", live[i].ribbon == 2 ? "colour" : "black");
         // and the fault it holds, for the page to name in its own words, said only while it has one
         static const char *const faults[] = { "", "paper", "jam", "cartridge", "cartridge-jam",
                                               "ink", "cover", "waste", "other" };

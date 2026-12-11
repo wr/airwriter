@@ -13,6 +13,7 @@
 #include "lw_query.h"
 #include "lw_caps.h"
 #include "ps_page.h"
+#include "iw_stage.h"
 #include "localtalk.h"
 #include "ethertalk.h"
 #include "pap_client.h"
@@ -66,8 +67,9 @@ typedef struct {
     lw_info_t   info;
     lw_caps_t   caps;
     uint8_t     raw_status[256];    // its last status as it sent it (Pascal, MacRoman)
-    // What its slot was last told (the laser task's).
-    int8_t      pushed_slot, pushed_state, pushed_busy;
+    // What its slot was last told (the laser task's). W-1090: an ImageWriter's ribbon, -1
+    // unknown, 0 black, 1 colour.
+    int8_t      pushed_slot, pushed_state, pushed_busy, pushed_ribbon;
     const char *pushed_reason;
     char        pushed_msg[240];
 } tgt_t;
@@ -372,6 +374,7 @@ void laser_set_targets(const laser_target_t *in, int n)
                 g->pushed_slot = old[j].pushed_slot;
                 g->pushed_state = old[j].pushed_state;
                 g->pushed_busy = old[j].pushed_busy;
+                g->pushed_ribbon = old[j].pushed_ribbon;
                 g->pushed_reason = old[j].pushed_reason;
                 memcpy(g->pushed_msg, old[j].pushed_msg, sizeof g->pushed_msg);
             }
@@ -758,6 +761,13 @@ static void push_states(uint64_t now)
         lwc_view_t v = lwc_view(&s_core, k, now);
         int slot = g->slot;
         if (slot > 0 && ready < 0) ready = v.online && v.ipp_state != LWC_STOPPED;
+        // W-1090: an ImageWriter's ribbon, from its card's word: its slot offers colour with
+        // the colour ribbon in, and a Mac's Supply Levels shows which.
+        int32_t word = g->kind == LASER_KIND_IW ? lwc_iw_word(&s_core, k) : -1;
+        int ribbon = word < 0 ? -1 : (word & LT_IW_RIBBON) != 0;
+        int push_ribbon = slot > 0 && g->kind == LASER_KIND_IW &&
+                          (g->pushed_slot != slot || ribbon != g->pushed_ribbon);
+        if (push_ribbon) g->pushed_ribbon = (int8_t)ribbon;
         int push = slot > 0 && (g->pushed_slot != slot || v.ipp_state != g->pushed_state ||
                                 v.reason != g->pushed_reason || v.busy != g->pushed_busy ||
                                 strcmp(v.message, g->pushed_msg));
@@ -771,6 +781,11 @@ static void push_states(uint64_t now)
             memcpy(msg, g->pushed_msg, sizeof msg);
         }
         unlock();
+        if (push_ribbon) {
+            ipp_server_set_colour_for(slot, ribbon == 1);
+            ipp_server_set_supply_for(slot, ribbon < 0 ? IPP_SUPPLY_NONE : ribbon
+                                            ? IPP_SUPPLY_COLOUR_RIBBON : IPP_SUPPLY_BLACK_RIBBON);
+        }
         if (push) ipp_server_set_state_for(slot, v.reason, msg, v.ipp_state == LWC_STOPPED, v.busy);
     }
     if (ready != s_ready) {
@@ -990,17 +1005,22 @@ static void spool_write(void *ctx, const uint8_t *b, size_t n)
         n -= k;
         if (k) waited = 0;
         else if ((waited += 500) >= STALL_MS) {
-            ESP_LOGE(TAG, "the LaserWriter took nothing for %u s; giving up", (unsigned)(STALL_MS / 1000));
+            ESP_LOGE(TAG, "the printer took nothing for %u s; giving up", (unsigned)(STALL_MS / 1000));
             s_job_failed = 1;
         }
     }
     if (s_job_failed) job_pipe_abort();
 }
 
+// W-1090: an ImageWriter's printer bytes, from the pipe's printer task or the test page, into
+// the spool, as the PostScript stage's are.
+static void iw_out(void *ctx, const uint8_t *b, size_t n) { spool_write(ctx, b, n); }
+
 // A job's connection to target id: the PostScript header from the rip's
 // writer, or nothing (raw: the caller writes the whole job with spool_write).
-// An AirPrint job goes only to a shared LaserWriter; the test page (test) to
-// any of the list's.
+// An AirPrint job goes only to a shared printer; the test page (test) to
+// any of the list's. W-1090: an ImageWriter's job is the ImageWriter's own
+// rip, its bytes through iw_out (job_pipe_target_t.iw).
 static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int test)
 {
     if (!s_started) return -1;
@@ -1015,15 +1035,20 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
     lt_route_t r = v.idx >= 0 ? s_core.heard[v.idx].route : (lt_route_t){ 0 };
     int link = v.idx >= 0 ? s_core.heard[v.idx].link : -1;
     // An AirPrint job comes through a slot; the test page goes to any
-    // LaserWriter of the list's, shared or not (review I3).
-    int ok = g && g->kind == LASER_KIND_LW && (raw || test || g->slot > 0) && g->have_info && link >= 0;
+    // printer of the list's, shared or not (review I3).
+    int iw = g && g->kind == LASER_KIND_IW;
+    int ok = g && (raw || test || g->slot > 0) && link >= 0 &&
+             (iw || (g->kind == LASER_KIND_LW && g->have_info));
     ps_cfg_t pc = { .out = spool_write };
     ht_algo_t algo = HT_ATKINSON;
     int gain = 0;
+    int32_t word = iw ? lwc_iw_word(&s_core, ti) : -1;
     if (ok) {
-        lw_caps_fill(&s_big->job_caps, &g->info);
-        pc.binary = g->info.binary;
-        pc.paper_h_pt = lw_paper_h_pt(g->info.page);
+        if (!iw) {
+            lw_caps_fill(&s_big->job_caps, &g->info);
+            pc.binary = g->info.binary;
+            pc.paper_h_pt = lw_paper_h_pt(g->info.page);
+        }
         if (ht_algo_from_name(g->dither, &algo)) algo = HT_ATKINSON;
         gain = g->gain;
         s_job_id = id;
@@ -1055,8 +1080,8 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
     char creator[48];
     snprintf(creator, sizeof creator, "AirWriter %s", s_cfg.version ? s_cfg.version : "");
     pc.creator = creator;
-    s_ps = raw ? NULL : ps_new(&pc);
-    if (!raw && !s_ps) {
+    s_ps = raw || iw ? NULL : ps_new(&pc);
+    if (!raw && !iw && !s_ps) {
         lock();
         s_job_id = s_job_slot = -1;
         unlock();
@@ -1094,8 +1119,14 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
         unlock();
         return -1;
     }
-    ESP_LOGI(TAG, "job for printer %d, %s", id, raw ? "as it is" : pc.binary ? "binary" : "hex");
+    ESP_LOGI(TAG, "job for printer %d, %s", id,
+             raw ? "as it is" : iw ? "an ImageWriter's" : pc.binary ? "binary" : "hex");
     if (raw) return 0;
+    if (iw) {
+        *t = (job_pipe_target_t){ .iw = 1, .dither = algo, .gain = gain,
+                                  .colour = word >= 0 && (word & LT_IW_RIBBON), .prn = iw_out };
+        return 0;
+    }
     // Its own copy, made above: the list may give the targets again while the rip runs.
     *t = (job_pipe_target_t){ .caps = &s_big->job_caps.caps, .stage = &s_stage,
                               .dither = algo, .gain = gain };
@@ -1137,6 +1168,37 @@ int laser_test_page(int id, const tp_info_t *info, const char *icon)
     int rc = tp_page(&tpi, tg.stage);
     if (rc != TP_DONE) ESP_LOGW(TAG, "test page: %s", rc == TP_STOPPED ? "stopped" : "not drawn");
     return laser_job_end(rc == TP_DONE);
+}
+
+int laser_iw_test_page(int id, const tp_info_t *info, int top_margin)
+{
+    job_pipe_target_t tg;
+    if (!info || !info->geom || begin(id, "AirWriter test page", &tg, 0, 1)) return 0;
+    if (!tg.iw) return laser_job_end(0);
+    // W-1090: the page every printer prints, through the strips a phone's page goes through,
+    // as the port's ImageWriter prints it (main.c's test_page_task).
+    iw_stage_t ist;
+    iw_stage_init(&ist, iw_out, NULL, info->geom->colour, top_margin);
+    rip_stage_t st;
+    iw_stage(&ist, &st);
+    tp_info_t tpi = *info;
+    tpi.screen = tg.dither;
+    tpi.gain = tg.gain;
+    tpi.stop = tp_stop;
+    tpi.stop_ctx = NULL;
+    int rc = tp_page(&tpi, &st);
+    iw_stage_free(&ist);
+    if (rc != TP_DONE) ESP_LOGW(TAG, "test page: %s", rc == TP_STOPPED ? "stopped" : "not drawn");
+    return laser_job_end(rc == TP_DONE);
+}
+
+int32_t laser_iw_word(int id)
+{
+    if (!s_started) return -1;
+    lock();
+    int32_t w = lwc_iw_word(&s_core, ti_of(id));
+    unlock();
+    return w;
 }
 
 int laser_job_end(int ok)

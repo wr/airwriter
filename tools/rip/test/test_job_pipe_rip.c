@@ -244,5 +244,40 @@ int main(void)
     p = job_pipe_prn_for(NULL, NULL, NULL);                                // nothing set: nothing to call
     CHECK(p.fn == NULL);
 
+    // W-1090: an ImageWriter elsewhere (the LocalTalk Option Card's): the ImageWriter's own rip,
+    // its top margin, quality and line art as the port's, with the target's screen and colour
+    // (the card's word, not ESC ?) and its bytes through the ring to the target's consumer.
+    base.quality = 2;
+    base.lineart = 1;
+    base.lineart_light = 247;
+    job_pipe_target_t at = { .iw = 1, .dither = HT_BAYER, .gain = 20, .colour = 1,
+                             .prn = prn_nop, .prn_ctx = &prn_ctx_v };
+    g_asked = 0;
+    ripjob_cfg_t ai = job_pipe_rip_cfg(base, ask_colour, NULL, &at);
+    CHECK_EQ_INT(g_asked, 0);                           // the port's printer is never asked
+    CHECK(ai.caps == NULL && ai.stage == NULL);         // the ImageWriter's strips
+    CHECK_EQ_INT(ai.top_margin, -144);
+    CHECK_EQ_INT(ai.quality, 2);
+    CHECK_EQ_INT(ai.lineart, 1);
+    CHECK_EQ_INT(ai.lineart_light, 247);
+    CHECK_EQ_INT(ai.dither, HT_BAYER);
+    CHECK_EQ_INT(ai.gain, 20);
+    CHECK_EQ_INT(ai.colour, 1);
+    CHECK(ai.tone == NULL);
+    CHECK(ai.out == out_nop);                           // ripjob's writer is the pipe's own
+    at.colour = 0;
+    CHECK_EQ_INT(job_pipe_rip_cfg(base, ask_colour, NULL, &at).colour, 0);
+    CHECK_EQ_INT(job_pipe_buffered(&at, 1), 1);         // through the ring, as the port's
+    CHECK_EQ_INT(job_pipe_buffered(&at, 0), 0);
+    CHECK_EQ_INT(job_pipe_keeps(&at, 1), 0);
+    p = job_pipe_prn_for(&at, out_nop, &out_ctx_v);
+    CHECK(p.fn == prn_nop && p.ctx == &prn_ctx_v);
+    // Its roll is its own (job_pipe_begin's `continuous` is the port's).
+    CHECK_EQ_INT(job_pipe_continuous(&at, 1), 0);
+    at.continuous = 1;
+    CHECK_EQ_INT(job_pipe_continuous(&at, 0), 1);
+    CHECK_EQ_INT(job_pipe_continuous(NULL, 1), 1);
+    CHECK_EQ_INT(job_pipe_continuous(&lwt, 1), 0);
+
     TEST_END;
 }

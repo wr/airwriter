@@ -226,19 +226,21 @@ void lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now)
 }
 
 // W-1090: an ImageWriter's state from its Option Card's word, in the words the phone shows for
-// the port's printers (sw_status.c's, and the port's SELECT). TailTalk read a real card: out of
-// paper is 0x002A, paper out with off line and fault, so the named faults come first.
+// the port's printers: the port ImageWriter's for paper out or deselected, the StyleWriter's
+// (sw_status.c) for the faults the port can't see. TailTalk read a real card: out of paper is
+// 0x002A, paper out with off line and fault, so the named faults come first.
+#define IW_ATTENTION "Needs attention: check paper and SELECT"   // main.c's, the port's
 static void iw_state(uint16_t w, lw_state_t *st, const char **words)
 {
     st->reason = "none";
     st->stopped = 0;
     st->busy = 0;
     *words = "";
-    if (w & LT_IW_PAPER_OUT)    { st->reason = "media-empty-error"; *words = "Needs attention: check paper"; }
+    if (w & LT_IW_PAPER_OUT)    { st->reason = "media-empty-error"; *words = IW_ATTENTION; }
     else if (w & LT_IW_JAM)     { st->reason = "media-jam-error";   *words = "Needs attention: clear the paper jam"; }
     else if (w & LT_IW_COVER)   { st->reason = "door-open-error";   *words = "Needs attention: close the cover"; }
     else if (w & LT_IW_FAULT)   { st->reason = "other";             *words = "Needs attention: check the printer"; }
-    else if (w & LT_IW_OFFLINE) { st->reason = "other";             *words = "Needs attention: press SELECT"; }
+    else if (w & LT_IW_OFFLINE) { st->reason = "other";             *words = IW_ATTENTION; }
     else if (w & (LT_IW_BUSY | LT_IW_ACTIVE)) {
         st->busy = 1;
         *words = "Printing";

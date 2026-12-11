@@ -55,6 +55,13 @@ typedef struct {
     int                   keep;
     // W-1174: text and thin lines decided ahead of the screen (ripjob_cfg_t.lineart).
     int                   lineart;
+    // W-1090: an ImageWriter that is not the port's (one with the LocalTalk Option Card): the
+    // ImageWriter's own rip, as a port job's (no caps or stage; its top margin, quality and
+    // line art), with this target's screen, gain and colour (`colour`, or colour_ok's), and its
+    // printer bytes through the ring to `prn`. caps, stage, tone, inkjet and lineart are unused.
+    int                   iw;
+    // And whether the job asked for the continuous roll (job_pipe_begin's `continuous`).
+    int                   continuous;
 } job_pipe_target_t;
 
 // `base` with this job's printer in it. An ImageWriter job (t NULL) asks
@@ -67,9 +74,14 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
                               const job_pipe_target_t *t);
 
 // Does this job's printer bytes go through the printer-bytes ring? An
-// ImageWriter's do whenever there is one (`have_ring`); another printer's only
-// when it asks (`buffered`).
+// ImageWriter's do whenever there is one (`have_ring`), the port's or another
+// (`iw`); another printer's only when it asks (`buffered`).
 int job_pipe_buffered(const job_pipe_target_t *t, int have_ring);
+
+// Does this job print on the ImageWriter's roll (ripjob_cfg_t.continuous)? The port's job as
+// job_pipe_begin was told (`continuous`); another ImageWriter's as its target says (W-1090);
+// no other printer's.
+int job_pipe_continuous(const job_pipe_target_t *t, int continuous);
 
 // Does this job keep a page in the pool's second half (W-1102)? Only a target that asks
 // (`keep`), and only when there is a pool to split (`have_pool`).

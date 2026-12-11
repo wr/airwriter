@@ -23,6 +23,7 @@
 #include "printer_caps.h"
 #include "lw_caps.h"
 #include "lt_proto.h"
+#include "lt_node.h"
 #include "ipp_req.h"
 #include "at_printer.h"
 
@@ -260,13 +261,14 @@ const ipp_printer_cfg_t *printers_port_ipp(void)
     return on ? &c : NULL;
 }
 
-// Whether a record takes one of slots 1 to IPP_PRINTERS-1: a shared, identified LaserWriter,
-// or (W-1116) a shared port record other than the oldest (slot 0's) that has capabilities.
+// Whether a record takes one of slots 1 to IPP_PRINTERS-1: a shared, identified LaserWriter
+// or (W-1090) AppleTalk ImageWriter, or (W-1116) a shared port record other than the oldest
+// (slot 0's) that has capabilities.
 static int wants_slot(const pr_rec_t *r)
 {
     if (!r->shared) return 0;
     if (r->where == PR_WHERE_PORT) return r != pr_port(s_l) && port_caps(r->kind, r->model) != NULL;
-    return r->kind == PR_KIND_LASERWRITER && r->identified;
+    return (r->kind == PR_KIND_LASERWRITER || r->kind == PR_KIND_AT_IMAGEWRITER) && r->identified;
 }
 
 // What slots 1 to IPP_PRINTERS-1 should hold: a record keeps the slot it has; others take
@@ -359,6 +361,14 @@ static int others_apply(void)
                 c.caps = &s_big->caps.caps;
                 c.info = w.info;
                 c.icon = pr_icon(w.kind, w.model, &w.lw);
+                c.sink = s_cfg.at_sink;
+            } else if (w.kind == PR_KIND_AT_IMAGEWRITER) {
+                // W-1090: an ImageWriter with the LocalTalk Option Card, as an ImageWriter II
+                // (an LQ's card says nothing that tells them apart), printing over AppleTalk.
+                // Its colour and ribbon follow the card's word (laser.c's push_states).
+                c.caps = printer_caps_imagewriter_model(PR_MODEL_IW2);
+                c.info = c.caps->make_model;
+                c.icon = pr_icon(w.kind, w.model, NULL);
                 c.sink = s_cfg.at_sink;
             } else {
                 // W-1116: a port record, as slot 0's but at its own path.
@@ -556,6 +566,10 @@ static void live_fill(void)
         if (laser_state(r->id, &st)) continue;
         s_live[i] = (pr_live_t){ .present = st.online, .ready = st.ready, .printing = st.printing,
                                  .attention = st.stopped };
+        if (r->kind == PR_KIND_AT_IMAGEWRITER) {     // W-1090: its ribbon, from its card's word
+            int32_t w = laser_iw_word(r->id);
+            s_live[i].ribbon = w < 0 ? 0 : (w & LT_IW_RIBBON) ? 2 : 1;
+        }
     }
 }
 
@@ -807,8 +821,10 @@ int printers_test_target(int *port)
     live_fill();
     int id = pr_test_target(s_l, s_live);
     const pr_rec_t *r = id >= 0 ? pr_get(s_l, id) : NULL;
-    // An AppleTalk ImageWriter's page comes with W-1088's last step; until then, none.
-    if (r && r->where != PR_WHERE_PORT && r->kind != PR_KIND_LASERWRITER) id = -1;
+    // W-1090: a LaserWriter's page or an AppleTalk ImageWriter's; no other AppleTalk printer's.
+    if (r && r->where != PR_WHERE_PORT && r->kind != PR_KIND_LASERWRITER &&
+        r->kind != PR_KIND_AT_IMAGEWRITER)
+        id = -1;
     *port = r && r->where == PR_WHERE_PORT;
     unlock();
     return id;
@@ -829,6 +845,8 @@ pr_test_kind_t printers_test_kind(int id)
         }
     } else if (r && r->kind == PR_KIND_LASERWRITER && r->identified) {
         k = PR_TEST_LASER;
+    } else if (r && r->kind == PR_KIND_AT_IMAGEWRITER) {
+        k = PR_TEST_AT_IMAGEWRITER;                 // W-1090
     }
     unlock();
     return k;

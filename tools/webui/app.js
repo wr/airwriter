@@ -84,10 +84,11 @@ function ago(s){
    split into inks, the screens and the press, as the board does them. */
 let dither='atkinson', ribbon='';
 /* Whose dots the sheet shows: an ImageWriter's ('iw'), a StyleWriter's ('sw'), a QuickDraw
-   LaserWriter's ('qd') or a PostScript one's ('lw'). The ImageWriter's ribbon and gain come
-   from the status; the others' ink, gain and, for a StyleWriter, which of Apple's curves its
-   model takes (cs: the Color 2200, 2400 and 2500) from the printer's record. */
-let SAMPLE={fam:'iw',colour:false,gain:0,cs:false};
+   LaserWriter's ('qd') or a PostScript one's ('lw'). The port's ImageWriter's ribbon and gain
+   come from the status; the others' ink, gain and, for a StyleWriter, which of Apple's curves
+   its model takes (cs: the Color 2200, 2400 and 2500) from the printer's record, an AppleTalk
+   ImageWriter's (at, W-1090) included. */
+let SAMPLE={fam:'iw',colour:false,gain:0,cs:false,at:false};
 const MODES={
  atkinson:{name:'atkinson',title:'Atkinson',
   body:['Bill Atkinson wrote this dither at Apple in','1984, for MacPaint on the first Macintosh.',
@@ -397,7 +398,7 @@ function render(){
   /* one device pixel per dot across: on a retina screen the sheet is about
      half the size of the page, which is how a print is looked at, and its
      width is nearly the printer's 1152 dots */
-  const fam=SAMPLE.fam, iw=fam==='iw', colour=iw?ribbon==='colour':SAMPLE.colour;
+  const fam=SAMPLE.fam, iw=fam==='iw', own=iw&&!SAMPLE.at, colour=own?ribbon==='colour':SAMPLE.colour;
   const cssW=Math.floor(host.clientWidth-2);
   /* the others' dots are square, so their rows are half as tall and twice as many */
   const W=Math.floor(cssW*dpr), H=Math.round(W*(iw?0.19:0.38));
@@ -411,7 +412,7 @@ function render(){
   const diffusing=mode=='atkinson'||mode=='floyd'||mode=='bluenoise';
   const base=fam==='sw'?(SAMPLE.cs?AP.cs:AP.sw).subarray(diffusing?256:0,diffusing?512:256)
     :fam==='qd'&&mode!='applelw'&&mode!='threshold'?tonerCurve():null;
-  const gc=gainCurve(iw?GAIN:SAMPLE.gain);
+  const gc=gainCurve(own?GAIN:SAMPLE.gain);
   const tone=base&&!colour?gc.map((_,v)=>gc[base[v]]):gc;
   /* The printer is 144 dpi across and 72 down: the pipeline box-filters every
      pair of source rows into one printed row, then prints each dot twice as
@@ -767,9 +768,7 @@ function draw(s){
   S=s; setup=!!s.setup; portWords();
   if(!!s.lc!==markLc){ markLc=!!s.lc; repaintMark(); }   // one dot or the panel
   // the port's ImageWriter: its ribbon and gain draw the halftone sample
-  const colour=s.ribbon==='colour';
-  $('rib-colour').classList.toggle('hide',!colour);
-  $('rib').textContent=colour?'Color':s.ribbon==='black'?'Black':'Unknown';
+  ribDraw();
   if(s.ribbon!==ribbon){ ribbon=s.ribbon; render(); }
   const g=+s.gain; if(g>=0&&g<50&&g!==GAIN){ setGain(g); render(); }
   // AirPrint
@@ -1083,7 +1082,10 @@ function stWords(p){
   const low=w=>w?w[0].toLowerCase()+w.slice(1):w;
   // W-1103: a StyleWriter has no SELECT key, nor has a 300 (W-1102)
   const own=ownFaults(p);
-  if(p.state==='attention') return ['a','Needs attention: '+(p.where==='port'?(own?SW_FAULT[p.fault]||SW_FAULT.other:'check paper and SELECT'):low(t&&lwStatus(t.message))||'check the printer')];
+  // W-1090: an AppleTalk ImageWriter's line is the board's own, from its card's word, worded
+  // as the port's ImageWriter's
+  const atiw=p.kind==='appletalk-imagewriter', iwSays=t&&(t.message||'').replace(/^Needs attention:\s*/,'');
+  if(p.state==='attention') return ['a','Needs attention: '+(p.where==='port'?(own?SW_FAULT[p.fault]||SW_FAULT.other:'check paper and SELECT'):atiw?iwSays||'check paper and SELECT':low(t&&lwStatus(t.message))||'check the printer')];
   // Offline is a status name alone, as on the phone, for every printer (Wells, 2026-10-31):
   // what to check is the wiki's Offline troubleshooting row's
   if(p.state==='offline') return ['','Offline'];
@@ -1175,11 +1177,19 @@ $('rep-log').onclick=()=>logDownload($('rep-log'),'rep-say');
 $('rep-go').onclick=()=>setTimeout(()=>$('d-report').close(),0);
 $('log-report').onclick=()=>{ $('log-report').href=problemURL(null); };
 let spSaving=false;                 // W-1099: the start page on its way to the printer
+/* The Ribbon row: the port's ImageWriter's from the status, an AppleTalk one's from its card
+   (W-1090) */
+function ribDraw(){
+  const p=sel!==null?prById(sel):null, r=p&&p.kind==='appletalk-imagewriter'?p.ribbon:S.ribbon;
+  $('rib-colour').classList.toggle('hide',r!=='colour');
+  $('rib').textContent=r==='colour'?'Color':r==='black'?'Black':'Unknown';
+}
 function pdDraw(){
   const p=prById(sel);
   if(!p){ prOpen(null); return; }
   const port=p.where==='port', iw=p.kind==='imagewriter', sw=p.kind==='stylewriter', unk=p.kind==='unknown';
   const qd=p.kind==='qdlaser';                      // W-1102: a Personal LaserWriter 300
+  const atiw=p.kind==='appletalk-imagewriter';     // W-1090: one with the LocalTalk Option Card
   { const h=icHTML(p); if($('pd-ic')._h!==h){ $('pd-ic')._h=h; $('pd-ic').innerHTML=h; } }
   $('pd-name').textContent=p.name;
   $('pd-where').textContent=(p.product&&p.product!==p.name?p.product+' · ':'')+whereOf(p);
@@ -1190,7 +1200,7 @@ function pdDraw(){
   $('pd-unconf').classList.toggle('hide',!unconfirmed(p));
   // W-1154: Report a Problem…'s sheet names the printer by its model, and its issue is this printer's
   $('rep-model').textContent=prModel(p)?'the '+nb(prModel(p)):'this printer'; $('rep-go').href=problemURL(p);
-  $('rib-row').classList.toggle('hide',!(port&&iw));
+  $('rib-row').classList.toggle('hide',!(port&&iw||atiw&&p.ribbon)); ribDraw();
   // W-1103: a StyleWriter's cartridge, read from the printer; the black-only models always hold
   // black, but not while the printer says the cartridge is missing or jammed
   const cartFault=p.fault==='cartridge'||p.fault==='cartridge-jam';
@@ -1205,31 +1215,29 @@ function pdDraw(){
   $('model-ask').hidden=!ask;
   markAdded($('model'),unk?'none':p.model);
   if(document.activeElement!==$('model')) $('model').value=ask?'':unk?'none':p.model;
-  const atiw=p.kind==='appletalk-imagewriter';     // W-1088: old Macs' only, for now
-  $('share-row').classList.toggle('hide',unk||atiw);
+  $('share-row').classList.toggle('hide',unk);
   $('pshare').checked=!!p.shared; $('pshare').disabled=!p.identified;
   // W-1099: a LaserWriter's own start page, where it said whether it prints one
   $('sp-row').classList.toggle('hide',p.kind!=='laserwriter'||typeof p.start_page!=='boolean');
   if(!spSaving){ $('pstart').checked=!!p.start_page; $('pstart').disabled=p.state==='offline'; }
-  $('pd-cant').classList.toggle('hide',!unk&&!atiw);
+  $('pd-cant').classList.toggle('hide',!unk);
   $('pd-cant').textContent=ask?'Unrecognized printer. If it’s an ImageWriter or StyleWriter, choose its model.'
-    :atiw?'Vintage Macs on every AppleTalk connection can use it. Phones and computers can’t.'
     :'AirWriter prints on ImageWriters, StyleWriters and LaserWriters.';
-  $('ht-box').classList.toggle('hide',unk||atiw);
-  $('ht-paper').classList.toggle('cut',!iw);        // tractor paper is the ImageWriter's
+  $('ht-box').classList.toggle('hide',unk);
+  $('ht-paper').classList.toggle('cut',!iw&&!atiw); // tractor paper is the ImageWriter's
   screenList(sw||qd);                               // W-1103: Apple's screen is a StyleWriter's or a 300's
   if(document.activeElement!==$('screen')&&p.dither&&p.dither!==$('screen').value)
     $('screen').value=p.dither;
   // the sample is this printer's dots: its family, its ink and its gain
-  { const smp={fam:iw?'iw':sw?'sw':qd?'qd':'lw',colour:sw&&cart==='colour',gain:+p.gain||0,
-               cs:/^Color StyleWriter 2[245]00$/.test(p.model)}, d=$('screen').value||dither;
+  { const smp={fam:iw||atiw?'iw':sw?'sw':qd?'qd':'lw',colour:sw&&cart==='colour'||atiw&&p.ribbon==='colour',
+               gain:+p.gain||0,cs:/^Color StyleWriter 2[245]00$/.test(p.model),at:atiw}, d=$('screen').value||dither;
     if(d!==dither||JSON.stringify(smp)!==JSON.stringify(SAMPLE)){ dither=d; SAMPLE=smp; render(); } }
   $('pd-cable').classList.toggle('hide',!port||S.pic===false);
   // W-1103: one cleaning of the print head, a card of its own; the original StyleWriter has none
   const clean=sw&&p.model!=='StyleWriter';
   $('clean-box').classList.toggle('hide',!clean);
   $('pd-cleannote').classList.toggle('hide',!clean);
-  $('testpage').classList.toggle('hide',unk||p.kind==='appletalk-imagewriter');
+  $('testpage').classList.toggle('hide',unk);
 }
 async function prPoll(){
   const r=await getJSON('/api/printers');

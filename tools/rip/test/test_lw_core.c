@@ -429,7 +429,7 @@ static void test_two_cables(void)
 }
 
 // W-1090: an ImageWriter's LocalTalk Option Card answers SendStatus with a two-byte word, low
-// byte first (lt_node.h LT_IW_*): its state in the port's and the StyleWriter's words, the
+// byte first (lt_node.h LT_IW_*): its state in the port ImageWriter's and the StyleWriter's words, the
 // ribbon from bit 0x80, never a query.
 static void word(lwc_t *c, int ti, uint16_t w, uint64_t now)
 {
@@ -460,12 +460,12 @@ static void test_iw_status(void)
 
     static const struct { uint16_t w; uint8_t state; const char *reason, *message; } k[] = {
         { 0x0080, LWC_IDLE,       "none",              "" },                  // colour ribbon, ready
-        { 0x00AA, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper" },
-        { 0x0020, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper" },
+        { 0x00AA, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper and SELECT" },
+        { 0x0020, LWC_STOPPED,    "media-empty-error", "Needs attention: check paper and SELECT" },
         { 0x000C, LWC_STOPPED,    "media-jam-error",   "Needs attention: clear the paper jam" },
         { 0x0018, LWC_STOPPED,    "door-open-error",   "Needs attention: close the cover" },
         { 0x000A, LWC_STOPPED,    "other",             "Needs attention: check the printer" },
-        { 0x0088, LWC_STOPPED,    "other",             "Needs attention: press SELECT" },
+        { 0x0088, LWC_STOPPED,    "other",             "Needs attention: check paper and SELECT" },
         { 0x8000, LWC_PROCESSING, "none",              "Printing" },
         { 0x0081, LWC_PROCESSING, "none",              "Printing" },
         { 0x0040, LWC_IDLE,       "none",              "" },                  // a sheet feeder
