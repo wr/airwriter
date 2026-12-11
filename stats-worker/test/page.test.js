@@ -83,6 +83,14 @@ test("a printer with jobs and no pages has a row and no bar", () => {
   assert.match(renderPage(t), /<td class=n>0<\/td><td class=b><\/td>/);
 });
 
+test("a model on the port and on AppleTalk is one row", () => {
+  const t = totals();
+  t.printers.push({ model: "ImageWriter II", conn: "appletalk", boards: 1, pages: 900, jobs: 9 });
+  const html = renderPage(t);
+  assert.equal(html.match(/>ImageWriter II</g).length, 1);
+  assert.match(html, />ImageWriter II<\/div><\/td><td class=n>4<\/td><td class=n>3,040<\/td>/);
+});
+
 test("nothing from the totals reaches the page as markup", () => {
   const t = totals();
   t.printers[0].model = `<script>alert(1)</script>`;

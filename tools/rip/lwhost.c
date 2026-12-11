@@ -9,6 +9,7 @@
 //
 //   found <name> <net>.<node>:<sock>
 //   status <text>
+//   word 0x<hhhh>                     (W-1090: a two-byte status, an Option Card's word)
 //   output <line>                     (the printer's output, read back)
 //   query product=<p> level=<n> binary=<0|1> page=<p> complete=<0|1>
 //         start_page=on|off|unknown refused=<0|1>
@@ -20,6 +21,7 @@
 //   lwhost print NAME FILE [--cancel-after BYTES]
 //   lwhost status NAME
 //   ... [--dead-ms MS]                (the client's silence limit, for tests)
+//   ... [--type T]                    (the NBP type looked up: LaserWriter, or ImageWriter)
 //
 // tools/ethertalk/test_interop.py runs it against the fake.
 #define _POSIX_C_SOURCE 200809L
@@ -51,6 +53,7 @@ static struct {
     int        valid;
 } s_found;
 static const char *s_want;              // the NBP name asked for, or NULL for any
+static const char *s_type = "LaserWriter";
 
 static uint64_t now_ms(void)
 {
@@ -117,6 +120,7 @@ static void status(void *ctx, const uint8_t *p)
 {
     (void)ctx;
     fprintf(stderr, "status %.*s\n", p[0], (const char *)p + 1);
+    if (p[0] == 2) fprintf(stderr, "word 0x%04x\n", (unsigned)(p[1] | p[2] << 8));
 }
 
 static void opened(void *ctx) { (void)ctx; fprintf(stderr, "opened\n"); }
@@ -179,7 +183,7 @@ static int is_ended(void) { return s_ended >= 0; }
 static int find(void)
 {
     for (int i = 0; i < 5 && !s_found.valid; i++) {
-        lt_node_lookup(&s_link.node, "LaserWriter", now_ms());
+        lt_node_lookup(&s_link.node, s_type, now_ms());
         run(1000, have_found);
     }
     return s_found.valid;
@@ -188,7 +192,7 @@ static int find(void)
 static void usage(void)
 {
     fputs("usage: lwhost lookup | query NAME | start-page NAME on|off | print NAME FILE"
-          " [--cancel-after N] | status NAME [--dead-ms MS]\n", stderr);
+          " [--cancel-after N] | status NAME [--dead-ms MS] [--type T]\n", stderr);
     exit(2);
 }
 
@@ -209,6 +213,7 @@ int main(int argc, char **argv)
     for (; k < argc; k++) {
         if (!strcmp(argv[k], "--cancel-after") && k + 1 < argc) s_cancel_after = strtoul(argv[++k], NULL, 10);
         else if (!strcmp(argv[k], "--dead-ms") && k + 1 < argc) dead_ms = (uint32_t)strtoul(argv[++k], NULL, 10);
+        else if (!strcmp(argv[k], "--type") && k + 1 < argc) s_type = argv[++k];
         else usage();
     }
 

@@ -4,9 +4,12 @@
 (W-1082). tools/rip/build/lwhost runs the firmware's own EtherTalk link and
 PAP client; etpeer.py's LaserWriter answers it over a pipe. Each scenario is
 the board's phase 1 in small: lookup, query (binary and hex), print, busy,
-paper out, a PostScript error, cancel, a printer that goes silent. Last,
+paper out, a PostScript error, cancel, a printer that goes silent. Then
 etpeer's print-ps sends the fake a query and a page over one connection, as a
-Mac's LaserWriter driver does (W-1095).
+Mac's LaserWriter driver does (W-1095). Last, the fake ImageWriter with the
+LocalTalk Option Card (W-1090): its status word, an ImageWriter stream arriving
+byte for byte, busy, paper out, cancel, and a card that never answers the
+client's reads.
 
     make -C tools/rip interop
 """
@@ -18,6 +21,8 @@ import etpeer  # noqa: E402
 
 RIP = HERE.parent / "rip" / "build"
 NAME = "LaserWriter II NT"
+IW_NAME = "ImageWriter II"
+FIXTURES = HERE.parent.parent / "fixtures"
 failed = 0
 
 
@@ -30,14 +35,18 @@ def check(cond, what):
         print(f"FAIL interop {what}")
 
 
-async def scenario(args, fake_kw=None, during=None, timeout=150):
+async def scenario(args, fake_kw=None, during=None, timeout=150, iw=False):
     """Runs lwhost with args against a fresh fake; returns (exit code, its
-    stderr lines, the fake). `during(fake, lines)` runs beside them."""
+    stderr lines, the fake). `during(fake, lines)` runs beside them. iw: the
+    fake is an ImageWriter with the LocalTalk card, looked up as one."""
+    if iw:
+        args = args + ["--type", "ImageWriter"]
     proc = await asyncio.create_subprocess_exec(
         RIP / "lwhost", *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE)
     pipe = await etpeer.Pipe(proc.stdout, proc.stdin).open()
-    fake = etpeer.LaserWriter(pipe, NAME, **(fake_kw or {}))
+    fake = (etpeer.ImageWriter(pipe, IW_NAME, **(fake_kw or {})) if iw
+            else etpeer.LaserWriter(pipe, NAME, **(fake_kw or {})))
     lines = []
 
     async def read_err():
@@ -210,7 +219,68 @@ async def main():
               and "job 2: sent" in said and "closed after 2 jobs" in said,
               "print-ps: a query and a page over one connection, each its own job")
 
+        await imagewriter(tmp)
+
     sys.exit(1 if failed else 0)
+
+
+async def imagewriter(tmp):
+    """W-1090: the board's PAP client prints an ImageWriter stream to the fake card."""
+    small = (FIXTURES / "checker.expected.bin").read_bytes()
+    big = tmp / "big.iw"
+    big.write_bytes((FIXTURES / "ios-20260804-232652.expected.bin").read_bytes())
+
+    code, lines, _ = await scenario(["lookup"], iw=True)
+    check(code == 0 and has(lines, f"found {IW_NAME} "), "ImageWriter: lookup finds it")
+
+    code, lines, _ = await scenario(["status", IW_NAME], iw=True)
+    check(code == 0 and has(lines, "word 0x0080"), "ImageWriter: its word, a colour ribbon, ready")
+    code, lines, _ = await scenario(["status", IW_NAME], {"colour": False}, iw=True)
+    check(has(lines, "word 0x0000") is not None, "ImageWriter: a black ribbon")
+
+    out = tmp / "iw"
+    code, lines, _ = await scenario(["print", IW_NAME, str(FIXTURES / "checker.expected.bin")],
+                                    {"out": out}, iw=True)
+    job = out / "job-1.iw"
+    check(code == 0 and has(lines, "ended ok") and job.exists() and job.read_bytes() == small,
+          f"ImageWriter: the checker's {len(small)} bytes arrive as sent")
+
+    code, lines, _ = await scenario(["print", IW_NAME, str(big)], {"out": tmp / "iwbusy"},
+                                    during=lambda f, l: busy_once(f), iw=True)
+    check(code == 0 and has(lines, "word 0x8080") and has(lines, "ended ok")
+          and (tmp / "iwbusy" / "job-1.iw").read_bytes() == big.read_bytes(),
+          "ImageWriter: busy with another Mac's job, then prints")
+
+    async def paper(fake, lines):
+        await wait_for(lines, "opened")
+        await asyncio.sleep(3)
+        fake.command("ok")
+    out = tmp / "iwpaper"
+    fake_kw = {"out": out}
+    code, lines, fake = await scenario(["print", IW_NAME, str(big)], fake_kw,
+                                       during=lambda f, l: (f.command("paper"), paper(f, l))[1],
+                                       iw=True)
+    check(code == 0 and has(lines, "ended ok") and (out / "job-1.iw").read_bytes() == big.read_bytes(),
+          "ImageWriter: out of paper holds the job, which finishes once paper is back")
+
+    out = tmp / "iwcancel"
+    code, lines, _ = await scenario(["print", IW_NAME, str(big), "--cancel-after", "4096"],
+                                    {"out": out}, iw=True)
+    job = out / "job-1.iw"
+    check(code == 0 and has(lines, "ended canceled") and job.exists()
+          and len(job.read_bytes()) < len(big.read_bytes()), "ImageWriter: cancel ends it short")
+
+    # A card that never answers the client's reads: the job still ends, 30 s after its EOF.
+    out = tmp / "iwmute"
+    code, lines, _ = await scenario(["print", IW_NAME, str(FIXTURES / "checker.expected.bin")],
+                                    {"out": out, "mute": True}, iw=True)
+    check(code == 0 and has(lines, "ended ok") and (out / "job-1.iw").read_bytes() == small,
+          "ImageWriter: a card that never answers reads still ends the job")
+
+
+async def busy_once(fake):
+    """Busy (another Mac's job) as the board first opens: its OpenConn hears the word."""
+    fake.command("busy 8")
 
 
 if __name__ == "__main__":

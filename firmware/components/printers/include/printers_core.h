@@ -180,8 +180,10 @@ int pr_fault_from_qd(int qd_state);
 // 2 colour. fault is its pr_fault_t while it holds one. Both live here and not in
 // the record, where an ImageWriter's ribbon is the board's too. cleaning (W-1132): what
 // it is busy with is a cleaning of its print head, not a job; the page says Cleaning
-// where it would say Printing.
-typedef struct { uint8_t present, ready, attention, printing, failed, cart, fault, cleaning; } pr_live_t;
+// where it would say Printing. ribbon (W-1090) is an AppleTalk ImageWriter's, from its
+// card's word: iw_ribbon_t (0 not known, 1 black, 2 colour).
+typedef struct { uint8_t present, ready, attention, printing, failed, cart, fault, cleaning,
+                         ribbon; } pr_live_t;
 typedef enum { PR_BOX_OFFLINE, PR_BOX_READY, PR_BOX_PRINTING, PR_BOX_ATTENTION,
                PR_BOX_FAILED } pr_box_t;
 
@@ -443,6 +445,11 @@ void pr_migrate(pr_list_t *l, const pr_legacy_t *old);
 // StyleWriter's (W-1177), which prints its pale tints and thin lines. The board does this once
 // for each (printers.c), so one chosen since stays. How many moved.
 int pr_to_bluenoise(pr_list_t *l, int kind);
+// W-1090: every AppleTalk ImageWriter record not shared is shared, as a printer found now is,
+// or with no room gets the "too many" notice. Before W-1090 none could be shared, so none was
+// unshared by a person; the board does this once (printers.c), so one unshared since stays.
+// How many were shared.
+int pr_share_at_imagewriters(pr_list_t *l);
 
 size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap);   // 0: too small
 int    pr_load(pr_list_t *l, const uint8_t *buf, size_t n);     // -1: refused, l untouched

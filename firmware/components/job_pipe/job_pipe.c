@@ -345,7 +345,7 @@ esp_err_t job_pipe_begin_to(const char *job_name, const job_pipe_target_t *t)
 static esp_err_t begin(const char *job_name, const job_pipe_target_t *t, int continuous)
 {
     if (s_task) return ESP_ERR_INVALID_STATE;
-    s_continuous = continuous;
+    s_continuous = job_pipe_continuous(t, continuous);   // W-1090: another ImageWriter's own
     s_has_target = t != NULL;
     if (t) s_target = *t;
     // A LaserWriter's rows go to its own stage, not to the printer-bytes ring,

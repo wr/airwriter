@@ -5,8 +5,9 @@
 // running link and tells the printer list what it hears; for the printers the
 // list gives it (targets) it keeps their state with SendStatus, runs the
 // LaserWriter query job, pushes each shared one's state to its AirPrint slot,
-// and prints a LaserWriter job through one PAP client and a spool between the
-// rip and it (ps_page's PostScript). The printer list owns the records, the
+// and prints a job through one PAP client and a spool between the rip and it:
+// a LaserWriter's ps_page PostScript, or (W-1090) an ImageWriter's own stream
+// to one with the LocalTalk Option Card. The printer list owns the records, the
 // slots and what is stored; nothing here is in NVS but what W-1082 left
 // (laser_saved, read once to carry a board over).
 //
@@ -73,9 +74,13 @@ void      laser_set_targets(const laser_target_t *t, int n);
 void      laser_look_now(void);
 
 // Any target shared; the first shared one's line for the panel: -1 none
-// shared, 0 stopped or offline, 1 ready.
+// shared, 0 stopped or offline, 1 ready. W-1090: while a job holds a target,
+// laser_ready is that target's line, and changed says when it changes.
 int       laser_shared(void);
 int       laser_ready(void);
+// Target id's line: -1 no such target, 0 stopped or offline, 1 ready. For the
+// panel from a job's start, before the job holds its target (W-1090).
+int       laser_ready_for(int id);
 // A target's state now: 0, or -1 for no such target.
 typedef struct { uint8_t online, ready, printing, stopped, busy; } laser_state_t;
 int       laser_state(int id, laser_state_t *out);
@@ -83,7 +88,10 @@ int       laser_state(int id, laser_state_t *out);
 // The print path, from main.c's sink for a LaserWriter's slot, under the job
 // lock. begin opens PAP to target id (waiting out a query job), writes the
 // PostScript header and fills t for job_pipe_begin_to: 0, or -1 when it is
-// not shared or not heard. end (on the pipeline task, after the rip) ends the
+// not shared or not heard. W-1090: for an ImageWriter (the LocalTalk Option
+// Card) it writes nothing and fills t as the ImageWriter's own rip
+// (job_pipe_target_t.iw), its colour from the card's word; the caller sets
+// t->continuous. end (on the pipeline task, after the rip) ends the
 // PostScript, gives EOF and waits for the printer (to the stall limit): 1 if
 // the page printed. cancel gives EOF at once, from any task, without blocking.
 int       laser_job_begin(int id, const char *name, job_pipe_target_t *t);
@@ -105,6 +113,14 @@ int       laser_job_ps_error(void);
 // board and settings lines are the caller's, icon its AirPrint icon's name. 1
 // if it printed. laser_job_cancel stops it.
 int       laser_test_page(int id, const tp_info_t *info, const char *icon);
+// W-1090: the test page to ImageWriter id (the LocalTalk Option Card), shared or not, under
+// the job lock: the ImageWriter's page (info->geom, tp_iw_geom's, the caller's) through the
+// ImageWriter's strips at top_margin (1/144 in, iw_stage_init's), in its record's screen and
+// gain. 1 if it printed. laser_job_cancel stops it.
+int       laser_iw_test_page(int id, const tp_info_t *info, int top_margin);
+// W-1090: ImageWriter id's ribbon, settled from its card's words (lwc_iw_ribbon): -1 not
+// known or no such ImageWriter, 0 black, 1 colour.
+int       laser_iw_ribbon(int id);
 
 // W-1099: turns LaserWriter id's start page on (1) or off (0) with a job
 // that prints nothing (lw_start_page_job), on the laser task as a query is,

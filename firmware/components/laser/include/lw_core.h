@@ -77,8 +77,13 @@ typedef struct {
     uint8_t    name[NBP_NAME_MAX + 1];
     uint8_t    online, queried, printing, fails;
     uint64_t   answered, asked, query_at;
-    char       status[240];                       // its last status, UTF-8
+    char       status[240];                       // its last status, UTF-8; an ImageWriter's words
     lw_state_t st;
+    int32_t    iw_word;                           // W-1090: an ImageWriter's last word, or -1
+    // W-1090: an ImageWriter's ribbon as offered (lwc_iw_ribbon), and the other one its card has
+    // said, ready, since when (0: none).
+    int8_t     iw_ribbon, iw_ribbon_next;
+    uint64_t   iw_ribbon_since;
 } lwc_target_t;
 
 typedef struct {
@@ -125,7 +130,20 @@ int        lwc_target(const lwc_t *c, int id);   // t[] index, or -1
 void       lwc_found(lwc_t *c, const nbp_tuple_t *t, uint8_t link, const lt_route_t *r, uint64_t now);
 // A node on `link` looked up one name (lt_ops_t's name_check).
 void       lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now);
+// A SendStatus answer (Pascal). A LaserWriter's is a string. W-1090: an ImageWriter's
+// LocalTalk Option Card's is a two-byte word, low byte first (lt_node.h LT_IW_*): its faults
+// stop it in the StyleWriter's words, deselected reads "press SELECT", busy or active is
+// printing. An ImageWriter's answer that is no word keeps the state it had.
 void       lwc_status(lwc_t *c, int ti, const uint8_t *pstr, uint64_t now);
+// W-1090: an ImageWriter target's last status word (LT_IW_RIBBON: the colour ribbon), or -1
+// for none yet or a LaserWriter.
+int32_t    lwc_iw_word(const lwc_t *c, int ti);
+// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. The printer
+// senses only a colour cartridge, so no cartridge reads as black: a colour ribbon lifted out,
+// or swapped for another, would turn colour off and on. A ribbon counts once the card has
+// said it for LWC_RIBBON_MS with the printer ready.
+#define    LWC_RIBBON_MS 15000
+int        lwc_iw_ribbon(const lwc_t *c, int ti);
 // The query job ended: answered (1) or not (0).
 void       lwc_queried(lwc_t *c, int ti, int ok, uint64_t now);
 void       lwc_job(lwc_t *c, int ti, int printing);

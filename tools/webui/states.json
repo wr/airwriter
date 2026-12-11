@@ -7294,6 +7294,270 @@
     }
    }
   },
+  "atiw-colour": {
+   "about": "Printers: an ImageWriter with the LocalTalk Option Card, its colour ribbon in, shared",
+   "patch": {
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon"
+      },
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "where": "cable",
+       "kind": "appletalk-imagewriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4957-0001-5a1c-10bda36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/p2",
+       "start_page": null,
+       "icon": "icon",
+       "ribbon": "colour"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "Kitchen"
+     ],
+     "max_shared": 6
+    },
+    "POST /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon"
+      },
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "where": "cable",
+       "kind": "appletalk-imagewriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4957-0001-5a1c-10bda36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/p2",
+       "start_page": null,
+       "icon": "icon",
+       "ribbon": "colour"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "Kitchen"
+     ],
+     "max_shared": 6
+    },
+    "GET /api/laser": {
+     "heard": [
+      {
+       "name": "Kitchen",
+       "kind": "imagewriter",
+       "link": "cable",
+       "ago_s": 4,
+       "airwriter": false
+      }
+     ],
+     "targets": [
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "slot": 1,
+       "link": "cable",
+       "state": "idle",
+       "reason": "none",
+       "message": "",
+       "product": "",
+       "queried": false
+      }
+     ],
+     "job": {
+      "active": false,
+      "sent": 0,
+      "last": ""
+     }
+    }
+   }
+  },
+  "atiw-paper": {
+   "about": "Printers: an ImageWriter with the LocalTalk Option Card, out of paper, black ribbon",
+   "patch": {
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon"
+      },
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "where": "cable",
+       "kind": "appletalk-imagewriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "attention",
+       "uuid": "urn:uuid:41575254-4957-0001-5a1c-10bda36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/p2",
+       "start_page": null,
+       "icon": "icon",
+       "ribbon": "black"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "Kitchen"
+     ],
+     "max_shared": 6
+    },
+    "POST /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon"
+      },
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "where": "cable",
+       "kind": "appletalk-imagewriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "attention",
+       "uuid": "urn:uuid:41575254-4957-0001-5a1c-10bda36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/p2",
+       "start_page": null,
+       "icon": "icon",
+       "ribbon": "black"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "Kitchen"
+     ],
+     "max_shared": 6
+    },
+    "GET /api/laser": {
+     "heard": [
+      {
+       "name": "Kitchen",
+       "kind": "imagewriter",
+       "link": "cable",
+       "ago_s": 4,
+       "airwriter": false
+      }
+     ],
+     "targets": [
+      {
+       "id": 2,
+       "name": "Kitchen",
+       "slot": 1,
+       "link": "cable",
+       "state": "stopped",
+       "reason": "media-empty-error",
+       "message": "Needs attention: check paper and SELECT",
+       "product": "",
+       "queried": false
+      }
+     ],
+     "job": {
+      "active": false,
+      "sent": 0,
+      "last": ""
+     }
+    }
+   }
+  },
   "signed-out": {
    "about": "W-1156: a board with its label's password; the page signs in with k7m2x9qp",
    "_signin": {

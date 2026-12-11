@@ -19,6 +19,7 @@ driver does (OpenConn, the board's SendData answered with Data, CloseConn).
     python3 tools/ethertalk/etpeer.py tunnel laserwriter "LaserWriter II NT" [--hex-only] [--out DIR]
                                          [--also "Office LaserWriter"] [--addr NET.NODE]
                                          [--pages N] [--no-check] ...
+    python3 tools/ethertalk/etpeer.py tunnel imagewriter "ImageWriter II" [--out DIR] [--black] [--mute]
     python3 tools/ethertalk/etpeer.py tunnel print-sw "StyleWriter" ColorStyleWriter2400AT page.sw [--lpstyl]
     python3 tools/ethertalk/etpeer.py tunnel sw-queue "StyleWriter" ColorStyleWriter2400AT
     python3 tools/ethertalk/etpeer.py tunnel sw-rename "StyleWriter" ColorStyleWriter2400AT "New name"
@@ -54,6 +55,15 @@ does; --pages is the page count it gives the query (4242), one more a job.
 Started again under another name with the same --addr and as many pages or
 more, it is the board's printer renamed. It prints a start page at power-on
 until the board's start page job turns it off.
+`imagewriter` is a fake ImageWriter with Apple's LocalTalk Option Card (W-1090):
+NAME:ImageWriter, answering SendStatus and OpenConn with the card's status word
+(two bytes, low first: 0x0080 ready with a colour ribbon), one connection, the
+printer pulling, and no reverse channel (the client's reads answered empty, EOF
+once the job's is in; --mute: never answered). Each job is saved as job-N.iw in
+--out, the bytes as they came. --black is a black ribbon. Lines on stdin:
+`paper`, `jam`, `cover`, `deselect`, `fault` (each stops it pulling), `ok`,
+`busy SECONDS`, `ribbon colour|black`, `drop`. --also, --addr and --no-check as
+for `laserwriter`.
 A tunnel fake starts itself again when this Mac's address changes.
 `--also NAME` adds another fake LaserWriter, at its own AppleTalk address, on
 the same tunnel (one Mac can bind the tunnel's port once); its jobs go in
@@ -1635,6 +1645,7 @@ class Conn:
         self.pull = None                   # (tid, sent at, packets {seq: data}, eof)
         self.out = bytearray()             # our output, for the client's reads
         self.read = None                   # the client's read: (tid, (net, node), sock, want, seq)
+        self.read_at = 0.0                 # when it came
         self.answered = {}                 # its seq -> the packets we answered with
         self.heard = self.tickled = time.monotonic()
         self.jobs = 0                      # jobs ended both ways on this connection
@@ -1649,6 +1660,7 @@ class Conn:
 
 class LaserWriter(Mac):
     """A fake PostScript LaserWriter on AppleTalk (W-1082): see the module doc."""
+    TYPE, LABEL = LW_TYPE, "LaserWriter"
 
     def __init__(self, t, name, hex_only=False, out=None, busy=0, error=False, paper=False,
                  pages=4242, addr=None, password=False):
@@ -1676,6 +1688,13 @@ class LaserWriter(Mac):
             return "status: busy; source: AppleTalk"
         return "status: idle"
 
+    def status_bytes(self):
+        """SendStatus's answer and OpenConn's: a LaserWriter's is its string."""
+        return self.status().encode()
+
+    def busy_bytes(self):
+        return b"status: busy; source: AppleTalk"
+
     def command(self, line):
         """A fault from the bench (stdin) or a test."""
         w = line.split()
@@ -1698,7 +1717,7 @@ class LaserWriter(Mac):
         else:
             print(f"unknown command {line!r}: busy N, paper, jam, ok, error, drop")
             return
-        print(f"fake LaserWriter: {line.strip()} -> {self.status()}")
+        print(f"fake {self.LABEL}: {line.strip()} -> {self.status()}")
         if self.conn and w[0] in ("paper", "jam", "ok"):
             self.conn.out += f"%%[ {self.status()} ]%%\r".encode()
 
@@ -1706,7 +1725,7 @@ class LaserWriter(Mac):
         """As a LaserWriter switched on does (the NTR, W-1098): its own name
         looked up a few times, 2 s apart, before it takes it."""
         nbp = bytes([0x21, 0x2E]) + struct.pack(">HBBB", self.net, self.node, MY_NIS, 0) + \
-              pstr(self.lw_name) + pstr(b"LaserWriter") + pstr(b"*")
+              pstr(self.lw_name) + pstr(self.TYPE) + pstr(b"*")
         for _ in range(times):
             await self.send_ddp(0, 0xFF, NIS, MY_NIS, DDP_NBP, nbp)
             await asyncio.sleep(gap)
@@ -1743,10 +1762,10 @@ class LaserWriter(Mac):
         typ = t[7 + t[5]:7 + t[5] + t[6 + t[5]]]
         if obj not in (b"=", ) and obj.lower() != self.lw_name.lower():
             return
-        if typ != b"=" and typ.lower() != LW_TYPE.lower():
+        if typ != b"=" and typ.lower() != self.TYPE.lower():
             return
         rep = bytes([0x31, d[14]]) + struct.pack(">HBBB", self.net, self.node, LW_SLS, 0) + \
-            pstr(self.lw_name) + pstr(LW_TYPE) + pstr(b"*")
+            pstr(self.lw_name) + pstr(self.TYPE) + pstr(b"*")
         await self.send_ddp(net, node, sock, NIS, DDP_NBP, rep)
 
     async def respond(self, src, sock, our, tid, packets, xo):
@@ -1773,17 +1792,17 @@ class LaserWriter(Mac):
         if our == LW_SLS and fn == TREQ:
             if user[1] == PAP_SEND_STATUS:
                 await self.respond(src, sock, our, tid, [([0, PAP_STATUS, 0, 0],
-                                   b"\0" * 4 + pstr(self.status().encode()))], ctl & XO)
+                                   b"\0" * 4 + pstr(self.status_bytes()))], ctl & XO)
             elif user[1] == PAP_OPEN and len(data) >= 2:
                 busy = self.conn is not None or time.monotonic() < self.busy_until
                 if busy:
-                    rep = bytes([LW_SESS, 8, 0xFF, 0xFF]) + pstr(b"status: busy; source: AppleTalk")
+                    rep = bytes([LW_SESS, 8, 0xFF, 0xFF]) + pstr(self.busy_bytes())
                 else:
                     self.conn = Conn(user[0], (src, data[0]), max(1, min(8, data[1])))
-                    rep = bytes([LW_SESS, 8, 0, 0]) + pstr(self.status().encode())
+                    rep = bytes([LW_SESS, 8, 0, 0]) + pstr(self.status_bytes())
                     if self.fault:                 # a fault says so on the output too
                         self.conn.out += f"%%[ {self.fault} ]%%\r".encode()
-                    print(f"fake LaserWriter: connection {user[0]} from {src[0]}.{src[1]}")
+                    print(f"fake {self.LABEL}: connection {user[0]} from {src[0]}.{src[1]}")
                 await self.respond(src, sock, our, tid, [([user[0], PAP_OPEN_REPLY, 0, 0], rep)],
                                    ctl & XO)
             return
@@ -1812,13 +1831,14 @@ class LaserWriter(Mac):
             while want < 8 and bitmap >> want & 1:
                 want += 1
             c.read = (tid, src, sock, max(1, want), seq, ctl & XO)
+            c.read_at = time.monotonic()
         elif user[1] == PAP_CLOSE:
             await self.respond(src, sock, our, tid, [([c.cid, PAP_CLOSE_REPLY, 0, 0], b"")], ctl & XO)
             if c.job and not c.eof:
-                print(f"fake LaserWriter: connection {c.cid} closed after {len(c.job)} bytes, no EOF")
+                print(f"fake {self.LABEL}: connection {c.cid} closed after {len(c.job)} bytes, no EOF")
                 self.save(c.job, complete=False)
             else:
-                print(f"fake LaserWriter: connection {c.cid} closed after {c.jobs} "
+                print(f"fake {self.LABEL}: connection {c.cid} closed after {c.jobs} "
                       f"job{'' if c.jobs == 1 else 's'}")
             self.conn = None
 
@@ -1844,28 +1864,47 @@ class LaserWriter(Mac):
             c.out += (QUERY_ANSWER + b"aw:pages=%d\r" % self.pages + b"aw:startpage="
                       + (b"true" if self.start_page else b"false")
                       + b"\raw:probe=" + probe + b"\raw:end\r")
-            print(f"fake LaserWriter: query answered (binary {'ok' if probe.endswith(b'1') else 'refused'})")
+            print(f"fake {self.LABEL}: query answered (binary {'ok' if probe.endswith(b'1') else 'refused'})")
         elif job.startswith(b"%!PS-Adobe-3.0\n%%Title: AirWriter start page"):
             # W-1099: exitserver with password 0, then setdostartpage, read back.
             if self.password:
                 c.out += (b"%%[ Error: invalidaccess; OffendingCommand: exitserver ]%%\r"
                           b"%%[ Flushing: rest of job (to end-of-file) will be ignored ]%%\r")
-                print("fake LaserWriter: start page refused (password)")
+                print(f"fake {self.LABEL}: start page refused (password)")
             else:
                 if b"true setdostartpage" in job or b"false setdostartpage" in job:
                     self.start_page = b"true setdostartpage" in job
                 c.out += (b"%%[ exitserver: permanent state may be changed ]%%\r"
                           b"aw:startpage=" + (b"true" if self.start_page else b"false")
                           + b"\raw:end\r")
-                print(f"fake LaserWriter: start page {'on' if self.start_page else 'off'}")
+                print(f"fake {self.LABEL}: start page {'on' if self.start_page else 'off'}")
         elif not c.error:
             self.save(job)
         c.done = True
 
+    def read_due(self, c, now):
+        """The client reads our output: what there is, EOF once the job is done."""
+        return bool(c.out or c.done)
+
+    async def answer_read(self, c):
+        tid, src, sock, want, seq, xo = c.read
+        take = bytes(c.out[:want * 512])
+        del c.out[:len(take)]
+        eof = 1 if c.done and not c.out else 0
+        packets = [([c.cid, PAP_DATA, eof, 0], take[k:k + 512])
+                   for k in range(0, max(len(take), 1), 512)]
+        await self.respond(src, sock, LW_SESS, tid, packets, xo)
+        if seq:
+            c.answered[seq] = packets
+        c.read = None
+        if eof:                            # the job is over both ways: pull the next
+            c.jobs += 1
+            c.next_job()
+
     def save(self, job, complete=True):
         self.jobs += 1
         self.pages += 1
-        print(f"fake LaserWriter: job {self.jobs}, {len(job)} bytes{'' if complete else ', cut short'}")
+        print(f"fake {self.LABEL}: job {self.jobs}, {len(job)} bytes{'' if complete else ', cut short'}")
         if not self.out_dir:
             return
         self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -1876,7 +1915,7 @@ class LaserWriter(Mac):
             r = subprocess.run([GS, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pnggray",
                                 "-r300", f"-sOutputFile={png}", str(ps)], capture_output=True)
             if r.returncode == 0:
-                print(f"fake LaserWriter: drawn as {png}")
+                print(f"fake {self.LABEL}: drawn as {png}")
 
     async def tick(self):
         c = self.conn
@@ -1893,28 +1932,86 @@ class LaserWriter(Mac):
                 c.pull = (tid, now, {}, [False, None])
             await self.send_ddp(c.client[0][0], c.client[0][1], c.client[1], LW_SESS, DDP_ATP,
                                 atp(TREQ | XO, 0xFF, tid, [c.cid, PAP_SEND_DATA, c.seq >> 8, c.seq & 0xFF]))
-        # The client reads our output: what there is, EOF once the job is done.
-        if c.read and (c.out or c.done):
-            tid, src, sock, want, seq, xo = c.read
-            take = bytes(c.out[:want * 512])
-            del c.out[:len(take)]
-            eof = 1 if c.done and not c.out else 0
-            packets = [([c.cid, PAP_DATA, eof, 0], take[k:k + 512])
-                       for k in range(0, max(len(take), 1), 512)]
-            await self.respond(src, sock, LW_SESS, tid, packets, xo)
-            if seq:
-                c.answered[seq] = packets
-            c.read = None
-            if eof:                            # the job is over both ways: pull the next
-                c.jobs += 1
-                c.next_job()
+        if c.read and self.read_due(c, now):
+            await self.answer_read(c)
         if now - c.tickled >= 30:
             await self.send_ddp(c.client[0][0], c.client[0][1], c.client[1], LW_SESS, DDP_ATP,
                                 atp(TREQ, 0, self.next_tid(), [c.cid, PAP_TICKLE, 0, 0]))
             c.tickled = now
         if now - c.heard >= 120:
-            print(f"fake LaserWriter: connection {c.cid} timed out")
+            print(f"fake {self.LABEL}: connection {c.cid} timed out")
             self.conn = None
+
+
+class ImageWriter(LaserWriter):
+    """A fake ImageWriter with Apple's LocalTalk Option Card (W-1090): see the module doc.
+    What it says is what TailTalk read from a real card and the board's own card says to
+    Macs (lt_node.h): NAME:ImageWriter; SendStatus and OpenConn answer the card's status word,
+    two bytes low first (Apple TN NW20); one connection; the printer pulls. It has no reverse
+    channel: the client's reads are answered empty after 2 s, and with EOF once the job's EOF
+    is in, as the board's card answers a Mac's (LT_PAP_READ_IDLE_MS)."""
+    TYPE, LABEL = SLS_TYPE, "ImageWriter"
+    RIBBON, FEEDER, PAPER, COVER, OFFLINE, JAM, FAULT, ACTIVE = (
+        0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)
+    BUSY = 0x8000
+    # Its faults as the card words them: TailTalk's out of paper is 0x002A with a black ribbon.
+    FAULTS = {"paper": PAPER | OFFLINE | FAULT, "jam": JAM | OFFLINE, "cover": COVER | OFFLINE,
+              "deselect": OFFLINE, "fault": FAULT | OFFLINE}
+
+    def __init__(self, t, name, out=None, addr=None, colour=True, mute=False):
+        super().__init__(t, name, out=out, addr=addr)
+        self.colour, self.mute, self.held = colour, mute, 0
+
+    def word(self):
+        w = (self.RIBBON if self.colour else 0) | self.held
+        if self.conn:
+            w |= self.ACTIVE
+        if time.monotonic() < self.busy_until:
+            w |= self.BUSY
+        return w
+
+    def status(self):
+        return f"word 0x{self.word():04x}"
+
+    def status_bytes(self):
+        return struct.pack("<H", self.word())
+
+    def busy_bytes(self):
+        return struct.pack("<H", self.word() | self.BUSY)
+
+    def command(self, line):
+        w = line.split()
+        if not w:
+            return
+        if w[0] == "busy":
+            self.busy_until = time.monotonic() + float(w[1] if len(w) > 1 else 30)
+        elif w[0] in self.FAULTS:
+            self.held, self.paused = self.FAULTS[w[0]], True
+        elif w[0] == "ok":
+            self.held, self.paused = 0, False
+        elif w[0] == "ribbon" and len(w) > 1 and w[1] in ("colour", "black"):
+            self.colour = w[1] == "colour"
+        elif w[0] == "drop":
+            self.dropped = True
+        else:
+            print(f"unknown command {line!r}: busy N, {', '.join(self.FAULTS)}, ok, "
+                  f"ribbon colour|black, drop")
+            return
+        print(f"fake ImageWriter: {line.strip()} -> {self.status()}")
+
+    def read_due(self, c, now):
+        return not self.mute and (c.done or now - c.read_at >= 2.0)
+
+    def finish(self, c):
+        self.save(bytes(c.job))
+        c.done = True
+
+    def save(self, job, complete=True):
+        self.jobs += 1
+        print(f"fake ImageWriter: job {self.jobs}, {len(job)} bytes{'' if complete else ', cut short'}")
+        if self.out_dir:
+            self.out_dir.mkdir(parents=True, exist_ok=True)
+            (self.out_dir / f"job-{self.jobs}.iw").write_bytes(job)
 
 
 async def follow_ip(t, board):
@@ -1962,7 +2059,7 @@ async def main(argv):
     else:
         sys.exit(__doc__)
     await t.open()
-    if rest[0] == "laserwriter" and len(rest) >= 2:
+    if rest[0] in ("laserwriter", "imagewriter") and len(rest) >= 2:
         opts = rest[2:]
         out = opts[opts.index("--out") + 1] if "--out" in opts else None
         also = [opts[i + 1] for i, o in enumerate(opts) if o == "--also" and i + 1 < len(opts)]
@@ -1976,8 +2073,13 @@ async def main(argv):
         fakes = []
         for k, name in enumerate(names):
             d = out if not k or not out else os.path.join(out, name)
-            fakes.append(LaserWriter(hub.tap() if hub else t, name, hex_only="--hex-only" in opts,
-                                     out=d, pages=pages, addr=addr if not k else None))
+            if rest[0] == "imagewriter":
+                fakes.append(ImageWriter(hub.tap() if hub else t, name, out=d,
+                                         addr=addr if not k else None,
+                                         colour="--black" not in opts, mute="--mute" in opts))
+            else:
+                fakes.append(LaserWriter(hub.tap() if hub else t, name, hex_only="--hex-only" in opts,
+                                         out=d, pages=pages, addr=addr if not k else None))
         try:
             tasks = [hub.pump()] if hub else []
             pump = asyncio.ensure_future(asyncio.gather(*tasks)) if tasks else None
@@ -1985,7 +2087,7 @@ async def main(argv):
                 await fake.acquire()
                 if argv[0] != "pipe" and "--no-check" not in opts:
                     await fake.check_name()
-                print(f"fake LaserWriter \"{name}\" at {fake.net}.{fake.node}, socket {LW_SLS}, "
+                print(f"fake {fake.LABEL} \"{name}\" at {fake.net}.{fake.node}, socket {LW_SLS}, "
                       f"{fake.pages} pages", file=sys.stderr if argv[0] == "pipe" else sys.stdout)
             tasks = [fake.serve() for fake in fakes]
             if argv[0] != "pipe":

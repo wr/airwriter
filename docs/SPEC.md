@@ -1039,6 +1039,32 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   of it a busy printer): saved, busy (409), a password other than 0 (`invalidaccess`), or no
   answer (502). The record follows what the printer says (`lw_info_t.start_page`, in what was
   its tail padding: its stored size is pinned).
+- **AppleTalk ImageWriters** (`W-1090 AirPrint to ImageWriters with the LocalTalk Option
+  Card`; tested on board 1, an ImageWriter II with its card on the cable). An `=:ImageWriter@*`
+  answer that is not another AirWriter is an AppleTalk ImageWriter record, shared at once when a
+  slot is free. Records made before W-1090, which could not be shared, are shared once at
+  start, or get the "too many" notice (`pr_share_at_imagewriters`; `w1090` in NVS says it has
+  run, so one unshared since stays so). Its AirPrint
+  printer is an ImageWriter II's (`printer_caps_imagewriter_model`: the port ImageWriter's URF,
+  paper, roll and print quality, and its icon) at `ipp/p<id>`. No query job: the card answers
+  SendStatus alone, a two-byte word, low byte first (`lt_node.h` `LT_IW_*`), mapped by
+  `lw_core.c`'s `iw_state`: busy 0x8000 or active 0x01 is `processing`; off line 0x08 or paper
+  out 0x20 is `stopped` "Needs attention: check paper and SELECT"; cover 0x10 is
+  `door-open-error` "Needs attention: close the cover"; jam 0x04 "Needs attention: clear the
+  paper jam"; fault 0x02 alone "Needs attention: check the printer". 0x80 is the printer's
+  colour-cartridge sensor, clear for a black ribbon and for none, and read only while the
+  printer is selected. The ribbon offered (colour to phones, Supply Levels, a job's inks, the
+  page's Ribbon row, the test page) changes once the card has said the other for 15 s with the
+  printer ready (`LWC_RIBBON_MS`, `lwc_iw_ribbon`), so a colour ribbon lifted out or swapped
+  for another never turns colour off and on. A job is the port ImageWriter's rip
+  (`job_pipe_target_t.iw`: the record's screen and gain, the job's print quality, a roll as one
+  strip, the board's top margin) into laser's spool, sent by the PAP client as a LaserWriter's
+  page is. The card opens with flow quantum 1, one 512-byte packet per SendData, about 1 KB/s
+  (the 2672-byte checker in about 10 s, the test page's 90,292 bytes in about 90 s), and sends
+  its EOF straight after ours. Its test page is the ImageWriter's (`tp_iw_geom`,
+  `laser_iw_test_page`), at the top margin but no higher than -1 in. Statistics count it as an
+  "ImageWriter II" on AppleTalk (`printers_describe`'s product; 3.21). `/api/laser` gives its
+  target's last raw `word`.
 - **Panel.** A LaserWriter job is an AirPrint job (3.15's box state).
 - **Web.** `GET /api/laser` is diagnostics (heard, targets, the last job's figures); the page
   reads `/api/printers`. `/api/status` `laser`: `{"targets":N,"online":M,"job":bool}`.
@@ -1192,7 +1218,7 @@ read back is a list made again). At most 8 records.
   "too many" notice, and can be shared once another stops; a shared record keeps its place
   through a model change. A change reaches
   Bonjour at once, after the job holding its slot. The W-1079 AirPrint switch is the whole
-  box's. AirPrint to an AppleTalk ImageWriter is not built: it is old Macs' only. The slots
+  box's. An AppleTalk ImageWriter takes a slot as a LaserWriter does (3.14, W-1090). The slots
   (`printers.c`): printer 0 is the oldest port record; every other shared record, port or
   AppleTalk, takes the lowest free slot of 1-6 and keeps it for its life there; a record that
   becomes the oldest moves to printer 0 under the same Bonjour name: printer 0 is cleared
@@ -1260,10 +1286,11 @@ read back is a list made again). At most 8 records.
   printer's connection is open; then both ways as they are, the printer's output 256 bytes a
   read.
 - **Panel.** Idle, the box: ready while the printer on the port is, if its record is shared
-  (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared LaserWriter is; while the
-  port prints, its own
-  line (a StyleWriter has none: its answers to `1` and `2`); during a LaserWriter job, the
-  LaserWriter's. The port's own state belongs to one record (`pr_port_live_id`, W-1116): the
+  (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared AppleTalk printer is; while
+  the port prints, its own
+  line (a StyleWriter has none: its answers to `1` and `2`); during an AppleTalk job or test
+  page, that printer's own (`laser_ready_for`, W-1090; before, the first shared AppleTalk
+  printer's). The port's own state belongs to one record (`pr_port_live_id`, W-1116): the
   printer on the port, or the Something else record while one is listed; every other port
   record's live state is offline, on the page, to phones and in the box's state alike. A job
   sent to a StyleWriter or QuickDraw LaserWriter record that is not answering is held as
@@ -2624,7 +2651,10 @@ and both test-button erases wipe NVS: the box is checked again and the board cou
 part of a firmware build) keeps per-day totals and no row per board or per address. It refuses
 a report whose version isn't a release's, clamps what one report can add (500 pages and 100 jobs
 a printer), takes a port model only from the board's own list, and publishes an AppleTalk
-product name only from a list of Apple's, counting any other as "Other LaserWriter".
+product name only from a list of Apple's, counting any other as "Other LaserWriter". An
+AppleTalk ImageWriter is reported as "ImageWriter II" on AppleTalk, which the server publishes
+from a list of its own (`APPLETALK_IMAGEWRITERS`, W-1090); the page draws one row per model,
+whatever its connection.
 `GET /api/stats.json` is the public totals; failures and unlisted names are read only with
 `stats-worker/report.sh`.
 

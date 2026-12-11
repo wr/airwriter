@@ -64,7 +64,10 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   comes up on best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
   colour ribbon's tone curves are measured from a printed chart (`tools/chart`).
   PostScript LaserWriters on AppleTalk are shared as
-  printers of their own, tested on a Personal LaserWriter NTR only. StyleWriters on the printer
+  printers of their own, tested on a Personal LaserWriter NTR only. An ImageWriter with the
+  LocalTalk Option Card on AppleTalk is shared too, as an ImageWriter II with its ribbon read
+  from the card, tested on board 1 (W-1090, SPEC §3.14).
+  StyleWriters on the printer
   port, the seven models lpstyl covers (StyleWriter, II, 1200, Color 1500, 2200, 2400, 2500),
   are found by the plain question or named by the person, and print over AirPrint in colour
   with a colour cartridge. All seven are host-tested against a software StyleWriter; a Color
@@ -98,8 +101,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   or in About. Only a release signed with the release key reports. The server is deployed
   and also draws the public page, airwriter.wells.ee/stats (W-1231). Board 1 has reported from
   v0.6.0; a rev 2026.11 board never has.
-- **Not built:** Mini vMac (LToUDP), PWG raster, HP LaserJets over serial (designed), AirPrint to
-  an AppleTalk ImageWriter, colour on a colour LaserWriter (it prints gray), a StyleWriter's
+- **Not built:** Mini vMac (LToUDP), PWG raster, HP LaserJets over serial (designed), colour
+  on a colour LaserWriter (it prints gray), a StyleWriter's
   fast mode, a Select 300's PhotoGrade and its lower cassette, vintage Macs printing to a
   QuickDraw LaserWriter.
 
@@ -257,7 +260,9 @@ http://192.168.4.1/.
   renders the rip's PostScript and requires its own dots, binary and hex, with every
   non-Level-1 operator trapped, and the test page (`rip --ps-testpage F [--hex]`) to render; `make -C tools/rip interop` prints with the firmware's PAP client
   to `etpeer.py`'s fake LaserWriter (lookup, query, print, busy, paper out, PostScript error,
-  cancel, a silent printer). `tools/ipp/test/golden/` pins the IPP answers byte for byte.
+  cancel, a silent printer) and its fake ImageWriter with the LocalTalk Option Card (W-1090: the
+  status word, a stream byte for byte, busy, paper out, cancel, a card that never answers
+  reads). `tools/ipp/test/golden/` pins the IPP answers byte for byte.
 - **StyleWriters** (Python 3 with numpy): `make -C tools/rip swcheck` decodes the rip's pages
   with `swfake.py` (a software StyleWriter) and the same dots coded with lpstyl's coder, and
   holds both to the dots the rip made; `make -C tools/rip swinterop` prints from `build/swhost`
@@ -385,7 +390,8 @@ tools/ipp/            IPP host tests and gpa_server (the real encoder on localho
 tools/ippcap/         stub IPP server that captures a Print-Job body (how fixtures were made)
 tools/ethertalk/      etpeer.py, a software EtherTalk Mac for the tunnel and the relay (PAP
                       as the ImageWriter and LaserWriter drivers, ADSP as the StyleWriter
-                      driver), and a fake LaserWriter; test_interop.py, test_adsp_peer.py,
+                      driver), a fake LaserWriter and a fake ImageWriter with the LocalTalk
+                      card; test_interop.py, test_adsp_peer.py,
                       test_sw_adapter_interop.py
 tools/webui/          settings page sources; mkheader.py generates firmware's webui_page.h;
                       preview.py serves the page in any of states.json's states with no board

@@ -20,6 +20,14 @@ AirWriter doesn't know shows as unrecognized`: Add a Printer… is a searchable 
 supported printer with its icon, AppleTalk ones included, which say where to connect them, and
 an Other Printer… row that takes a typed name (SPEC §3.15).
 
+**Amended 2026-12-11** by `W-1090 AirPrint to ImageWriters with the LocalTalk Option Card`,
+which builds "AppleTalk ImageWriters" below, tested on board 1 (SPEC §3.14). Three things differ
+from it: the board's top margin applies, since the card prints from where the paper sits as
+the port does; paper out read only as off line (0x08) on board 1, which says "check paper and
+SELECT" either way; and the colour bit is a sensor read only while the printer is selected,
+clear with no ribbon, so the ribbon offered changes only after 15 s of the other. The card
+reads with flow quantum 1 and sends its own EOF.
+
 **Amended 2026-12-04** by `W-1245 Settings page: every printer shows a halftone sample, and the
 sample is the test page's picture`: "Halftone with its printed sample" below holds for every
 kind of printer, where the page had drawn the sample for ImageWriters only (settings-redesign
@@ -273,8 +281,8 @@ One relayed job at a time, and it takes the box's job lock like any job.
 **AppleTalk ImageWriters** (the LocalTalk Option Card) are kept minimal: AirPrint pages go
 through the ImageWriter rip and out over PAP instead of J2, with an ImageWriter II's caps; the
 card's status word stands in for the port's line (bit 0x20 paper out: needs attention; bit 0x80
-colour ribbon: colour). No self-ID, resync, form feed or top-margin calibration, which are the
-card's business. It is built last, and cutting it touches nothing else.
+colour ribbon: colour). No self-ID, resync or form feed, which are the card's business. Built
+last, by W-1090 (amendment above).
 
 This needs the PAP server to answer more than one name per link (one SLS socket per offered
 printer) and to hand a connection to a relay instead of the ImageWriter spool.

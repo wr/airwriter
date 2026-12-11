@@ -8,6 +8,12 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
         base.colour = colour_ok ? colour_ok(colour_ctx) : 0;
         return base;
     }
+    if (t->iw) {                                   // W-1090: the ImageWriter's rip, elsewhere
+        base.dither = t->dither;
+        base.gain   = t->gain;
+        base.colour = t->colour_ok ? t->colour_ok(t->colour_ctx) : t->colour;
+        return base;
+    }
     base.caps       = t->caps;
     base.stage      = t->stage;
     base.dither     = t->dither;
@@ -23,7 +29,12 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
 
 int job_pipe_buffered(const job_pipe_target_t *t, int have_ring)
 {
-    return have_ring && (!t || (t->buffered && !t->keep));
+    return have_ring && (!t || t->iw || (t->buffered && !t->keep));
+}
+
+int job_pipe_continuous(const job_pipe_target_t *t, int continuous)
+{
+    return !t ? continuous : t->iw ? t->continuous : 0;
 }
 
 int job_pipe_keeps(const job_pipe_target_t *t, int have_pool)

@@ -123,13 +123,15 @@ int         printers_rename(int id, const char *name);
 int         printers_test_target(int *port);
 // What printer id's test page is: the port's ImageWriter's, an identified
 // LaserWriter's, the port's StyleWriter's (W-1103) or QuickDraw LaserWriter's
-// (W-1102), or none (no such printer, or one with no page). 0 to 3 are the
+// (W-1102), an AppleTalk ImageWriter's (W-1090: the ImageWriter's page over
+// PAP), or none (no such printer, or one with no page). 0 to 3 are the
 // numbers this answered before W-1102.
 typedef enum { PR_TEST_NONE, PR_TEST_IMAGEWRITER, PR_TEST_LASER, PR_TEST_STYLEWRITER,
-               PR_TEST_QDLASER } pr_test_kind_t;
+               PR_TEST_QDLASER, PR_TEST_AT_IMAGEWRITER } pr_test_kind_t;
 pr_test_kind_t printers_test_kind(int id);
 // A printer's name, and a LaserWriter's product and PostScript version ("" for
-// none): -1 with no such printer.
+// none): -1 with no such printer. An AppleTalk ImageWriter's product is "ImageWriter
+// II", the model statistics count it as, and its version "".
 int         printers_describe(int id, char *name, size_t ncap, char *product, size_t pcap,
                               char *version, size_t vcap);
 
