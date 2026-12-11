@@ -446,6 +446,12 @@ Traps already explained in a code comment are listed only when the comment is ea
   OpenConn now supersedes a connection silent for 10 s (`LT_PAP_STALE_MS`), and a job that has
   owed data for 5 min with the printer ready is closed (`LT_PAP_QUIET_MS`), so the printer is
   never held indefinitely.
+- **A real Option Card reads one 512-byte packet per SendData** (flow quantum 1; W-1090, board
+  1), about 1 KB/s: the test page takes about 90 s. It sends its own EOF straight after ours.
+- **The card's 0x80 is the printer's colour-cartridge sensor, read only while selected.** A
+  black ribbon and no ribbon both read clear: lift the colour ribbon out and press SELECT and
+  it reads black until the ribbon is back and SELECT pressed again. `lwc_iw_ribbon` waits 15 s.
+  On board 1 paper out read only as off line (0x08); 0x20 never showed.
 - **The bench Mac's 8.1 install had no AppleTalk ImageWriter driver**, and the plain
   "ImageWriter" Chooser driver is serial only.
   Apple's `AppleTalk_ImageWriter_7.0.1.sea.bin` (Wayback copy of download.info.apple.com) works.
