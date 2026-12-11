@@ -1095,11 +1095,16 @@ static int port_any_shared(void)
 // state is posted at once (the panel takes a repeat as nothing new); before a
 // LaserWriter has answered there is none, so the quiet power-on's boot wave waits
 // for it, to its 30 s cap. W-1179: while a job prints, the line of its printer's socket.
+// W-1090: an AppleTalk job's line is its own printer's (s_laser_line_id), not the first shared
+// one's, from the job's start.
+static int s_laser_line_id = -1;
 static void line_source(void)
 {
     int src = s_laser_owns || (!port_any_shared() && laser_shared()) ? LINE_LASER : LINE_IW;
     s_line_src = src;
-    int ready = src == LINE_LASER ? laser_ready() : s_printing ? s_ps[s_job_sock].iw_ready : box_ready();
+    int own = s_laser_owns && s_laser_line_id >= 0 ? laser_ready_for(s_laser_line_id) : -1;
+    int ready = src == LINE_LASER ? (own >= 0 ? own : laser_ready())
+              : s_printing ? s_ps[s_job_sock].iw_ready : box_ready();
     if (ready >= 0) printer_state_post(ready ? PS_EV_LINE_READY : PS_EV_LINE_NOT_READY);
 }
 
@@ -1467,6 +1472,7 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
     memdiag_mark("job start");          // W-1094
     s_laser_slot = (int)((intptr_t)ctx >> 8);
     s_laser_job_id = id;
+    s_laser_line_id = id;
     s_last_job_id = opts ? opts->job_id : 0;
     s_stats_pages = 0;
     ESP_LOGI(TAG, "AppleTalk job %d for printer %d format %s", (int)s_last_job_id, id,
@@ -1575,6 +1581,7 @@ static int laser_relay(int take)
         s_relay_stopped = 0;
         s_printing = 1;
         s_laser_owns = 1;
+        s_laser_line_id = -1;           // a relay's printer: the first shared one's line
         s_job_rec = 0;                  // not a port record's job
         s_job_unheard = 0;
         job_touch();
@@ -3457,6 +3464,7 @@ static void ps_test_locked(int id)
     strncpy(s_last_job, "Test page", sizeof s_last_job - 1);
     s_printing = 1;
     s_laser_owns = 1;
+    s_laser_line_id = id;
     s_job_rec = 0;                      // not a port record's job
     s_job_unheard = 0;
     s_ps_test_stopped = 0;

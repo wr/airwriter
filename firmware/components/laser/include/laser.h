@@ -74,9 +74,13 @@ void      laser_set_targets(const laser_target_t *t, int n);
 void      laser_look_now(void);
 
 // Any target shared; the first shared one's line for the panel: -1 none
-// shared, 0 stopped or offline, 1 ready.
+// shared, 0 stopped or offline, 1 ready. W-1090: while a job holds a target,
+// laser_ready is that target's line, and changed says when it changes.
 int       laser_shared(void);
 int       laser_ready(void);
+// Target id's line: -1 no such target, 0 stopped or offline, 1 ready. For the
+// panel from a job's start, before the job holds its target (W-1090).
+int       laser_ready_for(int id);
 // A target's state now: 0, or -1 for no such target.
 typedef struct { uint8_t online, ready, printing, stopped, busy; } laser_state_t;
 int       laser_state(int id, laser_state_t *out);

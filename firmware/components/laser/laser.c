@@ -760,7 +760,10 @@ static void push_states(uint64_t now)
         tgt_t *g = &s_tg[k];
         lwc_view_t v = lwc_view(&s_core, k, now);
         int slot = g->slot;
-        if (slot > 0 && ready < 0) ready = v.online && v.ipp_state != LWC_STOPPED;
+        // The panel's line: the first shared printer's, or (W-1090) while a job holds one, that
+        // printer's, so a job's printer out of paper shows and another one offline does not.
+        if (s_job_id >= 0 ? g->id == s_job_id : slot > 0 && ready < 0)
+            ready = v.online && v.ipp_state != LWC_STOPPED;
         // W-1090: an ImageWriter's ribbon, from its card's word: its slot offers colour with
         // the colour ribbon in, and a Mac's Supply Levels shows which.
         int32_t word = g->kind == LASER_KIND_IW ? lwc_iw_word(&s_core, k) : -1;
@@ -954,6 +957,19 @@ int laser_shared(void)
 }
 
 int laser_ready(void) { return s_started ? s_ready : -1; }
+
+int laser_ready_for(int id)
+{
+    if (!s_started) return -1;
+    lock();
+    int ti = ti_of(id), r = -1;
+    if (ti >= 0) {
+        lwc_view_t v = lwc_view(&s_core, ti, now_ms());
+        r = v.online && v.ipp_state != LWC_STOPPED;
+    }
+    unlock();
+    return r;
+}
 
 int laser_job_active(void) { return s_use == USE_JOB; }
 
