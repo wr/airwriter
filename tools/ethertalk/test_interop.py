@@ -316,12 +316,18 @@ async def tunnel(out, data, mac_loses, fake_loses):
     task = asyncio.create_task(serve())
     await asyncio.sleep(2.5)                   # the fake has its address
     await mac.acquire()
-    buf, gave_up = io.StringIO(), None
-    with contextlib.redirect_stdout(buf):
+    async def send():
+        # Caught in here: before Python 3.12 wait_for runs this as a task of its own, and a
+        # SystemExit from a task leaves the event loop.
         try:
-            await asyncio.wait_for(mac.print_file(data), 120)
+            await mac.print_file(data)
         except SystemExit as e:
-            gave_up = str(e)
+            return str(e)
+        return None
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        gave_up = await asyncio.wait_for(send(), 120)
         await asyncio.sleep(0.5)
     task.cancel()
     return buf.getvalue(), gave_up

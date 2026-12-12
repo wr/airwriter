@@ -266,7 +266,8 @@ http://192.168.4.1/.
   to `etpeer.py`'s fake LaserWriter (lookup, query, print, busy, paper out, PostScript error,
   cancel, a silent printer) and its fake ImageWriter with the LocalTalk Option Card (W-1090: the
   status word, a stream byte for byte, busy, paper out, cancel, a card that never answers
-  reads). `tools/ipp/test/golden/` pins the IPP answers byte for byte.
+  reads), then `etpeer.py tunnel print` to that fake over a wire that loses packets (W-1275).
+  `tools/ipp/test/golden/` pins the IPP answers byte for byte.
 - **StyleWriters** (Python 3 with numpy): `make -C tools/rip swcheck` decodes the rip's pages
   with `swfake.py` (a software StyleWriter) and the same dots coded with lpstyl's coder, and
   holds both to the dots the rip made; `make -C tools/rip swinterop` prints from `build/swhost`
