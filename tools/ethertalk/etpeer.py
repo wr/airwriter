@@ -1088,25 +1088,46 @@ class Mac:
         srv = rep[0]
         print(f"connection {connid} open (the board's socket {srv}, its flow quantum {rep[1]})")
         off, start = 0, time.monotonic()
+        # PAP's SendData is at-most-once: a read the board asks again (its answer lost on
+        # the way, as on Wi-Fi) carries the same sequence number and gets the same bytes,
+        # not the next ones. The last answer is held until the board releases it (TRel).
+        last_seq, last, again, eof_tid = None, None, 0, None
         while True:
             # DDP long header: dst sock at 10, src sock 11, type 12; ATP from
-            # 13: ctl, bitmap, TID (15-16), user (17-20: ConnID, function, ..).
-            d = await self.wait_dg(lambda d: d[12] == DDP_ATP and d[10] == MY_ATP and
-                                   d[13] & 0xC0 == TREQ and d[17] == connid and
-                                   d[18] in (PAP_SEND_DATA, PAP_TICKLE), 60.0)
+            # 13: ctl, bitmap, TID (15-16), user (17-20: ConnID, function, sequence).
+            d = await self.wait_dg(lambda d: d[12] == DDP_ATP and d[10] == MY_ATP and (
+                                   (d[13] & 0xC0 == TREQ and d[17] == connid and
+                                    d[18] in (PAP_SEND_DATA, PAP_TICKLE)) or
+                                   (eof_tid is not None and d[13] & 0xC0 == TREL and
+                                    struct.unpack(">H", d[15:17])[0] == eof_tid)),
+                                   20.0 if eof_tid is not None else 60.0)
             if not d:
+                if eof_tid is not None:
+                    break           # past the board's 15 s retry: it has the end
                 sys.exit(f"the board stopped asking after {off} bytes")
+            if d[13] & 0xC0 == TREL:
+                break
             tid, fn = struct.unpack(">H", d[15:17])[0], d[18]
             if fn == PAP_TICKLE:
                 continue
-            chunk = data[off:off + 512]
-            eof = off + len(chunk) >= len(data)
+            seq = struct.unpack(">H", d[19:21])[0]
+            if seq and seq == last_seq:
+                chunk, eof = last
+                again += 1
+            elif eof_tid is not None:
+                continue
+            else:
+                chunk = data[off:off + 512]
+                eof = off + len(chunk) >= len(data)
+                off += len(chunk)
+                last_seq, last = seq, (chunk, eof)
             src = struct.unpack(">H", d[6:8])[0], d[9]
             await self.send_ddp(src[0], src[1], d[11], MY_ATP, DDP_ATP,
                                 atp(TRESP | EOM, 0, tid, [connid, PAP_DATA, 1 if eof else 0, 0], chunk))
-            off += len(chunk)
             if eof:
-                break
+                eof_tid = tid
+        if again:
+            print(f"{again} answer{'s' if again > 1 else ''} lost on the way and sent again")
         await self.pump(0.5)
         await self.request(net, node, srv, [connid, PAP_CLOSE, 0, 0])
         secs = time.monotonic() - start

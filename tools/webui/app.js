@@ -272,12 +272,19 @@ const SHEET_NOTE={
 SHEET_NOTE.lw=SHEET_NOTE.qd;
 /* with a color cartridge in */
 const SW_COLOUR_NOTE=' Color comes from four inks: cyan, magenta, yellow and black.';
-/* The colour ribbon's tone curves, and the black a pure colour takes for its depth
-   (ripjob/ink.c deep[]): none at full strength, all at black. */
+/* The colour ribbon's tone curves, and the black a colour takes for its depth by its hue
+   (ribbon_black.h; ripjob/ink.c hue_black): between the two of red, yellow, green, cyan,
+   blue and magenta it lies between, none at full strength, all at black. */
 const RT=Uint8Array.from(atob(RIBBON_TONE),c=>c.charCodeAt(0)),
-      DEEP=Uint8Array.from({length:256},(_,mx)=>{
-        const d=1-mx/255, l=1-d*d, v=l<=.0031308?l*12.92:1.055*Math.pow(l,1/2.4)-.055;
-        return Math.round(255*(1-v));});
+      RB=Uint8Array.from(atob(RIBBON_BLACK),c=>c.charCodeAt(0));
+function hueBlack(r,g,b,mx,mn){
+  const d=mx-mn; let h,f;
+  if(!d) return 0;
+  if(r==mx&&b==mn){h=0;f=g-mn;} else if(g==mx&&b==mn){h=1;f=mx-r;}
+  else if(g==mx&&r==mn){h=2;f=b-mn;} else if(b==mx&&r==mn){h=3;f=mx-g;}
+  else if(b==mx&&g==mn){h=4;f=r-mn;} else {h=5;f=mx-b;}
+  return Math.floor((RB[h*256+mx]*(d-f)+RB[(h==5?0:h+1)*256+mx]*f+(d>>1))/d);
+}
 /* fam 'sw' in colour splits as an inkjet does (ripjob/ink.c split_inkjet): a colour prints in
    its own inks, and black takes only what is gray or very dark. `curve`, Apple's tone curve
    for a StyleWriter, goes on each channel before the split, as the board puts it. */
@@ -295,14 +302,14 @@ function sourceAt(W,H,mode,colour,fam,curve){
       out[0][i]=ink(y); out[1][i]=ink(m); out[2][i]=ink(c); out[3][i]=255-k;
     }else if(colour){
       /* the ribbon's split (ripjob/ink.c split, room, ribbon_tone.h): each colour at full
-         strength, black for the gray in the colour and a little for its depth, magenta
+         strength, black for the gray in the colour and its hue's black for its depth, magenta
          giving up half of what it shares with cyan; then each colour as a tint of the room
          black leaves, but cyan on a mask screen, beside black already; then each ink's
          tone curve */
       const mx=Math.max(r,gg,b), mn=Math.min(r,gg,b);
       if(!mx){ out[0][i]=out[1][i]=out[2][i]=255; out[3][i]=0; }
       else{
-        const K=255-Math.floor(((255-mx)*mn+DEEP[mx]*(mx-mn)+(mx>>1))/mx),
+        const K=255-Math.floor(((255-mx)*mn+hueBlack(r,gg,b,mx,mn)*(mx-mn)+(mx>>1))/mx),
               of=v=>Math.floor(((mx-v)*255+(mx>>1))/mx),
               rm=a=>K==255?a:K?Math.min(255,Math.floor((a*255+(K>>1))/K)):0;
         let c=of(r), m=of(gg);

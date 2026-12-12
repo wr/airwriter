@@ -48,6 +48,16 @@ def ribbon_js():
         vals += one
     return "const RIBBON_TONE='%s';\n" % base64.b64encode(vals).decode()
 
+BLACK = HERE / "../../firmware/components/ripjob/ribbon_black.h"
+
+def black_js():
+    """The black a colour takes for its depth (ribbon_black.h), the firmware's own bytes: red,
+    yellow, green, cyan, blue, magenta, 256 each, so the colour sample is split as a page is."""
+    body = re.search(r"ribbon_black\[6\]\[256\] = \{(.*)\};", BLACK.read_text(), re.S).group(1)
+    vals = bytes(int(v) for v in re.findall(r"\b\d+\b", re.sub(r"//[^\n]*", "", body)))
+    assert len(vals) == 6 * 256, len(vals)
+    return "const RIBBON_BLACK='%s';\n" % base64.b64encode(vals).decode()
+
 APPLE_SW = HERE / "../../firmware/components/halftone/apple_tables.c"
 APPLE_LW = HERE / "../../firmware/components/halftone/apple_tables_lw.c"
 
@@ -124,7 +134,7 @@ def build_page():
     body = (body.replace("{{icon}}", png_uri(ICON))
                 .replace("{{infinitemac}}", png_uri(INFINITEMAC)))
     assert "{{" not in body, "a placeholder in body.html has no source"
-    js = (bluenoise_js() + apple_js() + ribbon_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
+    js = (bluenoise_js() + apple_js() + ribbon_js() + black_js() + panel_js() + icons_js() + (HERE / "crypto.js").read_text()
           + (HERE / "app.js").read_text())
 
     # Comments are for whoever edits the sources, not for the device.

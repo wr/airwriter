@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ink.h"
 #include "bigmem.h"
+#include "ribbon_black.h"
 #include "ribbon_tone.h"
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -53,25 +53,31 @@ void ink_screens_set_inkjet(ink_screens_t *s, int on)
 // the colour at full strength, (mx - channel) / mx, and black takes only the gray that is in
 // the colour, (255 - mx) * mn / mx: a gray is all black as before, a pure colour has none.
 //
-// A pure colour still has to darken on its way to black, so black comes into it gently
-// (deep[]): its dots are to cover (1 - mx)^2 of the page, none at full strength, a quarter at
-// half, all at black, about a third of what the lightness asks for. deep[] is that as the
-// tint to ask ribbon_tone for, which turns a tint t into 1 - lin(1 - t) of the page. A colour
-// part gray takes its gray's black and this by how gray it is (print chart 2, 2026-12-08).
-static uint8_t deep[256];
-static void deep_init(void)
+// A colour still has to darken on its way to black, and the black that takes is measured
+// (ribbon_black.h, tools/chart/black.py from print chart 4, 2026-12-08): a colour is to print
+// as dark as a gray of the same lightness does. Yellow's and magenta's inks are light, so a
+// dark yellow, red or magenta needs much more black than a dark green, cyan or blue, whose own
+// inks are darker: W-1269's one black for every hue printed dark yellows, reds, magentas and
+// browns 5 to 20 L* lighter than grays of the same lightness on chart 4, and photos lost their
+// contrast (2026-12-10). No hue takes less than that
+// black, which kept a dark green green, and none at full strength. The table is by hue, six of
+// them; a colour between two takes theirs by how far it is between them, as HSV's hue is
+// reckoned. A colour part gray takes its gray's black and this by how gray it is.
+static unsigned hue_black(unsigned r, unsigned g, unsigned b, unsigned mx, unsigned mn)
 {
-    if (deep[0]) return;
-    for (int mx = 0; mx < 256; mx++) {
-        double d = 1.0 - mx / 255.0, light = 1.0 - d * d;
-        double v = light <= 0.0031308 ? light * 12.92 : 1.055 * pow(light, 1 / 2.4) - 0.055;
-        deep[mx] = (uint8_t)(255.0 * (1.0 - v) + 0.5);
-    }
+    unsigned d = mx - mn, h, f;
+    if (!d) return 0;                                      // a gray: all its black is its gray's
+    if (r == mx && b == mn)      { h = 0; f = g - mn; }    // red to yellow
+    else if (g == mx && b == mn) { h = 1; f = mx - r; }    // yellow to green
+    else if (g == mx && r == mn) { h = 2; f = b - mn; }    // green to cyan
+    else if (b == mx && r == mn) { h = 3; f = mx - g; }    // cyan to blue
+    else if (b == mx && g == mn) { h = 4; f = r - mn; }    // blue to magenta
+    else                         { h = 5; f = mx - b; }    // magenta to red
+    return (ribbon_black[h][mx] * (d - f) + ribbon_black[h == 5 ? 0 : h + 1][mx] * f + d / 2) / d;
 }
 
 static void split(const uint8_t *rgb, uint32_t w, const uint8_t *tone, uint8_t *const planes[IW_INKS])
 {
-    deep_init();
     for (uint32_t x = 0; x < w; x++, rgb += 3) {
         uint8_t r = rgb[0], g = rgb[1], b = rgb[2];
         if (tone) { r = tone[r]; g = tone[g]; b = tone[b]; }
@@ -82,7 +88,7 @@ static void split(const uint8_t *rgb, uint32_t w, const uint8_t *tone, uint8_t *
             planes[IW_CYAN][x] = planes[IW_MAGENTA][x] = planes[IW_YELLOW][x] = 255;
             continue;
         }
-        unsigned k = ((255u - mx) * mn + deep[mx] * (mx - mn) + mx / 2) / mx;
+        unsigned k = ((255u - mx) * mn + hue_black(r, g, b, mx, mn) * (mx - mn) + mx / 2) / mx;
         planes[IW_BLACK][x]   = (uint8_t)(255u - k);
         unsigned c = ((mx - r) * 255u + mx / 2) / mx, m = ((mx - g) * 255u + mx / 2) / mx;
         // The ribbon's cyan and magenta at full make purple, not blue (print chart 3: 40 to

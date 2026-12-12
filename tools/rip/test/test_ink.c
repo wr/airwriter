@@ -3,6 +3,7 @@
 #include "ink.h"
 #include "apple_tables.h"
 #include "../../../firmware/components/ripjob/ribbon_tone.h"
+#include <stdlib.h>
 
 /* What Apple's tile should print at an amount of 128: a cell inks where the amount is
  * over its threshold, the threshold mirrored about 254 for black. Compared a row
@@ -119,9 +120,55 @@ int main(void)
     CHECK_EQ_INT(o[IW_MAGENTA], 0); CHECK_EQ_INT(o[IW_CYAN], 255);
 
     split1(54, 87, 6, o);                           /* a dark green: its own inks at full strength */
-    CHECK_EQ_INT(o[IW_BLACK], 255 - 65);            /* the gray in it and its depth's black */
+    CHECK_EQ_INT(o[IW_BLACK], 255 - 107);           /* the gray in it and its depth's black, a */
+                                                    /* yellow-green's: 41% of the way from */
+                                                    /* yellow's (ribbon_black.h) to green's */
     CHECK_EQ_INT(o[IW_YELLOW], 255 - 237); CHECK_EQ_INT(o[IW_MAGENTA], 255);
     CHECK_EQ_INT(o[IW_CYAN], 255 - 97);
+
+    /* A colour's black for its depth is its hue's (ribbon_black.h): yellow's and magenta's
+     * inks are light, so a dark red, olive or brown takes far more black than a dark green or
+     * navy of the same depth, which keep W-1269's. Every hue at full strength takes none,
+     * and the black runs smoothly round the hues, with no step where two tables meet. */
+    {
+        uint8_t red[IW_INKS], olive[IW_INKS], green[IW_INKS], navy[IW_INKS], brown[IW_INKS];
+        split1(128, 0, 0, red);
+        split1(128, 128, 0, olive);
+        split1(0, 128, 0, green);
+        split1(0, 0, 128, navy);
+        split1(115, 82, 68, brown);                 /* the ColorChecker's dark skin */
+        CHECK_EQ_INT(green[IW_BLACK], 255 - 30);    /* W-1269's black, as the navy above */
+        CHECK(255 - red[IW_BLACK] > 2 * (255 - green[IW_BLACK]));
+        CHECK(255 - olive[IW_BLACK] > 2 * (255 - green[IW_BLACK]));
+        CHECK(255 - brown[IW_BLACK] >= 98 + 20);    /* W-1269 gave it 98, the gray in it 83 */
+        CHECK_EQ_INT(navy[IW_BLACK], 255 - 30);
+
+        int worst = 0, at_full = 0;
+        for (int mx = 64; mx <= 255; mx += 191) {   /* a quarter bright, and at full strength */
+            int last = -1;
+            for (int t = 0; t <= 6 * 255; t++) {    /* round the hues, red to red, a value a step */
+                int up = (t % 255) * mx / 255, dn = mx - up, r, g, b;
+                switch (t / 255) {
+                case 0:  r = mx; g = up; b = 0;  break;         /* red to yellow */
+                case 1:  r = dn; g = mx; b = 0;  break;         /* yellow to green */
+                case 2:  r = 0;  g = mx; b = up; break;         /* green to cyan */
+                case 3:  r = 0;  g = dn; b = mx; break;         /* cyan to blue */
+                case 4:  r = up; g = 0;  b = mx; break;         /* blue to magenta */
+                case 5:  r = mx; g = 0;  b = dn; break;         /* magenta to red */
+                default: r = mx; g = 0;  b = 0;  break;         /* red again */
+                }
+                uint8_t q[IW_INKS];
+                split1((uint8_t)r, (uint8_t)g, (uint8_t)b, q);
+                int k = 255 - q[IW_BLACK];
+                if (mx == 255 && k) at_full++;
+                if (last >= 0 && abs(k - last) > worst) worst = abs(k - last);
+                last = k;
+            }
+        }
+        printf("  black round the hues: at most %d a step\n", worst);
+        CHECK_EQ_INT(at_full, 0);
+        CHECK(worst <= 2);
+    }
 
     split1(0, 0, 0, o);                             /* black */
     CHECK_EQ_INT(o[IW_BLACK], 0);
@@ -357,8 +404,9 @@ int main(void)
     
 
     /* A dark colour keeps its hue (the ribbon's split). A dark green (54, 87, 6) takes black
-     * for its gray and its depth, about a quarter of the page once the ribbon's tone curve has
-     * it; cyan and yellow are stretched into the room that leaves, so yellow is solid there.
+     * for its gray and its depth, about a quarter of the page once the ribbon's tone curve has it
+     * (a yellow-green, it takes much of yellow's black, ribbon_black.h); cyan and yellow are
+     * stretched into the room that leaves, so yellow is solid there.
      * No magenta, and no colour under a black dot. */
     {
         enum { W = 256, R = 64, NB = W / 8 };
@@ -381,8 +429,8 @@ int main(void)
         const int page = W * R;
         printf("  dark green: %d black, %d cyan, %d magenta, %d yellow of %d\n",
                dots[IW_BLACK], dots[IW_CYAN], dots[IW_MAGENTA], dots[IW_YELLOW], page);
-        CHECK(dots[IW_BLACK] > page * 20 / 100 && dots[IW_BLACK] < page * 26 / 100);
-        CHECK(dots[IW_CYAN] > page * 54 / 100 && dots[IW_CYAN] < page * 62 / 100);
+        CHECK(dots[IW_BLACK] > page * 24 / 100 && dots[IW_BLACK] < page * 30 / 100);
+        CHECK(dots[IW_CYAN] > page * 52 / 100 && dots[IW_CYAN] < page * 58 / 100);
         CHECK_EQ_INT(dots[IW_YELLOW], page - dots[IW_BLACK]);
         CHECK_EQ_INT(dots[IW_MAGENTA], 0);
         CHECK_EQ_INT(under, 0);
@@ -430,7 +478,7 @@ int main(void)
         ink_screens_free(&s);
     }
 
-    /* The same green in blue noise, a mask screen: black on under a third, cyan beside it,
+    /* The same green in blue noise, a mask screen: black on about a third, cyan beside it,
      * and yellow on all the paper black leaves. */
     {
         enum { W = 256, R = 64, NB = W / 8 };
@@ -453,8 +501,8 @@ int main(void)
         const int page = W * R;
         printf("  dark green, blue noise: %d black, %d cyan, %d yellow of %d\n",
                dots[IW_BLACK], dots[IW_CYAN], dots[IW_YELLOW], page);
-        CHECK(dots[IW_BLACK] > page * 26 / 100 && dots[IW_BLACK] < page * 32 / 100);
-        CHECK(dots[IW_CYAN] > page * 55 / 100 && dots[IW_CYAN] < page * 62 / 100);
+        CHECK(dots[IW_BLACK] > page * 29 / 100 && dots[IW_BLACK] < page * 35 / 100);
+        CHECK(dots[IW_CYAN] > page * 44 / 100 && dots[IW_CYAN] < page * 50 / 100);
         CHECK_EQ_INT(dots[IW_YELLOW], page - dots[IW_BLACK]);
         CHECK_EQ_INT(under, 0);
     }
