@@ -897,6 +897,11 @@ def sw_status(text, ident=SW_STATUS_PRINTING):
 # ------------------------------------------------------------------ the Mac
 
 class Mac:
+    # How long tunnel print holds the job's last answer for the board's release (TRel): as
+    # long as the board holds a quiet connection (LT_IDLE_HOLD_MS, 60 s), so a lost answer and
+    # a lost retry (every 15 s, LT_PAP_SENDDATA_RETRY_MS) still reach it.
+    EOF_HOLD = 65.0
+
     def __init__(self, t):
         self.t = t
         self.net, self.node = 0xFF00 + random.randrange(0xFF), 1 + random.randrange(253)
@@ -1090,8 +1095,9 @@ class Mac:
         off, start = 0, time.monotonic()
         # PAP's SendData is at-most-once: a read the board asks again (its answer lost on
         # the way, as on Wi-Fi) carries the same sequence number and gets the same bytes,
-        # not the next ones. The last answer is held until the board releases it (TRel).
-        last_seq, last, again, eof_tid = None, None, 0, None
+        # not the next ones. The last answer is held until the board releases it (TRel), up
+        # to EOF_HOLD.
+        last_seq, last, again, eof_tid, unconfirmed = None, None, 0, None, False
         while True:
             # DDP long header: dst sock at 10, src sock 11, type 12; ATP from
             # 13: ctl, bitmap, TID (15-16), user (17-20: ConnID, function, sequence).
@@ -1100,10 +1106,11 @@ class Mac:
                                     d[18] in (PAP_SEND_DATA, PAP_TICKLE)) or
                                    (eof_tid is not None and d[13] & 0xC0 == TREL and
                                     struct.unpack(">H", d[15:17])[0] == eof_tid)),
-                                   20.0 if eof_tid is not None else 60.0)
+                                   self.EOF_HOLD if eof_tid is not None else 60.0)
             if not d:
                 if eof_tid is not None:
-                    break           # past the board's 15 s retry: it has the end
+                    unconfirmed = True
+                    break
                 sys.exit(f"the board stopped asking after {off} bytes")
             if d[13] & 0xC0 == TREL:
                 break
@@ -1130,6 +1137,9 @@ class Mac:
             print(f"{again} answer{'s' if again > 1 else ''} lost on the way and sent again")
         await self.pump(0.5)
         await self.request(net, node, srv, [connid, PAP_CLOSE, 0, 0])
+        if unconfirmed:
+            sys.exit(f"sent all {off} bytes, but the board never released the last of them: "
+                     "it may not have the end of the job")
         secs = time.monotonic() - start
         print(f"sent {len(data)} bytes in {secs:.1f} s, crc32 {zlib.crc32(data):08x}")
 

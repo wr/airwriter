@@ -9,7 +9,8 @@ etpeer's print-ps sends the fake a query and a page over one connection, as a
 Mac's LaserWriter driver does (W-1095). Last, the fake ImageWriter with the
 LocalTalk Option Card (W-1090): its status word, an ImageWriter stream arriving
 byte for byte, busy, paper out, cancel, and a card that never answers the
-client's reads.
+client's reads. And etpeer's tunnel print to that fake over a wire that loses
+packets (W-1275): every byte once, and an end never released is an error.
 
     make -C tools/rip interop
 """
@@ -220,6 +221,7 @@ async def main():
               "print-ps: a query and a page over one connection, each its own job")
 
         await imagewriter(tmp)
+        await tunnel_print(tmp)
 
     sys.exit(1 if failed else 0)
 
@@ -276,6 +278,80 @@ async def imagewriter(tmp):
                                     {"out": out, "mute": True}, iw=True)
     check(code == 0 and has(lines, "ended ok") and (out / "job-1.iw").read_bytes() == small,
           "ImageWriter: a card that never answers reads still ends the job")
+
+
+class Lossy(Wire):
+    """One end of a wire that loses the datagrams lose(ddp) picks, as Wi-Fi does."""
+
+    def __init__(self, mac, q, peer_q, lose):
+        super().__init__(mac, q, peer_q)
+        self.lose = lose
+
+    async def send(self, frame):
+        if not self.lose(frame[22:]):          # Ethernet, 802.2 and SNAP, then DDP
+            self.peer_q.put_nowait(frame)
+
+
+def atp_of(d, kind, fn=None):
+    """d is an ATP packet of kind (TREQ, TRESP, TREL) and, if fn, that PAP function."""
+    return (d[12] == etpeer.DDP_ATP and d[13] & 0xC0 == kind
+            and (fn is None or d[18] == fn))
+
+
+async def tunnel(out, data, mac_loses, fake_loses, hold=None):
+    """etpeer's tunnel print of data to the fake card over a lossy wire. Returns what it
+    printed, and its exit message if it gave up."""
+    a, b = asyncio.Queue(), asyncio.Queue()
+    mac_end = Lossy(b"B2\x00\x00\x00\x02", a, b, mac_loses)
+    iw_end = Lossy(b"B2\x00\x00\x00\x03", b, a, fake_loses)
+    fake, mac = etpeer.ImageWriter(iw_end, IW_NAME, out=out), etpeer.Mac(mac_end)
+    if hold is not None:
+        mac.EOF_HOLD = hold
+
+    async def serve():
+        await fake.acquire()
+        await fake.serve()
+
+    task = asyncio.create_task(serve())
+    await asyncio.sleep(2.5)                   # the fake has its address
+    await mac.acquire()
+    buf, gave_up = io.StringIO(), None
+    with contextlib.redirect_stdout(buf):
+        try:
+            await asyncio.wait_for(mac.print_file(data), 120)
+        except SystemExit as e:
+            gave_up = str(e)
+        await asyncio.sleep(0.5)
+    task.cancel()
+    return buf.getvalue(), gave_up
+
+
+async def tunnel_print(tmp):
+    """W-1275: tunnel print answers a read the card asks again with the same bytes, and holds
+    the job's end until the card releases it."""
+    data = (FIXTURES / "ios-20260804-232652.expected.bin").read_bytes()
+    lost = {"data": 0, "end": 0}
+
+    def mac_loses(d):                          # the third answer, and the end's first two
+        if not atp_of(d, etpeer.TRESP, etpeer.PAP_DATA):
+            return False
+        if d[19]:
+            lost["end"] += 1
+            return lost["end"] <= 2
+        lost["data"] += 1
+        return lost["data"] == 3
+    out = tmp / "tunnel"
+    said, gave_up = await tunnel(out, data, mac_loses, lambda d: False)
+    job = out / "job-1.iw"
+    check(gave_up is None and job.exists() and job.read_bytes() == data
+          and "3 answers lost on the way and sent again" in said and f"sent {len(data)} bytes" in said,
+          "tunnel print: answers lost mid-job and at the end arrive once each, in order")
+
+    out = tmp / "tunnel-unreleased"
+    said, gave_up = await tunnel(out, data, lambda d: False,
+                                 lambda d: atp_of(d, etpeer.TREL), hold=3.0)
+    check(gave_up is not None and "never released" in gave_up and "sent " not in said,
+          "tunnel print: an end the card never releases is an error, not sent")
 
 
 async def busy_once(fake):
