@@ -776,6 +776,14 @@
     }
    }
   },
+  "host-pending": {
+   "about": "A new host name saved, waiting for a restart (Wi-Fi)",
+   "patch": {
+    "GET /api/status": {
+     "phost": "airwriter-studio"
+    }
+   }
+  },
   "open-network": {
    "about": "On an open network",
    "patch": {

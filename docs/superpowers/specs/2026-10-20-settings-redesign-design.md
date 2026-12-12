@@ -86,7 +86,8 @@ paper, one screen pixel per printer dot, with its sprocket holes. Light and dark
 Existing routes stay as they were; W-1079 adds:
 
 - `/api/status`: `pmodel`, `pname`, `phost` (what the page last saved; a name or host name
-  reaches mDNS and the Chooser only after a restart, so the page says so), `airprint`,
+  reaches mDNS and the Chooser only after a restart, so the page says so, and offers Restart…
+  beside a host name; W-1276), `airprint`,
   `lt_port` (1 on, 0 off, -1 not set: DIP switches 1-2 decide, mode 2 on), `lt` (the port's
   node running and not quiet), `dip` (switches 1-8 as "0"/"1", "" before the first read).
   W-1081 adds `lt_chip`: "ok", "no_chip", "no_tashtalk", "silent" (U7's ID could not be read)
@@ -153,6 +154,16 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 - The captive setup page keeps its own short form.
 
 ## Amendments
+
+- **2026-12-12, Restart… beside a new host name** (`W-1276 Settings page: restart from the Wi-Fi
+  pane after saving a new host name`). A saved host name waits for a restart, and the Wi-Fi pane
+  said so with nowhere to do it but About. While `phost` differs from the name in use, the pane
+  shows "Saved. Restart AirWriter to use the new host name." and a **Restart…** key under it,
+  which opens About's own Restart sheet; both go once the new name answers. The old name stops
+  answering at the restart, so a page opened at the old `.local` name waits at the new one and
+  opens there. It can only learn that the new name answers, not read what it says, since that is
+  another origin. A page opened at an IP address waits there, as before. Asked by Wells on
+  board 1.
 
 - **2026-12-04, a sample for every printer** (`W-1245 Settings page: every printer shows a
   halftone sample, and the sample is the test page's picture`). The sample was drawn for

@@ -732,6 +732,13 @@ document.querySelector('.back').onclick=()=>{
 for(const b of $$('[data-dlg]')) b.onclick=()=>$(b.dataset.dlg).showModal();
 for(const b of $$('[data-close]')) b.onclick=()=>b.closest('dialog').close();
 for(const d of $$('dialog')) d.addEventListener('click',e=>{ if(e.target===d&&d.id!=='d-wait'&&d.id!=='d-signin') d.close(); });
+/* A host name saved and not yet in use takes over at the next restart, and the old one stops
+   answering: a page opened at the old name waits at the new one. '' when it stays put. */
+const HOST_SAY='Saved. Restart AirWriter to use the new host name.';
+function nextHome(){
+  const h=(S.host||'').toLowerCase();
+  return S.phost&&S.phost+'.local'!==h&&location.hostname.toLowerCase()===h?'http://'+S.phost+'.local':'';
+}
 /* While AirWriter restarts: the page waits for it to answer, then reloads.
    After 90 s it says what to do instead, and keeps listening. */
 function waitFor(title,html,reload,late){
@@ -739,9 +746,12 @@ function waitFor(title,html,reload,late){
   for(const d of $$('dialog')) if(d.open) d.close();
   $('d-wait').showModal();
   if(!reload) return;
-  const t0=Date.now();
+  const t0=Date.now(), home=nextHome();
+  // the new name is another origin: its answer can't be read, only that it came
+  const back=$('reload').onclick=home?()=>{ location.href=home+location.pathname; }:()=>location.reload();
   setTimeout(function again(){
-    fetchIn('/api/status',4000).then(r=>{ if(r.ok) location.reload(); else throw 0; })
+    fetchIn(home+'/api/status',4000,home?{mode:'no-cors'}:undefined)
+      .then(r=>{ if(r.ok||home&&r.type==='opaque') back(); else throw 0; })
       .catch(()=>{
         if(Date.now()-t0>90000&&$('wait-keys').classList.contains('hide')){
           $('wait-s').innerHTML=late||'AirWriter isn’t back yet. Check its lights, then reload this page.';
@@ -794,9 +804,11 @@ function draw(s){
   $('ip').textContent=s.ip||'';
   if(document.activeElement!==$('host')) $('host').value=s.phost||(s.host||'').replace(/\.local$/,'');
   $('v-wifi').textContent=missed?'Couldn’t join':setup?'Not set up':(s.ssid||'');
-  // what waits for a restart
-  const hostPending=s.phost&&s.phost+'.local'!==s.host;
-  if(hostPending) say('wifi-say','Saved. Restart AirWriter to use the new host name.');
+  // what waits for a restart, and the key that does it
+  const hostPending=!!s.phost&&s.phost+'.local'!==s.host;
+  if(hostPending) say('wifi-say',HOST_SAY);
+  else if($('wifi-say').textContent===HOST_SAY) say('wifi-say','');
+  $('host-restart').classList.toggle('hide',!hostPending);
   // About
   $('uptime').textContent=upFor(s.uptime);
   $('reset').textContent=RESET[s.reset]||cap(s.reset||'');
