@@ -696,7 +696,9 @@ async function logDownload(btn,sayId){
 
 /* One pane at a time; on a phone the sidebar is the first screen and a pane
    slides over it. The pane is in the address, so a reload stays put. */
-const PANES=['printers','airprint','appletalk','wifi','about','setup'];
+const PANES=['printers','sharing','wifi','about','setup'];
+// AirPrint and AppleTalk were panes of their own: a link saved then opens Printer Sharing
+const OLD_PANES={airprint:'sharing',appletalk:'sharing'};
 const phone=()=>matchMedia('(max-width:760px)').matches;
 let pane='', wantSel=null;
 function go(id){
@@ -704,6 +706,7 @@ function go(id){
   // printers/2 opens that printer's detail once the list is in; about/log, the log
   const m=/^printers\/(\d+)$/.exec(id||''); if(m){ id='printers'; wantSel=+m[1]; }
   const log=id==='about/log'; if(log) id='about';
+  id=OLD_PANES[id]||id;
   if(!PANES.includes(id)) id='printers';
   pane=id;
   for(const p of $$('.pane')) p.classList.toggle('on',p.id==='p-'+id);
@@ -715,7 +718,7 @@ function go(id){
   document.querySelector('.back').textContent='‹ Settings';
   if(id==='printers'){ prOpen(null); prPoll(); }
   if(id==='printers'&&wantSel!==null&&PR) prOpen(wantSel);
-  if(id==='appletalk') atPoll();
+  if(id==='sharing') atPoll();
   if(id==='about') fwPoll();
   if(log) logOpen();
 }
@@ -790,7 +793,7 @@ function draw(s){
   const g=+s.gain; if(g>=0&&g<50&&g!==GAIN){ setGain(g); render(); }
   // AirPrint
   $('ap').checked=!!s.airprint;
-  $('v-airprint').textContent=s.airprint?'On':'Off';
+  shareVal();
   // Wi-Fi; in setup mode a network name is the one it could not join
   const missed=setup&&s.ssid;
   $('ssid').textContent=missed?'Couldn’t join “'+s.ssid+'”':setup?'Not set up':(s.ssid||'Not connected');
@@ -819,8 +822,7 @@ function draw(s){
   $('apname').textContent=s.ap||'AirWriter';
   drawPassword(s.pw||'none');
   // in setup mode only the printer, Wi-Fi and About make sense
-  for(const id of ['airprint','appletalk'])
-    document.querySelector('.nav [data-go="'+id+'"]').classList.toggle('hide',setup);
+  document.querySelector('.nav [data-go="sharing"]').classList.toggle('hide',setup);
   if(first){
     first=false;
     // the address, or what follows the # in a link saved before pages had addresses
@@ -831,7 +833,7 @@ function draw(s){
       if(want==='about/log') logOpen();
       else if(s.ssid){ suStep(2); openNets(); } else { suStep(1); suLook(); }
     }
-    else if(PANES.includes(want)||/^printers\/\d+$/.test(want)||want==='about/log') go(want);
+    else if(PANES.includes(want)||OLD_PANES[want]||/^printers\/\d+$/.test(want)||want==='about/log') go(want);
     else { go('printers'); if(phone()) document.body.classList.remove('in'); }
   }
   atDraw();
@@ -1146,12 +1148,6 @@ function prDraw(){
       +'<small>'+esc(whereOf(p))+(p.shared?'':' · Not shared')+'</small></span><i class="lamp '+cls+'"></i><span class=chev aria-hidden=true>›</span></button>'; }).join('')+unk+off
     :'<p class=empty>No printers yet. Connect your printer and switch it on, then Look for Printers.</p>';
   if($('pr-list')._h!==h){ $('pr-list')._h=h; $('pr-list').innerHTML=h; }
-  // AirPrint: each shared printer's address
-  const sh=PR.printers.filter(p=>p.rp), host=(S.host||'airwriter.local');
-  h=sh.map(p=>'<div class=row><span class=txt>'+esc(p.name)+'<small class=mono data-uri>ipp://'+esc(host)+':631/'+esc(p.rp)
-    +'</small></span><button class=btn type=button data-copyuri>Copy</button></div>').join('');
-  $('ap-list').classList.toggle('hide',!sh.length);
-  if($('ap-list')._h!==h){ $('ap-list')._h=h; $('ap-list').innerHTML=h; }
   // AppleTalk: what vintage Macs see, in the names their Chooser shows (W-1116: the board's list)
   const old=PR.chooser||[];
   $('oldmacs').textContent=old.length?'In the Chooser on vintage Macs: '+old.join(', '):'No printers in the Chooser yet.';
@@ -1236,6 +1232,9 @@ function pdDraw(){
   if(document.activeElement!==$('model')) $('model').value=ask?'':unk?'none':p.model;
   $('share-row').classList.toggle('hide',unk);
   $('pshare').checked=!!p.shared; $('pshare').disabled=!p.identified;
+  // its AirPrint address: the board gives one while it's shared
+  $('addr-row').classList.toggle('hide',unk||!p.rp);
+  { const a=p.rp?'ipp://'+(S.host||'airwriter.local')+':631/'+p.rp:''; if($('paddr').textContent!==a) $('paddr').textContent=a; }
   // W-1099: a LaserWriter's own start page, where it said whether it prints one
   $('sp-row').classList.toggle('hide',p.kind!=='laserwriter'||typeof p.start_page!=='boolean');
   if(!spSaving){ $('pstart').checked=!!p.start_page; $('pstart').disabled=p.state==='offline'; }
@@ -1451,15 +1450,20 @@ $('ltflash').onclick=async()=>{
   else say('cable-say',flashErr(r),1);
 };
 
-/* ── AirPrint ──────────────────────────────────────────────────────── */
+$('pcopy').onclick=()=>copyFrom($('paddr'),$('pcopy'));
+
+/* ── Printer Sharing ───────────────────────────────────────────────── */
+/* The sidebar's word for the pane: the vintage Macs AppleTalk can see, else
+   whether anything shares at all. */
+let atOn=0, atMacs=0;
+function shareVal(){
+  $('v-sharing').textContent=atMacs?plural(atMacs,'Mac','Macs'):S.airprint||atOn?'On':'Off';
+}
 $('ap').onchange=async()=>{
   const on=$('ap').checked, r=await postJSON('/api/general',{airprint:on});
-  if(r.error){ $('ap').checked=!on; say('ap-say',r.error,1); }
-  else { $('v-airprint').textContent=on?'On':'Off'; setTimeout(poll,300); }
+  if(r.error){ $('ap').checked=!on; say('sh-say',r.error,1); }
+  else { say('sh-say',''); S.airprint=on; shareVal(); setTimeout(poll,300); }
 };
-$('ap-list').addEventListener('click',e=>{
-  const b=e.target.closest('[data-copyuri]'); if(b) copyFrom(b.parentNode.querySelector('[data-uri]'),b);
-});
 
 /* ── AppleTalk ─────────────────────────────────────────────────────── */
 /* Three cards. The cable is the LocalTalk node's. EtherTalk is two links
@@ -1612,7 +1616,7 @@ function atDraw(){
         :stLine('a','Connecting to infinitemac.org…'))+macList(list));
     }
   }
-  $('v-appletalk').textContent=macs?plural(macs,'Mac','Macs'):on?'On':'Off';
+  atOn=on; atMacs=macs; shareVal();
 }
 async function atPoll(){
   const [lt,et]=await Promise.all([getJSON('/api/lt'),getJSON('/api/et')]);
@@ -1642,8 +1646,8 @@ for(const sw of $$('[data-way]')) sw.onchange=async()=>{
     r=await postJSON('/api/et/settings',body);
     if(!r.error) ETS=r;
   }
-  if(r.error){ sw.checked=!on; say('at-say',r.error,1); }
-  else { say('at-say',''); atDraw(); setTimeout(atPoll,1500); setTimeout(poll,600); }
+  if(r.error){ sw.checked=!on; say('sh-say',r.error,1); }
+  else { say('sh-say',''); atDraw(); setTimeout(atPoll,1500); setTimeout(poll,600); }
 };
 /* A LaserWriter's own status words, plainly: its error, Busy, or what it says. */
 function lwStatus(t){
@@ -1657,11 +1661,11 @@ function lwStatus(t){
    board starts the port by itself. */
 $('lt-flash').onclick=async()=>{
   const b=$('lt-flash'); if(b.disabled) return; b.disabled=true;
-  flashing=true; say('at-say',''); atDraw();
+  flashing=true; say('sh-say',''); atDraw();
   const fp=flashPort;
   const r=await postJSON('/api/localtalk/flash',fp?{port:fp}:undefined);
   flashing=false; b.disabled=false;
-  if(r.error||!r.ok) say('at-say',r.error||flashErr(r),1);
+  if(r.error||!r.ok) say('sh-say',r.error||flashErr(r),1);
   else if(fp&&LT&&LT.ports){
     // W-1186: that port's row starts; the other keeps its Macs until the next answer
     LT.ports=LT.ports.map(x=>x.port===fp?Object.assign({},x,{chip:'ok',
