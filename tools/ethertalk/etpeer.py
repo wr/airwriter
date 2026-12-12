@@ -1122,11 +1122,12 @@ class Mac:
             if fn == PAP_TICKLE:
                 continue
             seq = struct.unpack(">H", d[19:21])[0]
+            nxt = None if last_seq is None else 1 if last_seq == 0xFFFF else last_seq + 1
             if seq and seq == last_seq:
                 chunk, eof = last
                 again += 1
-            elif eof_tid is not None:
-                continue
+            elif eof_tid is not None or (seq and nxt and seq != nxt):
+                continue            # a read already answered, arriving late: the board is past it
             else:
                 chunk = data[off:off + 512]
                 eof = off + len(chunk) >= len(data)

@@ -281,15 +281,24 @@ async def imagewriter(tmp):
 
 
 class Lossy(Wire):
-    """One end of a wire that loses the datagrams lose(ddp) picks, as Wi-Fi does."""
+    """One end of a wire that loses the datagrams lose(ddp) picks, as Wi-Fi does. late(ddp)
+    returns a test for a later datagram: a second copy is sent after the first that passes."""
 
-    def __init__(self, mac, q, peer_q, lose):
+    def __init__(self, mac, q, peer_q, lose, late=None):
         super().__init__(mac, q, peer_q)
-        self.lose = lose
+        self.lose, self.late, self.held = lose, late or (lambda d: None), None
 
     async def send(self, frame):
-        if not self.lose(frame[22:]):          # Ethernet, 802.2 and SNAP, then DDP
+        ddp = frame[22:]                       # Ethernet, 802.2 and SNAP, then DDP
+        if not self.lose(ddp):
             self.peer_q.put_nowait(frame)
+        if self.held and self.held[1](ddp):
+            self.peer_q.put_nowait(self.held[0])
+            self.held = None
+        elif not self.held:
+            after = self.late(ddp)
+            if after:
+                self.held = (frame, after)
 
 
 def atp_of(d, kind, fn=None):
@@ -298,14 +307,14 @@ def atp_of(d, kind, fn=None):
             and (fn is None or d[18] == fn))
 
 
-async def tunnel(out, data, mac_loses, fake_loses):
+async def tunnel(out, data, mac_loses, fake_loses, fake_late=None):
     """etpeer's tunnel print of data to the fake card over a lossy wire, on the board's own
     timers scaled to a tenth: the card asks again after 1.5 s and drops a quiet connection
     after 6, and tunnel print holds the end for 6.5. Returns what it printed, and its exit
     message if it gave up."""
     a, b = asyncio.Queue(), asyncio.Queue()
     mac_end = Lossy(b"B2\x00\x00\x00\x02", a, b, mac_loses)
-    iw_end = Lossy(b"B2\x00\x00\x00\x03", b, a, fake_loses)
+    iw_end = Lossy(b"B2\x00\x00\x00\x03", b, a, fake_loses, fake_late)
     fake, mac = etpeer.ImageWriter(iw_end, IW_NAME, out=out), etpeer.Mac(mac_end)
     fake.PULL_RETRY, fake.IDLE_CLOSE, mac.EOF_HOLD = 1.5, 6.0, 6.5
 
@@ -359,13 +368,21 @@ async def tunnel_print(tmp):
             lost["retry"] = 1
             return True
         return False
+    def card_late(d):                          # its fifth ask, again after its sixth
+        if not atp_of(d, etpeer.TREQ, etpeer.PAP_SEND_DATA):
+            return None
+        lost["asks"] = lost.get("asks", 0) + 1
+        if lost["asks"] == 5:
+            lost["late"] = d[19:21]
+            return lambda e: atp_of(e, etpeer.TREQ, etpeer.PAP_SEND_DATA) and e[19:21] != d[19:21]
+        return None
     out = tmp / "tunnel"
-    said, gave_up = await tunnel(out, data, mac_loses, card_loses)
+    said, gave_up = await tunnel(out, data, mac_loses, card_loses, card_late)
     job = out / "job-1.iw"
     check(gave_up is None and lost["retry"] == 1 and job.exists() and job.read_bytes() == data
           and "2 answers lost on the way and sent again" in said and f"sent {len(data)} bytes" in said,
-          "tunnel print: an answer lost mid-job, and the end's with the card's next ask, "
-          "arrive once each, in order")
+          "tunnel print: an answer lost mid-job, an ask arriving again late, and the end's "
+          "answer with the card's next ask: every byte once, in order")
 
     out = tmp / "tunnel-unreleased"
     said, gave_up = await tunnel(out, data, lambda d: False, lambda d: atp_of(d, etpeer.TREL))
