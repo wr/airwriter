@@ -9,7 +9,8 @@ etpeer's print-ps sends the fake a query and a page over one connection, as a
 Mac's LaserWriter driver does (W-1095). Last, the fake ImageWriter with the
 LocalTalk Option Card (W-1090): its status word, an ImageWriter stream arriving
 byte for byte, busy, paper out, cancel, and a card that never answers the
-client's reads.
+client's reads. And etpeer's tunnel print to that fake over a wire that loses
+packets (W-1275): every byte once, and an end never released is an error.
 
     make -C tools/rip interop
 """
@@ -220,6 +221,7 @@ async def main():
               "print-ps: a query and a page over one connection, each its own job")
 
         await imagewriter(tmp)
+        await tunnel_print(tmp)
 
     sys.exit(1 if failed else 0)
 
@@ -276,6 +278,117 @@ async def imagewriter(tmp):
                                     {"out": out, "mute": True}, iw=True)
     check(code == 0 and has(lines, "ended ok") and (out / "job-1.iw").read_bytes() == small,
           "ImageWriter: a card that never answers reads still ends the job")
+
+
+class Lossy(Wire):
+    """One end of a wire that loses the datagrams lose(ddp) picks, as Wi-Fi does. late(ddp)
+    returns a test for a later datagram: a second copy is sent after the first that passes."""
+
+    def __init__(self, mac, q, peer_q, lose, late=None):
+        super().__init__(mac, q, peer_q)
+        self.lose, self.late, self.held = lose, late or (lambda d: None), None
+
+    async def send(self, frame):
+        ddp = frame[22:]                       # Ethernet, 802.2 and SNAP, then DDP
+        if not self.lose(ddp):
+            self.peer_q.put_nowait(frame)
+        if self.held and self.held[1](ddp):
+            self.peer_q.put_nowait(self.held[0])
+            self.held = None
+        elif not self.held:
+            after = self.late(ddp)
+            if after:
+                self.held = (frame, after)
+
+
+def atp_of(d, kind, fn=None):
+    """d is an ATP packet of kind (TREQ, TRESP, TREL) and, if fn, that PAP function."""
+    return (d[12] == etpeer.DDP_ATP and d[13] & 0xC0 == kind
+            and (fn is None or d[18] == fn))
+
+
+async def tunnel(out, data, mac_loses, fake_loses, fake_late=None):
+    """etpeer's tunnel print of data to the fake card over a lossy wire, on the board's own
+    timers scaled to a tenth: the card asks again after 1.5 s and drops a quiet connection
+    after 6, and tunnel print holds the end for 6.5. Returns what it printed, and its exit
+    message if it gave up."""
+    a, b = asyncio.Queue(), asyncio.Queue()
+    mac_end = Lossy(b"B2\x00\x00\x00\x02", a, b, mac_loses)
+    iw_end = Lossy(b"B2\x00\x00\x00\x03", b, a, fake_loses, fake_late)
+    fake, mac = etpeer.ImageWriter(iw_end, IW_NAME, out=out), etpeer.Mac(mac_end)
+    fake.PULL_RETRY, fake.IDLE_CLOSE, mac.EOF_HOLD = 1.5, 6.0, 6.5
+
+    async def serve():
+        await fake.acquire()
+        await fake.serve()
+
+    task = asyncio.create_task(serve())
+    await asyncio.sleep(2.5)                   # the fake has its address
+    await mac.acquire()
+    async def send():
+        # Caught in here: before Python 3.12 wait_for runs this as a task of its own, and a
+        # SystemExit from a task leaves the event loop.
+        try:
+            await mac.print_file(data)
+        except SystemExit as e:
+            return str(e)
+        return None
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        gave_up = await asyncio.wait_for(send(), 120)
+        await asyncio.sleep(0.5)
+    task.cancel()
+    return buf.getvalue(), gave_up
+
+
+async def tunnel_print(tmp):
+    """W-1275: tunnel print answers a read the card asks again with the same bytes, and holds
+    the job's end until the card releases it."""
+    data = (FIXTURES / "ios-20260804-232652.expected.bin").read_bytes()
+    lost = {"data": 0, "end": 0, "retry": 0}
+    asked = set()
+
+    def mac_loses(d):                          # the third answer, and the end's first
+        if not atp_of(d, etpeer.TRESP, etpeer.PAP_DATA):
+            return False
+        if d[19]:
+            lost["end"] += 1
+            return lost["end"] == 1
+        lost["data"] += 1
+        return lost["data"] == 3
+
+    def card_loses(d):                         # and the card's first time asking for it again
+        if not atp_of(d, etpeer.TREQ, etpeer.PAP_SEND_DATA):
+            return False
+        tid = d[15:17]
+        again = tid in asked
+        asked.add(tid)
+        if again and lost["end"] == 1 and not lost["retry"]:
+            lost["retry"] = 1
+            return True
+        return False
+    def card_late(d):                          # its fifth ask, again after its sixth
+        if not atp_of(d, etpeer.TREQ, etpeer.PAP_SEND_DATA):
+            return None
+        lost["asks"] = lost.get("asks", 0) + 1
+        if lost["asks"] == 5:
+            lost["late"] = d[19:21]
+            return lambda e: atp_of(e, etpeer.TREQ, etpeer.PAP_SEND_DATA) and e[19:21] != d[19:21]
+        return None
+    out = tmp / "tunnel"
+    said, gave_up = await tunnel(out, data, mac_loses, card_loses, card_late)
+    job = out / "job-1.iw"
+    check(gave_up is None and lost["retry"] == 1 and job.exists() and job.read_bytes() == data
+          and "2 answers lost on the way and sent again" in said and f"sent {len(data)} bytes" in said,
+          "tunnel print: an answer lost mid-job, an ask arriving again late, and the end's "
+          "answer with the card's next ask: every byte once, in order")
+
+    out = tmp / "tunnel-unreleased"
+    said, gave_up = await tunnel(out, data, lambda d: False, lambda d: atp_of(d, etpeer.TREL))
+    check(gave_up is not None and "never released" in gave_up and "timed out" in said
+          and "sent " not in said,
+          "tunnel print: an end the card never releases, the card gone by then, is an error")
 
 
 async def busy_once(fake):

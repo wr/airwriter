@@ -529,14 +529,46 @@ Reference p. 123): `ESC K n` (1 yellow, 2 magenta, 3 cyan, 0 black) when the ink
 with no ink only adds its LF. The page ends on black. With a black ribbon an sRGB page is
 turned to gray (Rec. 601 luma) and printed as above.*
 
+*Amended (2026-12-11, `W-1275 ImageWriter: colour photos print with more contrast`): the
+ribbon's tone curves aim halfway to MacPalette's, and a colour's black is measured for each
+hue.*
+
+*Tone. W-1269's curves printed each tint at its true tone, 1 - lin(1 - t), and photos came out
+flat and gray beside the same photo printed from an SE/30 with MicroSpot MacPalette, which
+leaves light tints as bare paper and lifts the mids, with worse colour. `curves.py` aims a tint
+at `want(t)`, the mean in printed L* of the true tone's coverage and MacPalette's. MacPalette's
+was read off the market photo printed both ways and scanned beside the original (`MAC_T`,
+`MAC_COVER`; `DARKEST`, 0.845, is the share of the light the ribbon's darkest mix takes there).
+A 50% tint covers 62% (true tone 78%, MacPalette 42%), 10% covers 11% and 90% covers 96%.
+`ribbon_tone.h` is remade from print chart 1: black asks 7, 14, 20, 40, 64 and 86% at 10 to
+90% (W-1269: 13, 23, 34, 57, 81, 93). A test sheet on board 1 printed the market photo and a
+gray ramp both ways on the repro ribbon: light and middle tones 5 to 7 L* lighter, the lightest
+areas 92 against 87, darks about 5 lighter; chroma the same (5.4 against 5.7) and the median
+hue 3° off the original against 10°. Wells's older Apple ribbon printed about three times the
+chroma and 20° to 28° yellow of the original either way: the curves are the repro ribbon's.*
+
+*A black for each hue (`ink.c` `hue_black`, `ripjob/ribbon_black.h`). W-1269's one black for
+every hue (`deep[]`, below) left dark reds, yellows, magentas and browns 5 to 20 L* lighter
+than grays of the same lightness on print chart 4: yellow's and magenta's inks are light, and
+the ribbon's colours print beside black, never under it. `tools/chart/black.py` fits each of six
+hues' shade row on chart 4 and writes the black that hue asks for by its largest channel, so it
+prints as dark as a gray of the same lightness did on that chart. No hue asks for less than
+`deep[]` did, and none at full strength. A colour between two hues takes theirs by how far it is
+between them, as HSV reckons hue. At mx 128 red asks 33% black (`deep[]` 12%), yellow 42% and
+magenta 36% and cyan 13%; green and blue as before. A yellow-green such as a photo's grass (54, 87, 6)
+takes much of yellow's: 42%, was 25%. The black is a tint and goes through black's tone curve
+as a gray does. The settings page's sample does the same. The colour fixture moved; the gray
+fixtures did not.*
+
 *Amended (2026-12-09, `W-1269 ImageWriter: truer colour from a measured ribbon, and a Print
 Quality choice (Draft, Normal, Best)`): the ribbon's split is set from a printed chart, and a
 page has a print quality.*
 
 *Colour. `tools/chart` prints a chart of each ink's steps and of mixed colours (`chart.py`),
 reads a scan of it (`measure.py`) and makes each ink's tone curve from what the scan measured
-(`curves.py` writes `ripjob/ribbon_tone.h`, never edited by hand). A tint t is to cover
-1 - lin(1 - t) of the paper, sRGB to linear light: a 50% tint covers 78%. On board 1's ribbon a
+(`curves.py` writes `ripjob/ribbon_tone.h`, never edited by hand). A tint t was to cover
+1 - lin(1 - t) of the paper, sRGB to linear light: a 50% tint covers 78% (W-1275 aims halfway
+to MacPalette's, above). On board 1's ribbon a
 50% tint covered 72% in black, 70% in magenta, 53% in cyan and 51% in yellow, so cyan and yellow
 are asked for much more than their tint and black and magenta a little. The curve goes on each
 ink's plane after the split, the ribbon's only (`ink_screens_row`); a StyleWriter's split and
@@ -545,8 +577,8 @@ curves are its own and unchanged.*
 *The split (`ink.c` `split`): each colour ink is the colour at full strength, (mx - channel) /
 mx. Black is the gray in the colour, (255 - mx) · mn / mx, and, by how pure the colour is, a
 little for its depth (`deep[]`: none at full strength, to cover a quarter of the page at half,
-all at black), so a pure colour darkens evenly on its way to black and a gray is all black as
-before. Magenta gives up half of what it shares with cyan: full cyan and magenta print purple
+all at black; W-1275 measures it for each hue, above), so a pure colour darkens evenly on its
+way to black and a gray is all black as before. Magenta gives up half of what it shares with cyan: full cyan and magenta print purple
 on this ribbon, 40° to 70° off blue. No colour dot prints under a black dot, which would hide
 it, and each colour is screened as a tint of the room black leaves (`room`, `ht_row_under`; the
 error diffusion carries what reaches a black dot on whole); on a mask screen cyan reads black's

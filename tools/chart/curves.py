@@ -8,9 +8,11 @@ chart.csv is measure.py's, from a chart printed with no curve, or with --had the
 ribbon_tone.h the board that printed it was built with: each step was then screened as that
 table has it, not as the chart asked, and a new curve made without saying so would undo the
 old one. For each ink the chart says how much of the paper a tint asked for really covers.
-A tint of t (0 none, 1 solid) should leave 1 - t of the light in sRGB's terms, which is
-lin(1 - t) of the light itself, so it should cover 1 - lin(1 - t) of the paper. The curve is
-what to ask for so that it does.
+A tint of t (0 none, 1 solid) is to cover want(t) of the paper: halfway, in printed lightness,
+between the true tone and the SE/30's MacPalette print. The true tone leaves 1 - t of the light
+in sRGB's terms, lin(1 - t) of the light itself, so it covers 1 - lin(1 - t); printed, it came
+out flat and gray. MacPalette leaves light tints as bare paper and lifts the mids, with more
+contrast and less true colour. The curve is what to ask for so that a tint covers want(t).
 """
 import csv, re, sys
 import numpy as np
@@ -21,6 +23,29 @@ INKS = {"K": None, "C": 0, "M": 1, "Y": 2}
 def lin(v):
     v = np.asarray(v, float)
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+# MacPalette's coverage for a tint, read off a photo the SE/30 printed with it, scanned beside
+# the original (2026-12-11), and how much of the light the ribbon's darkest mix takes away there.
+MAC_T = (0, .18, .224, .333, .43, .534, .723, .81, 1)
+MAC_COVER = (0, 0, .06, .17, .31, .47, .78, .86, 1)
+DARKEST = 0.845
+
+
+def lstar(y):
+    return np.where(y > 0.008856, 116 * np.cbrt(y) - 16, 903.3 * y)
+
+
+def y_of(l):
+    return np.where(l > 8, ((l + 16) / 116) ** 3, l / 903.3)
+
+
+def want(t):
+    """How much of the paper a tint t should cover: the mean, in printed L*, of the true tone's
+    coverage and MacPalette's."""
+    true, mac = 1 - lin(1 - t), np.interp(t, MAC_T, MAC_COVER)
+    l = (lstar(1 - DARKEST * true) + lstar(1 - DARKEST * mac)) / 2
+    return np.clip((1 - y_of(l)) / DARKEST, 0, 1)
 
 
 NAMES = {"K": "IW_BLACK", "C": "IW_CYAN", "M": "IW_MAGENTA", "Y": "IW_YELLOW"}
@@ -71,8 +96,7 @@ def measured(path, old=None):
 def curve(ask, cover):
     """256 plane values in, 256 out: 255 is no ink, 0 is solid."""
     t = (255 - np.arange(256)) / 255                      # the tint asked for
-    want = 1 - lin(1 - t)
-    need = np.interp(want, cover, ask)
+    need = np.interp(want(t), cover, ask)
     out = np.rint(255 - 255 * need).astype(int)
     out[255], out[0] = 255, 0
     return out

@@ -62,9 +62,9 @@ build/mkscene: mkscene.c $(COMP)/testpage/tp_scene.c $(COMP)/ripjob/ink.c \
 scene: build/mkscene
 	./build/mkscene $(COMP)/testpage/tp_pictures.h
 
-# Generated headers the sources take their numbers from: a new ribbon_tone.h (tools/chart) has
-# to rebuild the rip, or `make regress` passes on the old table.
-GEN     := $(COMP)/ripjob/ribbon_tone.h
+# Generated headers the sources take their numbers from: a new ribbon_tone.h or ribbon_black.h
+# (tools/chart) has to rebuild the rip, or `make regress` passes on the old table.
+GEN     := $(COMP)/ripjob/ribbon_tone.h $(COMP)/ripjob/ribbon_black.h
 
 build/rip: main.c png_write.c $(SRCS) $(GEN) | build
 	$(CC) $(CFLAGS) $(INCS) -Itest -o $@ $(filter %.c,$^) -lm -lz

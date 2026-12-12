@@ -897,6 +897,11 @@ def sw_status(text, ident=SW_STATUS_PRINTING):
 # ------------------------------------------------------------------ the Mac
 
 class Mac:
+    # How long tunnel print holds the job's last answer for the board's release (TRel): as
+    # long as the board holds a quiet connection (LT_IDLE_HOLD_MS, 60 s), so a lost answer and
+    # a lost retry (every 15 s, LT_PAP_SENDDATA_RETRY_MS) still reach it.
+    EOF_HOLD = 65.0
+
     def __init__(self, t):
         self.t = t
         self.net, self.node = 0xFF00 + random.randrange(0xFF), 1 + random.randrange(253)
@@ -1055,8 +1060,9 @@ class Mac:
         if not seen:
             print(f"nothing answered =:{typ}@*")
 
-    async def request(self, net, node, sock, user, data=b"", xo=True, tries=5):
-        """An ATP request; the first response packet's (user, data)."""
+    async def request(self, net, node, sock, user, data=b"", xo=True, tries=5, must=True):
+        """An ATP request; the first response packet's (user, data). Unanswered, it exits,
+        or with must False returns None."""
         tid = self.next_tid()
         for _ in range(tries):
             await self.send_ddp(net, node, sock, MY_ATP, DDP_ATP,
@@ -1067,7 +1073,9 @@ class Mac:
                 if xo:
                     await self.send_ddp(net, node, sock, MY_ATP, DDP_ATP, atp(TREL, 0, tid, b"\0" * 4))
                 return d[17:21], d[21:]
-        sys.exit("no answer to an ATP request")
+        if must:
+            sys.exit("no answer to an ATP request")
+        return None
 
     async def print_file(self, data):
         net, node, sls = await self.lookup()
@@ -1088,26 +1096,57 @@ class Mac:
         srv = rep[0]
         print(f"connection {connid} open (the board's socket {srv}, its flow quantum {rep[1]})")
         off, start = 0, time.monotonic()
+        # PAP's SendData is at-most-once: a read the board asks again (its answer lost on
+        # the way, as on Wi-Fi) carries the same sequence number and gets the same bytes,
+        # not the next ones. The last answer is held until the board releases it (TRel), for
+        # EOF_HOLD from when it was first sent.
+        last_seq, last, again, eof_tid, unconfirmed = None, None, 0, None, False
+        eof_by = None
         while True:
             # DDP long header: dst sock at 10, src sock 11, type 12; ATP from
-            # 13: ctl, bitmap, TID (15-16), user (17-20: ConnID, function, ..).
-            d = await self.wait_dg(lambda d: d[12] == DDP_ATP and d[10] == MY_ATP and
-                                   d[13] & 0xC0 == TREQ and d[17] == connid and
-                                   d[18] in (PAP_SEND_DATA, PAP_TICKLE), 60.0)
+            # 13: ctl, bitmap, TID (15-16), user (17-20: ConnID, function, sequence).
+            d = await self.wait_dg(lambda d: d[12] == DDP_ATP and d[10] == MY_ATP and (
+                                   (d[13] & 0xC0 == TREQ and d[17] == connid and
+                                    d[18] in (PAP_SEND_DATA, PAP_TICKLE)) or
+                                   (eof_tid is not None and d[13] & 0xC0 == TREL and
+                                    struct.unpack(">H", d[15:17])[0] == eof_tid)),
+                                   max(0.0, eof_by - time.monotonic()) if eof_by else 60.0)
             if not d:
+                if eof_tid is not None:
+                    unconfirmed = True
+                    break
                 sys.exit(f"the board stopped asking after {off} bytes")
+            if d[13] & 0xC0 == TREL:
+                break
             tid, fn = struct.unpack(">H", d[15:17])[0], d[18]
             if fn == PAP_TICKLE:
                 continue
-            chunk = data[off:off + 512]
-            eof = off + len(chunk) >= len(data)
+            seq = struct.unpack(">H", d[19:21])[0]
+            nxt = None if last_seq is None else 1 if last_seq == 0xFFFF else last_seq + 1
+            if seq and seq == last_seq:
+                chunk, eof = last
+                again += 1
+            elif eof_tid is not None or (seq and nxt and seq != nxt):
+                continue            # a read already answered, arriving late: the board is past it
+            else:
+                chunk = data[off:off + 512]
+                eof = off + len(chunk) >= len(data)
+                off += len(chunk)
+                last_seq, last = seq, (chunk, eof)
             src = struct.unpack(">H", d[6:8])[0], d[9]
             await self.send_ddp(src[0], src[1], d[11], MY_ATP, DDP_ATP,
                                 atp(TRESP | EOM, 0, tid, [connid, PAP_DATA, 1 if eof else 0, 0], chunk))
-            off += len(chunk)
-            if eof:
-                break
+            if eof and eof_by is None:
+                eof_tid, eof_by = tid, time.monotonic() + self.EOF_HOLD
+        if again:
+            print(f"{again} answer{'s' if again > 1 else ''} lost on the way and sent again")
         await self.pump(0.5)
+        if unconfirmed:
+            # The board has most likely closed the connection itself by now (its idle hold):
+            # close it if it still answers, and say what happened either way.
+            await self.request(net, node, srv, [connid, PAP_CLOSE, 0, 0], tries=2, must=False)
+            sys.exit(f"sent all {off} bytes, but the board never released the last of them: "
+                     "it may not have the end of the job")
         await self.request(net, node, srv, [connid, PAP_CLOSE, 0, 0])
         secs = time.monotonic() - start
         print(f"sent {len(data)} bytes in {secs:.1f} s, crc32 {zlib.crc32(data):08x}")
@@ -1661,6 +1700,9 @@ class Conn:
 class LaserWriter(Mac):
     """A fake PostScript LaserWriter on AppleTalk (W-1082): see the module doc."""
     TYPE, LABEL = LW_TYPE, "LaserWriter"
+    # A pull asked again after PULL_RETRY s unanswered; a connection quiet for IDLE_CLOSE s is
+    # dropped. The board's own are 15 and 60 (lt_node.h); a test may scale them.
+    PULL_RETRY, IDLE_CLOSE = 2.0, 120.0
 
     def __init__(self, t, name, hex_only=False, out=None, busy=0, error=False, paper=False,
                  pages=4242, addr=None, password=False):
@@ -1922,8 +1964,8 @@ class LaserWriter(Mac):
         if not c:
             return
         now = time.monotonic()
-        # Pull the job while there is paper; again after 2 s unanswered.
-        if not c.eof and not self.paused and (not c.pull or now - c.pull[1] >= 2.0):
+        # Pull the job while there is paper; again after PULL_RETRY unanswered.
+        if not c.eof and not self.paused and (not c.pull or now - c.pull[1] >= self.PULL_RETRY):
             if c.pull:
                 tid = c.pull[0]
                 c.pull = (tid, now, c.pull[2], c.pull[3])
@@ -1938,7 +1980,7 @@ class LaserWriter(Mac):
             await self.send_ddp(c.client[0][0], c.client[0][1], c.client[1], LW_SESS, DDP_ATP,
                                 atp(TREQ, 0, self.next_tid(), [c.cid, PAP_TICKLE, 0, 0]))
             c.tickled = now
-        if now - c.heard >= 120:
+        if now - c.heard >= self.IDLE_CLOSE:
             print(f"fake {self.LABEL}: connection {c.cid} timed out")
             self.conn = None
 
