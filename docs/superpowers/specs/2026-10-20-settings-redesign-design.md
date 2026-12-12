@@ -155,6 +155,22 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 ## Amendments
 
+- **2026-12-12, Printer Sharing** (`W-1278 Settings page: one Printer Sharing pane for AirPrint
+  and AppleTalk`). AirPrint and AppleTalk are one pane, **Printer Sharing** (`/sharing`), at
+  Wells's ask: every way in is a card with its switch, AirPrint first ("Phones and computers,
+  with nothing to install."), then AppleTalk's LocalTalk, EtherTalk and Infinite Mac. The
+  AirPrint card has no body. One hero ("Print from your phones and computers over AirPrint, and
+  from vintage Macs over AppleTalk.", Learn More… to Setup), one help button. The sidebar row
+  shows the Macs AppleTalk can see, else On while anything shares, else Off. The pane's icon is
+  its own, not AirPrint's (Wells): a pedestrian-crossing sign, the walker cut out of a
+  round-cornered diamond as in macOS's Sharing (`g-share`), drawn 1.25 times the other glyphs
+  so the sign fills its tile as macOS's does, on the yellow ink, which no other tile used, as
+  the road sign is. Each shared printer's AirPrint address left the pane for the printer's own
+  page: an **Address** row under Share over AirPrint, the `ipp://` address small under its
+  label, with **Copy**. It shows while the printer is shared, which is when the board gives
+  one. `/airprint` and `/appletalk` still load the page and open Printer Sharing, so a saved
+  link works.
+
 - **2026-12-12, Restart… beside a new host name** (`W-1276 Settings page: restart from the Wi-Fi
   pane after saving a new host name`). A saved host name waits for a restart, and the Wi-Fi pane
   said so with nowhere to do it but About. While `phost` differs from the name in use, the pane

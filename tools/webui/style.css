@@ -98,6 +98,8 @@ button,input,select{font:inherit;color:inherit}
 .ic{flex:0 0 auto;width:22px;height:22px;border-radius:25%;display:grid;place-items:center;color:#fff;
   box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.18)}
 .ic svg{width:14px;height:14px}
+/* a sign (Printer Sharing's crossing) fills more of its tile, as macOS's does */
+.ic svg.sign{transform:scale(1.25)}
 .ic.k{background:var(--ink-k)} .ic.c{background:var(--ink-c)} .ic.m{background:var(--ink-m)}
 .ic.y{background:var(--ink-y);color:#3a2c00} .ic.g{background:var(--ink-g)} .ic.b{background:var(--ink-b)}
 img.ic{background:none;box-shadow:none}

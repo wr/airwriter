@@ -32,7 +32,7 @@ sys.path.insert(0, str(HERE))
 import mkheader  # noqa: E402
 
 STATES = HERE / "states.json"
-PAGES = re.compile(r"/|/printers(/\d+)?|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
+PAGES = re.compile(r"/|/printers(/\d+)?|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
 LIGHTS = HERE / "../lights"
 clock = {"loaded": 0.0, "down_until": 0.0, "override": None, "seen": {}}
 SCENE = {"booting": "boot-wave", "setup": "setup", "joining": "joining", "ready": "ready", "offline": "offline",
