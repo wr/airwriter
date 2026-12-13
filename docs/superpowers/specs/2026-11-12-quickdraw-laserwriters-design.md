@@ -7,6 +7,12 @@ run coder, the port's questions), `W-1082` (LaserWriters: the 300 dpi rip) and `
 printer's own Apple icon). Reverses the QuickDraw non-goal in
 `2026-10-21-laser-printers-design.md`.
 
+**Amended 2026-12-13 by `W-1280 Docs: the LS's and Select 300's 909 kHz clock, and rev A's
+U3 measured to 5 MHz`** (SPEC §2.4 is the record). Apple's spec sheets give the LS and the
+Select 300 a 909 kHz clock. Rev A's U3 passes it: on board 1 a bench build drove J2's TxD+
+and timed HSKi after U3 through a loop at the far end of each of five Mac-to-printer cables,
+and no edge was lost to 5 MHz. No 1 MHz check waits on the faster U3 for these printers.
+
 **Amended 2026-11-20 by `W-1174 Personal LaserWriter 300: light tints, thin lines and dark
 pictures print as they look`** (SPEC §3.18, "Light tints, thin lines and pictures", is the
 record). Wells printed an order slip from his Mac and lost its pale panel, outlines and
@@ -545,7 +551,7 @@ found and printing as before.
   back to the GPIO function); ESP-IDF's SPI slave restores CS from a pad on every load; the
   stored list's version 4.
 - `docs/hardware-rev-a.md` and the rev 2026.11 board design: rev A's U3 carries the 300's
-  533 kHz clock; the 1 MHz check on the faster U3 still stands for the StyleWriters' fast mode.
+  533 kHz clock, and passes 5 MHz (W-1280).
 - AGENTS.md: What's built, the component table, Verification (the new make targets), Layout.
 - `LICENSE.md` (Apple's screen, curve and icon), `docs/prior-art.md` (TailTalk's LaserWriter
   300 notes, the NeXT emulator Previous's Canon engine model), the README, the wiki's Supported

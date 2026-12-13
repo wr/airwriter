@@ -5,6 +5,11 @@
 `W-1102 QuickDraw LaserWriters on the printer port (Personal LaserWriter LS/300, Select 300)`.
 Reverses the StyleWriter cut in `2026-08-04-printer-support-scope-design.md`.
 
+**Amended 2026-12-13** by `W-1280 Docs: the LS's and Select 300's 909 kHz clock, and rev A's
+U3 measured to 5 MHz`: rev A's U3 passes a Colour StyleWriter's fast clock, measured on board 1
+to 5 MHz through five Mac-to-printer cables (SPEC 2.4). How the board follows it is still
+`W-1102`'s to work out.
+
 **Amended 2026-12-08** by `W-1266 Add a Printer… lists every supported printer, and a printer
 AirWriter doesn't know shows as unrecognized`: a readable reply to `?` that names no model, the
 same twice running, is the StyleWriter the person picked, and is logged (SPEC 3.16). Six of the
@@ -182,7 +187,7 @@ StyleWriter and have an owner confirm on paper. Plan B: buy one.
   it, about 885 kHz on a 2200: send each bit just after a falling edge, sample on the rising
   one. Either way the port switches about 33 ms after the command is out, as a Mac allows, and
   a printer that stops clocking has been reset or switched off and is back at 57600. Rev A's U3
-  is too slow to pass the HSKi clock, rev B's SP3232EU should (`W-1091`), and the ESP32's UART
+  passes the HSKi clock (measured to 5 MHz, `W-1280`), and the ESP32's UART
   takes no outside clock (InkTalk uses the RP2040's PIO), so how the board follows it is
   `W-1102`'s to work out for the QuickDraw LaserWriters. How a job brings the printer back out
   of either mode cleanly is not yet known. Here every page goes at 57600 baud, as lpstyl sends
