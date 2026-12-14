@@ -23,7 +23,29 @@ mkdir -p "$OUT" "$LC_OUT"
 rm -f "$OUT"/combined-* "$LC_OUT"/airwriter-lc-*
 "$K" pcb export gerbers -o "$OUT/" "$PCB"
 "$K" pcb export drill --excellon-separate-th --generate-map --map-format gerberx2 -o "$OUT/" "$PCB"
-"$K" pcb export pos --format csv --units mm --exclude-dnp -o "$OUT/combined-pos.csv" "$PCB"
+# AirWriter's order places J2 and J4 (W-1281). The board keeps both out of its position
+# files, as the LC's order wants, so AirWriter's comes from a copy that lets them in.
+python3 - "$PCB" "$TMP/combined.kicad_pcb" <<'PY'
+import re, sys
+src, dst = sys.argv[1:]
+s = open(src).read()
+FP = '(footprint "airwriter:MiniDIN-8_Kycon_KMDGX-8S-BS_RightAngle"'
+starts = [m.start() for m in re.finditer(re.escape(FP), s)]
+assert len(starts) == 2, f'expected two mini-DINs on the panel, found {len(starts)}'
+out, last = [], 0
+for st in starts:
+    end = s.find('(footprint "', st + len(FP))
+    end = len(s) if end < 0 else end
+    block = s[st:end]
+    assert re.search(r'"Reference" "J[24]"', block), 'a mini-DIN that is not J2 or J4'
+    new = block.replace('(attr through_hole exclude_from_pos_files)', '(attr through_hole)', 1)
+    assert new != block, 'a mini-DIN is no longer kept out of the position files'
+    out += [s[last:st], new]
+    last = end
+open(dst, 'w').write(''.join(out + [s[last:]]))
+PY
+cp "$HERE/combined.kicad_pro" "$TMP/combined.kicad_pro"
+"$K" pcb export pos --format csv --units mm --exclude-dnp -o "$OUT/combined-pos.csv" "$TMP/combined.kicad_pcb"
 # The LC's files carry its name: export from a copy of the main board named so.
 cp "$MAIN.kicad_pcb" "$TMP/airwriter-lc.kicad_pcb"
 cp "$MAIN.kicad_pro" "$TMP/airwriter-lc.kicad_pro"
@@ -39,20 +61,28 @@ cp "$MAIN.kicad_pro" "$TMP/airwriter-lc.kicad_pro"
 # under the test button, with its cap, U9 and its cap, and R20; the LC strap R33
 # fitted). The schematic carries every part; the lists here say which each variant
 # leaves off. The cover has no schematic, so its standoff line is added here, on
-# AirWriter only. Neither places J2 or J4: Wells fits them after delivery (the board
-# keeps them out of its position files), and on the LC bridges JP1, a solder jumper,
-# which no BOM lists. U7 and U10, the two sockets' TashTalks (W-1176), are SOICs that
-# AirWriter's order places blank; the ESP32 flashes them in place. The LC leaves both off.
+# AirWriter only. AirWriter's order fits J2 and J4, the Kycon mini-DINs, as one line
+# that says where to buy them (W-1281). The LC's order fits neither: Wells fits its J2
+# after delivery (the board keeps both out of its position files), and bridges JP1, a
+# solder jumper, which no BOM lists. U7 and U10, the two sockets' TashTalks (W-1176), are
+# SOICs that AirWriter's order places blank; the ESP32 flashes them in place. The LC
+# leaves both off.
 python3 - "$TMP/bom.csv" "$OUT" "$LC_OUT" <<'PY'
 import csv, os, re, sys
 bom_path, out, lc_out = sys.argv[1:]
 POS, LC_POS = os.path.join(out, 'combined-pos.csv'), os.path.join(lc_out, 'airwriter-lc-pos.csv')
 NOTES = {  # by any one of a line's parts
   'U10': 'BLANK parts, as LCSC ships them: do not program them; the board does',
+  'J1': 'Solder all 4 shell legs (plated slots, no paste) fully after reflow, as through-hole joints',
 }
-# Wells fits the mini-DINs after delivery, so no BOM lists them: an assembler buys from
-# the part number and quantity columns, whatever the note says.
-NOT_BOUGHT = {'J2', 'J4'}
+# The mini-DINs: AirWriter's order buys and fits both, from Mouser, since LCSC is out; the
+# LC's lists neither, as an assembler buys from the part number and quantity columns,
+# whatever the note says.
+MINI_DINS = ['J2', 'J4']
+KYCON_LCSC = 'C5780060'
+MINI_DIN_NOTE = ('Kycon KMDGX-8S-BS, out of stock at LCSC: buy from Mouser, 806-KMDGX-8S-BS. '
+                 'No substitute: other mini-DIN-8s do not fit the footprint. Through-hole: '
+                 'solder all 11 joints of each (8 pins, 2 side posts, the centre ground tab)')
 def expand(spec):
     out = []
     for part in spec.split(','):
@@ -70,12 +100,15 @@ STANDOFFS = ['MT1,MT2,MT3,MT4', '9774030151R (Wurth WA-SMSI M2.5x3 SMT spacer)',
              'Not at LCSC: source from Digi-Key or consign; panel is art-face-down in this production panel so these reflow on the SAME side as all other parts; ring paste aperture in stencil data']
 SPACER = ['D3 (spacer)', 'LED4*8 nylon LED spacer, 4 mm x 8 mm', '-', 'C92326', '1',
           'Under D3: LED leads through the spacer bore, LED flange seated on it, lens up']
-PLACEMENTS = {'AirWriter': 153, 'AirWriter LC': 63}
+PLACEMENTS = {'AirWriter': 155, 'AirWriter LC': 63}
 
 bom = list(csv.reader(open(bom_path)))
 bom = [bom[0]] + [r for r in bom[1:] if not r[2].startswith('Jumper:SolderJumper')]   # copper, not parts
-assert NOT_BOUGHT <= {r[0] for r in bom[1:]}, 'the mini-DINs are no longer lines of their own'
-bom = [bom[0]] + [r for r in bom[1:] if r[0] not in NOT_BOUGHT]
+din = [r for r in bom[1:] if r[0] in MINI_DINS]
+assert sorted(r[0] for r in din) == MINI_DINS, 'the mini-DINs are no longer lines of their own'
+assert {r[3] for r in din} == {KYCON_LCSC} and len({r[2] for r in din}) == 1, 'the mini-DINs changed part'
+bom = [bom[0]] + [r for r in bom[1:] if r[0] not in MINI_DINS]
+MINI_DIN = [','.join(MINI_DINS), 'KMDGX-8S-BS', din[0][2], KYCON_LCSC, str(len(MINI_DINS)), MINI_DIN_NOTE]
 for r in bom[1:]:
     for ref in expand(r[0]):
         if ref in NOTES: r[5] = NOTES[ref]
@@ -86,8 +119,8 @@ on_board = {r[0] for r in lc_pos[1:]}
 missing = [r for r in AIRWRITER_OFF + LC_OFF if r not in on_board]
 assert not missing, f'variant lists name parts the board does not place: {missing}'
 assert not on_board & set(expand('MT1-MT4')), 'the main board alone places the cover standoffs'
-placed = on_board | {r[0] for r in pos[1:]}
-assert not placed & {'J2', 'J4'}, 'a position file places a mini-DIN; Wells fits them'
+assert set(MINI_DINS) <= {r[0] for r in pos[1:]}, "AirWriter's position file leaves out a mini-DIN"
+assert not on_board & set(MINI_DINS), "the LC's position file places a mini-DIN; Wells fits its J2"
 
 def variant(name, off, extra, pos, bom_out, pos_out):
     rows = [bom[0]]
@@ -110,7 +143,7 @@ def variant(name, off, extra, pos, bom_out, pos_out):
           f'{os.path.basename(bom_out)} {len(rows) - 1} lines')
     assert n == PLACEMENTS[name], f'{name} places {n} parts, not {PLACEMENTS[name]}'
 
-variant('AirWriter', AIRWRITER_OFF, [STANDOFFS, SPACER], pos,
+variant('AirWriter', AIRWRITER_OFF, [MINI_DIN, STANDOFFS, SPACER], pos,
         os.path.join(out, 'combined-assembly-bom.csv'), POS)
 variant('AirWriter LC', LC_OFF, [SPACER], lc_pos,
         os.path.join(lc_out, 'airwriter-lc-assembly-bom.csv'), LC_POS)
