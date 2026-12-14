@@ -1364,7 +1364,7 @@ read back is a list made again). At most 8 records.
   also carries `cartridge` and `fault` (3.16).
 - **Reporting a problem** (`W-1154 Settings page: Report a Problem on every printer, and a line
   for printers not yet confirmed`). Every printer's detail has **Report a Problem…** beside Test
-  Cable… and Print Test Page. Its sheet downloads the log (3.17) and opens
+  Cable… and Remove Printer…, with Print Test Page under its Status box. Its sheet downloads the log (3.17) and opens
   `github.com/wr/airwriter/issues/new` with `title` and `body` filled in from what the page
   holds: the printer's model (`model` for a port printer, `product` for an AppleTalk one; never
   `name`, which the owner may have typed), its connection, `version` and the board, with blanks
@@ -2504,8 +2504,7 @@ board exists.
 - **The LC's light.** When `BOARD_LC` reads low, `led_grid` draws D26, the chain's first LED
   there, with `lg_render_one16`: the status language in time and colour alone (the status
   language design's LC section), and the rest of the chain dark. `/api/panel` sends that frame,
-  and the page's mark beside the name draws the one dot when `/api/status` has `lc`, and
-  the page is named AirWriter LC.
+  and the page is named AirWriter LC when `/api/status` has `lc`.
 - **Chip temperature** (`chip_temp`). A module's rating is for the air around it, and
   neither board has been measured in its closed case. Both builds read the
   ESP32-S3's own sensor (ESP-IDF's `temperature_sensor` driver, started in its -10 to 80 °C

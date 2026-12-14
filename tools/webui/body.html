@@ -41,7 +41,7 @@
 
 <div class=app>
   <nav class=side aria-label=Settings>
-    <div class=brand><canvas class=dots id=dots aria-hidden=true></canvas><b id=brand>AirWriter</b></div>
+    <div class=brand><b id=brand>AirWriter</b></div>
     <div class=nav>
       <button data-go=printers type=button><span class="ic k"><svg><use href="#g-printer"/></svg></span><span class=l>Printers</span><span class=v id=v-printers></span></button>
       <button data-go=sharing type=button><span class="ic y"><svg class=sign><use href="#g-share"/></svg></span><span class=l>Printer Sharing</span><span class=v id=v-sharing></span></button>
@@ -106,6 +106,8 @@
           <div class="row hide" id=cart-row><span class=txt>Cartridge</span><span class=val><span class="ribbon hide" id=cart-colour><i class=y></i><i class=m></i><i class=c></i><i class=k></i></span><span id=cart></span></span></div>
         </div>
         <p class=say id=prn-why></p>
+        <div class=btnrow id=tp-row><button class=btn type=button id=testpage>Print Test Page</button></div>
+        <p class=say id=tp-say></p>
         <p class="foot unconf hide" id=pd-unconf><svg class=inf aria-hidden=true><use href="#g-info"/></svg><span>Expected to work, but not yet confirmed on this model.</span></p>
         <div class=box>
           <div class=row><span class=txt>Name</span><input class="fld short" id=pname autocomplete=off spellcheck=false maxlength=32 aria-label=Name></div>
@@ -126,7 +128,7 @@
         <p class="foot hide" id=pd-cleannote>Cleaning uses ink.</p>
         <p class=say id=pd-clean-say></p>
         <p class=say id=prn-say></p>
-        <div class=btnrow><button class="btn danger" type=button id=pd-remove>Remove Printer…</button><button class=btn type=button data-dlg=d-cable id=pd-cable>Test Cable…</button><button class=btn type=button data-dlg=d-report id=pd-report>Report a Problem…</button><button class=btn type=button id=testpage>Print Test Page</button></div>
+        <div class=btnrow><button class=btn type=button data-dlg=d-cable id=pd-cable>Test Cable…</button><button class=btn type=button data-dlg=d-report id=pd-report>Report a Problem…</button><button class="btn danger" type=button id=pd-remove>Remove Printer…</button></div>
       </div>
     </section>
 
@@ -168,7 +170,6 @@
       <p class=foot id=oldmacs></p>
       <p class=foot id=tt-credit><span id=tt-what>The AppleTalk Port</span> runs on <a href="https://github.com/lampmerchant/tashtalk" target=_blank rel=noopener>TashTalk</a>, made by <a href="https://ko-fi.com/tashtari" target=_blank rel=noopener>Tashtari</a>. Thank you!</p>
       <p class=say id=sh-say></p>
-      <a class=help href="https://github.com/wr/airwriter/wiki/Troubleshooting" target=_blank rel=noopener aria-label="Help with printer sharing">?</a>
     </section>
 
     <!-- ── Wi-Fi ─────────────────────────────────────────────── -->
@@ -194,16 +195,10 @@
           <div class=row><span class=txt>Update automatically</span><label class=sw><input type=checkbox role=switch id=fwauto aria-label="Update automatically"><span></span></label></div>
           <div class=row><span class=txt>Install from a file</span><button class=btn type=button id=fw-file>Choose File…</button></div>
         </div>
+        <p class=say id=fw-say></p>
         <div class=box>
-          <div class=row><span class=txt>Password</span><button class=btn type=button id=pw-btn data-dlg=d-pwset>Set…</button></div>
+          <div class=row><span class=txt>Password</span><button class="btn hide" type=button id=signout>Sign Out</button><button class=btn type=button id=pw-btn data-dlg=d-pwset>Set…</button></div>
         </div>
-        <div class=box>
-          <div class=row><span class=txt>On for</span><span class=val id=uptime></span></div>
-          <div class=row><span class=txt>Last started</span><span class=val id=reset></span></div>
-          <button class="row link" id=log-row type=button><span class=txt>Log</span><span class=val id=log-val></span><span class=chev aria-hidden=true>›</span></button>
-        </div>
-        <p class=say id=about-say></p>
-        <div class=btnrow><button class="btn danger" type=button data-dlg=d-erase>Erase All Settings…</button><button class="btn hide" type=button id=signout>Sign Out</button><button class=btn type=button data-dlg=d-restart>Restart…</button></div>
         <div class=box>
           <div class=tph id=tp-h>Appearance</div>
           <div class=tp id=tp role=radiogroup aria-labelledby=tp-h>
@@ -215,6 +210,12 @@
         </div>
         <div class=box><div class=row><span class=txt>Rainbow status lights</span><label class=sw><input type=checkbox role=switch id=rainbow aria-label="Rainbow status lights"><span></span></label></div></div>
         <label class=chk><input type=checkbox id=ab-stats checked><span>Share anonymous statistics<small>Printer models and page counts. <a href="https://airwriter.wells.ee/stats" target=_blank rel=noopener>Learn&nbsp;More…</a></small></span></label>
+        <p class=say id=about-say></p>
+        <div class=box>
+          <div class=row><span class=txt>On for</span><span class=val id=uptime></span></div>
+          <div class=row><span class=txt>Last started</span><span class=val id=reset></span></div>
+          <button class="row link" id=log-row type=button><span class=txt>Log</span><span class=val id=log-val></span><span class=chev aria-hidden=true>›</span></button>
+        </div>
         <div class=box>
           <a class="row link" href="https://github.com/wr/airwriter/wiki/Status-Lights" target=_blank rel=noopener><span class=txt>Status lights</span><span class=out aria-hidden=true>↗</span></a>
           <a class="row link" href="https://github.com/wr/airwriter/wiki/Troubleshooting" target=_blank rel=noopener><span class=txt>Troubleshooting</span><span class=out aria-hidden=true>↗</span></a>
@@ -222,6 +223,8 @@
           <a class="row link" href="https://github.com/wr/airwriter/wiki" target=_blank rel=noopener><span class=txt>Wiki</span><span class=out aria-hidden=true>↗</span></a>
           <a class="row link" href="https://github.com/wr/airwriter" target=_blank rel=noopener><span class=txt>Source code</span><span class=out aria-hidden=true>↗</span></a>
         </div>
+        <p class=say id=end-say></p>
+        <div class=btnrow><button class="btn danger" type=button data-dlg=d-erase>Erase All Settings…</button><button class=btn type=button data-dlg=d-restart>Restart…</button></div>
         <div class=mark><a href="https://wells.ee" target=_blank rel=noopener aria-label="Made by Wells Workshop">{{ww-logo}}Wells Workshop</a></div>
       </div>
       <div id=ab-log class=hide>

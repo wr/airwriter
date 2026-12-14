@@ -82,7 +82,6 @@ button,input,select{font:inherit;color:inherit}
 .side{background:var(--side);border-right:1px solid var(--line);overflow-y:auto;
   display:flex;flex-direction:column;gap:12px;padding:0 0 14px}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 6px}
-.brand img{width:32px;height:32px;image-rendering:pixelated}
 .brand b{font:300 25px/1 var(--display)}
 .nav{display:flex;flex-direction:column;gap:1px;padding:0 10px}
 .nav button{display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:7px;
@@ -139,11 +138,6 @@ img.ic{background:none;box-shadow:none}
 .say:empty{display:none}
 .say.err{color:var(--lamp-r)}
 
-/* the help button at a pane's foot, as macOS draws it */
-.help{align-self:flex-end;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
-  font-weight:600;font-size:13px;text-decoration:none;color:var(--fg);background:var(--key);
-  box-shadow:inset 0 1px 0 var(--key-hi),0 0 0 1px var(--key-edge),var(--key-lift)}
-.help:hover{background:var(--key-hover)}
 
 /* ── lamps: a short lit bar, like the printer's front panel ─────── */
 .lamp{position:relative;flex:0 0 auto;width:22px;height:6px;border-radius:1.5px;overflow:hidden;
@@ -279,10 +273,6 @@ body.setupmode .app{grid-template-columns:minmax(0,1fr)}
 /* W-1088: AirWriter's own mark, its render, in place of the ImageWriter's icon
    (that one is the ImageWriter's: the printer's, on AirPrint) */
 .awm{display:block;flex:none;background:url({{airwriter}}) center/contain no-repeat;width:49px;height:84px}
-/* W-1092: beside the name, the status panel itself, its dots as they are on
-   the box now (app.js draws them): the top of the panel, 62 x 70 mm */
-.brand .dots{flex:none;width:32px;height:36px;border-radius:3px;box-shadow:0 0 0 .5px rgba(0,0,0,.3)}
-@media (prefers-color-scheme:dark){.brand .dots{box-shadow:0 0 0 .5px rgba(255,250,235,.14)}}
 /* a key's icon, before its words (after, for the next step) */
 .btn .bi{width:13px;height:13px;vertical-align:-2px;margin-right:6px}
 .btn .bi.end{margin:0 0 0 6px}

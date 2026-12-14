@@ -1293,7 +1293,7 @@
    }
   },
   "et-down": {
-   "about": "/api/et and its settings fail once at load",
+   "about": "The first ask and /api/et/settings fail at load",
    "patch": {
     "GET /api/et": {
      "_drop": true,

@@ -3,7 +3,6 @@
 #include "webui_paths.h"
 #include "webui_internal.h"
 #include "esp_heap_caps.h"
-#include "webui_page.h"
 #include "settings.h"
 #include "fw_update.h"
 #include "memdiag.h"
@@ -18,6 +17,8 @@
 #include "esp_system.h"
 #include "led_grid.h"
 #include "esp_http_server.h"
+#include "esp_rom_crc.h"
+#include <inttypes.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -96,10 +97,28 @@ static esp_err_t guarded(httpd_req_t *req)
     return ((esp_err_t (*)(httpd_req_t *))req->user_ctx)(req);
 }
 
+// The whole page, gzipped by tools/webui/mkheader.py: nothing it needs comes from outside,
+// because the page has to work on a phone that has just joined AirWriter's own network and
+// has no internet. Sent as it is stored, less than half the bytes: every browser takes gzip.
+// Its ETag is the CRC of those bytes, so a browser asks again each visit (no-cache) and a
+// reload of the same build is a 304 with no body, while an update's new page comes whole.
+extern const uint8_t page_gz_start[] asm("_binary_webui_page_html_gz_start");
+extern const uint8_t page_gz_end[]   asm("_binary_webui_page_html_gz_end");
+static char s_etag[16];
+
 static esp_err_t page_get(httpd_req_t *req)
 {
+    char seen[64];
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    httpd_resp_set_hdr(req, "ETag", s_etag);
+    if (httpd_req_get_hdr_value_str(req, "If-None-Match", seen, sizeof seen) == ESP_OK &&
+        strstr(seen, s_etag)) {
+        httpd_resp_set_status(req, "304 Not Modified");
+        return httpd_resp_send(req, NULL, 0);
+    }
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    return httpd_resp_send(req, WEBUI_HTML, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    return httpd_resp_send(req, (const char *)page_gz_start, page_gz_end - page_gz_start);
 }
 
 // The JSON replies' buffers are in PSRAM, made at their first use, as
@@ -111,24 +130,70 @@ static char *psram_buf(char **p, size_t n)
     return *p;
 }
 
-static esp_err_t status_get(httpd_req_t *req)
-{
-    enum { STATUS_JSON = 2048 };
-    static char *buf;
-    char *json = psram_buf(&buf, STATUS_JSON);
-    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
-    json[0] = '\0';
-    if (s_cfg.status_json) s_cfg.status_json(s_cfg.ctx, json, STATUS_JSON);
-    if (!json[0]) strcpy(json, "{}");
+// Each JSON route's answer, written into the room it is given. The page asks for all five at
+// once (/api/state); each still has its own route for curl.
+enum { STATUS_JSON = 2048, PRINTERS_JSON = 6144, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
 
+static void status_fill(char *b, size_t n)
+{
+    b[0] = '\0';
+    if (s_cfg.status_json) s_cfg.status_json(s_cfg.ctx, b, n);
+    if (!b[0]) snprintf(b, n, "{}");
+}
+// W-1088: eight records with the longest names and products run to about 4 KB. A board with
+// no printer list, LocalTalk or EtherTalk writes nothing: its route says 404, /api/state null.
+static void printers_fill(char *b, size_t n) { if (s_cfg.printers_json) s_cfg.printers_json(s_cfg.ctx, b, n); }
+static void lt_fill(char *b, size_t n) { if (s_cfg.lt_json) s_cfg.lt_json(s_cfg.ctx, b, n); }  // W-1186: a row a port
+static void et_fill(char *b, size_t n) { if (s_cfg.et_json) s_cfg.et_json(s_cfg.ctx, b, n); }
+static void update_fill(char *b, size_t n) { fw_update_json(b, n); }
+
+static esp_err_t json_send(httpd_req_t *req, char **buf, size_t n, void (*fill)(char *, size_t))
+{
+    char *json = psram_buf(buf, n);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    fill(json, n);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, json);
 }
 
-// The panel's lights as the board drives them now, for the sidebar's picture
-// of the panel (W-1092): 37 dots in chain order (led_map.h), red, green and
-// blue each as a little-endian 8.8 fixed-point drive, 222 bytes. The page asks
-// a few times a second while it is open. 404 on a board with no panel.
+static esp_err_t status_get(httpd_req_t *req)
+{
+    static char *buf;
+    return json_send(req, &buf, STATUS_JSON, status_fill);
+}
+
+// The page's one ask, every 4 s: {"status", "printers", "lt", "et", "update"}, each as its
+// route answers, or null where this board has none (no EtherTalk on the setup network). One
+// buffer for the whole reply, sent in one piece.
+static esp_err_t state_get(httpd_req_t *req)
+{
+    static const struct { const char *key; size_t n; void (*fill)(char *, size_t); } part[] = {
+        { "{\"status\":",    STATUS_JSON,   status_fill },
+        { ",\"printers\":",  PRINTERS_JSON, printers_fill },
+        { ",\"lt\":",        LT_JSON,       lt_fill },
+        { ",\"et\":",        ET_JSON,       et_fill },
+        { ",\"update\":",    UPDATE_JSON,   update_fill },
+    };
+    enum { STATE_JSON = STATUS_JSON + PRINTERS_JSON + LT_JSON + ET_JSON + UPDATE_JSON + 64 };
+    static char *buf;
+    char *json = psram_buf(&buf, STATE_JSON), *p = json;
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    for (size_t i = 0; i < sizeof part / sizeof part[0]; i++) {
+        p = stpcpy(p, part[i].key);
+        *p = '\0';
+        part[i].fill(p, part[i].n);
+        if (!*p) strcpy(p, "null");
+        p += strlen(p);
+    }
+    strcpy(p, "}");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, json, p + 1 - json);
+}
+
+// The panel's lights as the board drives them now (W-1092): 37 dots in chain
+// order (led_map.h), red, green and blue each as a little-endian 8.8
+// fixed-point drive, 222 bytes. The page no longer draws them; curl can.
+// 404 on a board with no panel.
 static esp_err_t panel_get(httpd_req_t *req)
 {
     uint16_t f[LG_NUM_LEDS][3];
@@ -180,13 +245,8 @@ static esp_err_t log_get(httpd_req_t *req)
 static esp_err_t lt_get(httpd_req_t *req)
 {
     if (!s_cfg.lt_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no localtalk log");
-    enum { LT_JSON = 8192 };                 // W-1186: /api/lt, and a row for each LocalTalk port
     static char *buf;
-    char *json = psram_buf(&buf, LT_JSON);
-    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
-    s_cfg.lt_json(s_cfg.ctx, json, LT_JSON);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, json);
+    return json_send(req, &buf, LT_JSON, lt_fill);
 }
 
 static esp_err_t lt_echo_post(httpd_req_t *req)
@@ -204,13 +264,8 @@ static esp_err_t lt_echo_post(httpd_req_t *req)
 static esp_err_t et_get(httpd_req_t *req)
 {
     if (!s_cfg.et_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no ethertalk");
-    enum { ET_JSON = 4608 };
     static char *buf;
-    char *json = psram_buf(&buf, ET_JSON);
-    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
-    s_cfg.et_json(s_cfg.ctx, json, ET_JSON);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, json);
+    return json_send(req, &buf, ET_JSON, et_fill);
 }
 
 // W-1094: what holds internal RAM, now and at its lowest (memdiag.h). In PSRAM.
@@ -454,19 +509,12 @@ static int json_bool(const char *body, const char *key)
     return !strncmp(p, "true", 4) ? 1 : !strncmp(p, "false", 5) ? 0 : -1;
 }
 
-// W-1088: the printer list. In PSRAM, as laser_get's: eight records with
-// the longest names and products run to about 4 KB.
-enum { PRINTERS_JSON = 6144 };
-
+// W-1088: the printer list.
 static esp_err_t printers_get(httpd_req_t *req)
 {
     if (!s_cfg.printers_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no printers");
-    static char *json;
-    if (!json) json = heap_caps_malloc(PRINTERS_JSON, MALLOC_CAP_SPIRAM);
-    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
-    s_cfg.printers_json(s_cfg.ctx, json, PRINTERS_JSON);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, json);
+    static char *buf;
+    return json_send(req, &buf, PRINTERS_JSON, printers_fill);
 }
 
 static esp_err_t printers_post(httpd_req_t *req)
@@ -597,10 +645,8 @@ static esp_err_t update_post(httpd_req_t *req)
 
 static esp_err_t update_get(httpd_req_t *req)
 {
-    char json[512];
-    fw_update_json(json, sizeof json);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, json);
+    static char *buf;
+    return json_send(req, &buf, UPDATE_JSON, update_fill);
 }
 
 static esp_err_t update_check_post(httpd_req_t *req)
@@ -718,6 +764,8 @@ static esp_err_t catch_all(httpd_req_t *req)
 esp_err_t webui_start(const webui_cfg_t *cfg)
 {
     s_cfg = *cfg;
+    snprintf(s_etag, sizeof s_etag, "\"%08" PRIx32 "\"",
+             esp_rom_crc32_le(0, page_gz_start, page_gz_end - page_gz_start));
 
     httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
     hc.server_port      = 80;
@@ -735,6 +783,7 @@ esp_err_t webui_start(const webui_cfg_t *cfg)
     static const httpd_uri_t routes[] = {
         { .uri = "/",             .method = HTTP_GET,  .handler = page_get },
         { .uri = "/api/status",   .method = HTTP_GET,  .handler = status_get },
+        { .uri = "/api/state",    .method = HTTP_GET,  .handler = state_get },
         { .uri = "/api/panel",    .method = HTTP_GET,  .handler = panel_get },
         { .uri = "/api/scan",     .method = HTTP_GET,  .handler = scan_get },
         { .uri = "/api/log",      .method = HTTP_GET,  .handler = log_get },
