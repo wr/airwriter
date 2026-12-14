@@ -133,7 +133,8 @@ Where things are (`firmware/components/` unless a path is given):
 | Statistics: the counts, the daily report, its server | `stats`; `fw_update` sends it (`FWU_STATS`); `stats-worker/` | SPEC §3.21, statistics design |
 | Rev 2026.11's sockets: each one's job, what's plugged in, the port sense | `ports` (`port_detect_core.c`); main's `psock_t` | SPEC §3.19, rev 2026.11 board design, port-sense design |
 
-The web UI and API are on port 80: `/api/status`, `/api/general` (settings), `/update` (OTA
+The web UI and API are on port 80: `/api/state` (the page's one poll: status, printers, lt, et
+and update in one reply), `/api/status`, `/api/general` (settings), `/update` (OTA
 upload), `/api/update` (GitHub releases), `/api/printers`, `/api/lt`, `/api/et`, `/api/log`,
 `/api/laser`, `/api/cable`, `/api/test`, `/api/restart`, `/api/erase`, `/api/localtalk/flash`,
 `/api/lt/job` and `/api/sw/job` (the last vintage Mac's job as captured, an ImageWriter's or a
@@ -156,8 +157,8 @@ http://192.168.4.1/.
 - Keep the docs true in the commit that changes what they describe: `docs/SPEC.md`,
   `docs/traps.md`, the relevant design's amendment block, and this file when a command or rule
   changes.
-- The settings page makes no request off the board. Never hand-edit `webui_page.h`;
-  `tools/webui/mkheader.py` builds it.
+- The settings page makes no request off the board. Never hand-edit `webui_page.html.gz`;
+  `tools/webui/mkheader.py` builds it, and the board sends it as it is, gzipped.
 - When the wiki's Supported Printers page drops a printer's **Yes\*** star, add its model to
   `CONFIRMED` in `tools/webui/app.js` (a port printer's model, an AppleTalk printer's `product`)
   in the same change, so its page stops saying it isn't confirmed. When that page gains or
@@ -309,9 +310,8 @@ http://192.168.4.1/.
   `CONFIG_ESP_MAIN_TASK_STACK_SIZE` 4608, as in `sdkconfig.defaults`. One made before W-1143
   runs the chip at 160 MHz: set `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y`.
 - **Web page:** `python3 tools/webui/preview.py`, then http://localhost:8079/_states: every state
-  at desktop and phone width, light and dark, before a change to the page goes to a board. Its
-  `/api/panel` plays `tools/lights`' scene frames for each state's `ps` (it builds them with
-  `make`; without a C compiler the dots show unlit). The signed-out states sign in with
+  at desktop and phone width, light and dark, before a change to the page goes to a board. The
+  signed-out states sign in with
   `k7m2x9qp`, checked as the board checks it.
 - **Password** (W-1156): `make -C tools/rip test` holds the core; `node tools/webui/test_crypto.mjs`
   the page's hashes; `python3 -m unittest tools/webui/test_signin.py` signs in against the
@@ -398,7 +398,7 @@ tools/ethertalk/      etpeer.py, a software EtherTalk Mac for the tunnel and the
                       driver), a fake LaserWriter and a fake ImageWriter with the LocalTalk
                       card; test_interop.py, test_adsp_peer.py,
                       test_sw_adapter_interop.py
-tools/webui/          settings page sources; mkheader.py generates firmware's webui_page.h;
+tools/webui/          settings page sources; mkheader.py generates firmware's webui_page.html.gz;
                       preview.py serves the page in any of states.json's states with no board
 tools/chart/          the ImageWriter's print chart: chart.py makes it, measure.py reads a scan,
                       curves.py writes ripjob/ribbon_tone.h and black.py ripjob/ribbon_black.h

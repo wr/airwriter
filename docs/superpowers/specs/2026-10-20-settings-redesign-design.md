@@ -155,6 +155,19 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 ## Amendments
 
+- **2026-12-14, a lighter page** (from a review of the page for what could be simpler). The
+  board stores the page gzipped (`webui_page.html.gz`, 86 KB of 207) and sends it with an ETag,
+  so a reload of the same build is a 304 with no body. The sidebar shows the name alone; the
+  panel's picture beside it is gone, and with it the page's `/api/panel` asks, most of its
+  requests. The page asks the board one thing every 4 s, every 1.5 s while an update runs:
+  `/api/state`, the status, printers, LocalTalk, EtherTalk and update in one reply, in place of
+  four timers; two with no answer still show the note. A printer's **Print Test Page** sits
+  under its Status box, and the keys under the sample end with **Remove Printer…**. About runs
+  software, Password (with **Sign Out** beside **Change…**), Appearance, Rainbow status lights,
+  statistics, On for and the log, the links out, then **Erase All Settings…** and
+  **Restart…** at the foot. Printer Sharing loses its round help button, which went to
+  Troubleshooting; Learn More… in the hero stays, and About keeps its Troubleshooting row.
+
 - **2026-12-12, Printer Sharing** (`W-1278 Settings page: one Printer Sharing pane for AirPrint
   and AppleTalk`). AirPrint and AppleTalk are one pane, **Printer Sharing** (`/sharing`), at
   Wells's ask: every way in is a card with its switch, AirPrint first ("Phones and computers,

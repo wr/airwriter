@@ -3,6 +3,9 @@
 Linear: W-1037. Written 2026-10-14, after rev A bring-up. Supersedes the "States" bullet of
 `2026-08-20-dot-panel-cover-design.md` §5 and the teal-only material model in its §1 table.
 
+**Amended 2026-12-14**: the settings page no longer draws the panel beside its name; the
+sidebar shows the name alone, AirWriter or AirWriter LC. `/api/panel` still sends the frame.
+
 **Amended 2026-11-30** (`W-1230 A job to a printer that isn't there shows Printing, on the
 wrong printer`): Wells's rule, "it should never show as connected if there is no real
 connection". Printing is entered when the job's printer answers, not when the job starts. A job
@@ -379,8 +382,7 @@ first LC.
 
 A task wins over the state, and an acknowledgement shows over it except while booting, in Needs
 attention or the last job failed, or during the cable test or a moment. The rest of the LC's
-chain stays dark. The settings page's mark beside the name draws the one dot in the light's
-colour on a dark tile, unlit as frosted grey, and the page is named AirWriter LC.
+chain stays dark. The settings page is named AirWriter LC.
 
 ## Architecture
 

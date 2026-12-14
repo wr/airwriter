@@ -336,7 +336,6 @@ function sourceAt(W,H,mode,colour,fam,curve){
    `under` is the ribbon's black: a colour prints no dot under one, and the
    diffusion carries what reached that pixel on whole (ht_row_under). */
 let GAIN=0;                       // the ImageWriter's, from the status
-const setGain=g=>{ GAIN=g; };
 function gainCurve(g){
   const t=new Uint8Array(256), k=g>0&&g<50?Math.log(1/(0.5-g/100))/Math.log(2):0;
   for(let v=0;v<256;v++)t[v]=k?Math.min(255,Math.round(255*Math.pow(v/255,1/k))):v;
@@ -361,7 +360,6 @@ const AP={s16:b64(APPLE.s16),cs:b64(APPLE.cs),sw:b64(APPLE.sw),lw8:b64(APPLE.lw8
    ink prints where its amount is over the tile's threshold, read mirrored about 254 if asked.
    'applelw' is the LaserWriter 300's: its own curve after `tone`, then its tile. */
 function halftone(p,W,H,mode,avoid,phase,tone,under){
-  const TONE=tone;
   const px=phase?phase[0]:0, py=phase?phase[1]:0, inv=phase?phase[2]:0;
   const add=(i,e)=>{if(i>=0&&i<W*H)p[i]+=e;};
   const bits=new Uint8Array(W*H), ed=mode=='floyd'||mode=='atkinson';
@@ -374,7 +372,7 @@ function halftone(p,W,H,mode,avoid,phase,tone,under){
         if(ed){const c=p[j]-asked[j]; add(x+dir>=0&&x+dir<W?j+dir:-1,c/2); if(y+1<H)add(j+W,c/2);}
         continue;
       }
-      const v=TONE[Math.max(0,Math.min(255,Math.round(p[j])))];let on;
+      const v=tone[Math.max(0,Math.min(255,Math.round(p[j])))];let on;
       if(mode=='bayer'){let b=BAYER[(y+py)&7][(x+px)&7]; if(inv)b=63-b; on=v<(b+.5)*4;}
       else if(mode=='bluenoise'){let t=MASK[((y+py)&63)*64+((x+px)&63)]; if(inv)t=255-t; on=v<255&&v<=t;}
       else if(mode=='threshold')on=v<128;
@@ -716,10 +714,9 @@ function go(id){
   document.querySelector('.detail').scrollTop=0;
   try{ history.replaceState(null,'','/'+id); }catch(e){}
   document.querySelector('.back').textContent='‹ Settings';
-  if(id==='printers'){ prOpen(null); prPoll(); }
+  if(id==='printers') prOpen(null);
   if(id==='printers'&&wantSel!==null&&PR) prOpen(wantSel);
-  if(id==='sharing') atPoll();
-  if(id==='about') fwPoll();
+  if(id==='about'&&U.state) fwGot(U);
   if(log) logOpen();
 }
 for(const b of $$('[data-go]')) b.onclick=()=>go(b.dataset.go);
@@ -767,7 +764,7 @@ function waitFor(title,html,reload,late){
 $('reload').onclick=()=>location.reload();
 
 /* ── status ────────────────────────────────────────────────────────── */
-let S={}, setup=false, first=true, markLc=false, repaintMark=()=>{};
+let S={}, setup=false, first=true;
 const BARS={Excellent:3,Good:3,Fair:2,Weak:1};
 const RESET={'power-on':'Plugged in','software':'After a restart','panic':'After a crash',
   'task watchdog':'After a crash','interrupt watchdog':'After a crash','watchdog':'After a crash',
@@ -786,11 +783,10 @@ function portWords(){
 }
 function draw(s){
   S=s; setup=!!s.setup; portWords();
-  if(!!s.lc!==markLc){ markLc=!!s.lc; repaintMark(); }   // one dot or the panel
   // the port's ImageWriter: its ribbon and gain draw the halftone sample
   ribDraw();
   if(s.ribbon!==ribbon){ ribbon=s.ribbon; render(); }
-  const g=+s.gain; if(g>=0&&g<50&&g!==GAIN){ setGain(g); render(); }
+  const g=+s.gain; if(g>=0&&g<50&&g!==GAIN){ GAIN=g; render(); }
   // AirPrint
   $('ap').checked=!!s.airprint;
   shareVal();
@@ -852,146 +848,32 @@ function upFor(u){
   if(d) return plural(d,'day','days')+(h%24?' '+plural(h%24,'hour','hours'):'');
   return (h?plural(h,'hour','hours')+' ':'')+plural(mi,'minute','minutes');
 }
-/* Two asks in a row with no answer, and the page says so rather than show
-   what it last heard as if it were now. */
-let misses=0, lost=false;
+/* One ask for what every pane shows (/api/state): the status, the printers,
+   the AppleTalk links and the update, every 4 s, every 1.5 s while an update
+   is under way. Two in a row with no answer, and the page says so rather than
+   show what it last heard as if it were now. */
+let misses=0, lost=false, nextT=0;
 function setLost(on){ lost=on; $('lost').classList.toggle('hide',!on); }
-function poll(){
-  getJSON('/api/status',6000).then(s=>{
-    if(s){ misses=0; if(lost) setLost(false); draw(s); }
-    else if(++misses>=2&&!$('d-wait').open) setLost(true);
-  });
+async function refresh(){
+  clearTimeout(nextT); nextT=0;
+  const s=await getJSON('/api/state',6000);
+  if(s&&s.status){
+    misses=0; if(lost) setLost(false);
+    if(s.printers) PR=s.printers;
+    if(s.lt||s.et){ LT=s.lt; ET=s.et; }       // neither: keep what they last said
+    draw(s.status);
+    if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
+    if(sel!==null) lwtPoll();
+    if(!ETS&&!setup) etsLoad();
+    if(s.update) fwGot(s.update);
+  }
+  else if(++misses>=2&&!$('d-wait').open) setLost(true);
+  if(!nextT) nextT=setTimeout(function tick(){
+    if(document.hidden) nextT=setTimeout(tick,4000); else refresh();
+  },FW_BUSY.includes(U.state)?1500:4000);
 }
-poll(); setInterval(()=>{ if(!document.hidden) poll(); },4000);
+refresh();
 setTimeout(()=>document.body.classList.add('ready'),1500);
-
-/* ── the panel ─────────────────────────────────────────────────────── */
-/* W-1092: the sidebar's mark is the status panel, its dots as they are on the
-   box now. GET /api/panel is the frame the board drives the LEDs with; each
-   dot is drawn as board 1's panel was photographed showing it, as the wiki's
-   GIFs are (tools/lights/render.py): the drive goes back through the gamma to
-   a hue, saturation and level, the hue picks between the 24 measured hues and
-   the saturation mixes in the measured white. FR4 dots are crisp with a little
-   glow, the mask dots a haze. The page asks a few times a second and blends
-   from one answer to the next, so a breath stays smooth; with no answer the
-   dots go dark, as they would. */
-(()=>{
-  const cv=$('dots'), P=PANEL, N=P.chain.length*3, CAP={P:48,B:192,L:192};
-  const lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4;
-  const srgb=x=>Math.round(Math.min(1,Math.max(0,x))**(1/2.2)*255);
-  const RING={}, WHITE={};
-  for(const m of 'PBL'){ RING[m]=P.ring[m].map(c=>c.map(lin)); WHITE[m]=P.white[m].map(lin); }
-  // with the lights off: ENIG gold, the FR4 windows, the two depths of mask
-  const BG='#161618', UNLIT={G:[146,122,66],T:[146,122,66],P:[80,77,68],B:[35,38,36],L:[29,31,30]};
-  const MAT=P.chain.map(i=>P.dots[i]);
-  function look(d,m){                      // a dot's drive -> linear RGB, or null when off
-    if(Math.max(...d)<.5) return null;
-    const p=d.map(x=>(Math.max(x,0)/CAP[m])**(1/2.2)), v=Math.max(...p);
-    const [r,g,b]=p.map(x=>x/v), s=1-Math.min(r,g,b);
-    let h=0;
-    if(s>0){
-      const rc=(1-r)/s, gc=(1-g)/s, bc=(1-b)/s;
-      h=(r===1?bc-gc:g===1?2+rc-bc:4+gc-rc)/6; h-=Math.floor(h);
-    }
-    const x=h*24%24, i=Math.floor(x), f=x-i, a=RING[m][i], c=RING[m][(i+1)%24], w=(1-s)**2.2, k=v**2.2;
-    return [0,1,2].map(j=>((a[j]*(1-f)+c[j]*f)*(1-w)+WHITE[m][j]*w)*k);
-  }
-
-  let ctx=null, W=0, H=0, sc=1, ox=0, oy=0;
-  function size(){
-    const dpr=devicePixelRatio||1, gh=2*P.origin+(P.rows-1)*P.pitch;
-    W=cv.width=Math.round(cv.clientWidth*dpr); H=cv.height=Math.round(cv.clientHeight*dpr);
-    ctx=cv.getContext('2d'); sc=Math.min(W/P.w,H/gh); ox=(W-P.w*sc)/2; oy=(H-gh*sc)/2;
-  }
-  const at=i=>[ox+(P.origin+i%P.cols*P.pitch)*sc, oy+(P.origin+Math.floor(i/P.cols)*P.pitch)*sc];
-  function disc(x,y,r,fill){ ctx.fillStyle=fill; ctx.beginPath(); ctx.arc(x,y,r,0,2*Math.PI); ctx.fill(); }
-  function soft(x,y,r,blur,rgb,a){        // a disc blurred by `blur`, added to what is under it
-    const R=r+1.5*blur, g=ctx.createRadialGradient(x,y,0,x,y,R), c='rgba('+rgb.join()+',';
-    g.addColorStop(0,c+a+')'); g.addColorStop(Math.max(0,r-1.5*blur)/R,c+a+')');
-    g.addColorStop(r/R,c+a/2+')'); g.addColorStop(1,c+'0)');
-    ctx.fillStyle=g; ctx.fillRect(x-R,y-R,2*R,2*R);
-  }
-  /* AirWriter LC (W-1109) has one light, under the frosted dot in its clear
-     top: the frame's first LED, in its own colours, as the acrylic does not
-     shift them. */
-  const FROST=[58,58,60];
-  function paintOne(f){
-    const x=W/2, y=H/2, r=Math.min(W,H)*.16, d=[f[0],f[1],f[2]].map(v=>Math.max(v,0)),
-      c=d.map(v=>v/Math.max(48,...d));    // over the cap, the light's hue at full
-    ctx.globalCompositeOperation='source-over';
-    ctx.fillStyle=BG; ctx.fillRect(0,0,W,H);
-    if(Math.max(f[0],f[1],f[2])<.5){ disc(x,y,r,'rgb('+FROST.join()+')'); return; }
-    const rgb=c.map(srgb);
-    disc(x,y,r,'rgb('+FROST.map((u,j)=>Math.max(u,rgb[j])).join()+')');
-    ctx.globalCompositeOperation='lighter';
-    soft(x,y,r*1.15,r*.7,rgb,.6);
-  }
-  function paint(f){                       // f: the drives in chain order
-    if(!W||!H) return;
-    if(S.lc) return paintOne(f);
-    const rad=P.dia*sc/2, lit=[];
-    MAT.forEach((m,k)=>{ lit[P.chain[k]]=look([f[3*k],f[3*k+1],f[3*k+2]],m); });
-    ctx.globalCompositeOperation='source-over';
-    ctx.fillStyle=BG; ctx.fillRect(0,0,W,H);
-    for(let i=0;i<P.dots.length;i++){
-      const m=P.dots[i], [x,y]=at(i), u=UNLIT[m], c=lit[i];
-      disc(x,y,rad,'rgb('+(m==='P'&&c?u.map((v,j)=>Math.max(v,srgb(c[j]))):u).join()+')');
-      if(m==='T') disc(x,y,P.hole*sc/2,'#0b0b0c');
-    }
-    ctx.globalCompositeOperation='lighter';
-    for(let i=0;i<P.dots.length;i++){
-      const c=lit[i]; if(!c) continue;
-      const m=P.dots[i], [x,y]=at(i), rgb=c.map(srgb);
-      if(m==='P') soft(x,y,rad,.8*sc,rgb,.35);
-      else soft(x,y,rad*(m==='B'?1.25:1.05),.7*sc,rgb,.9);
-    }
-  }
-
-  // Each answer is blended in over the time since the one before, so the
-  // picture runs a fraction of a second behind the box, without steps. Each
-  // ask costs board 1 about 12 ms of CPU (6 a second took 7% of a core), and
-  // a photo print leaves it a few KB of internal RAM: while a job prints the
-  // board is asked once a second.
-  const DARK=new Float32Array(N), CALM=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const every=()=>CALM||S.printing?1000:160;
-  // Drawn 30 times a second, not at the screen's rate: the dots are a few
-  // pixels across, and at 120 Hz the drawing alone took 2% of a Mac's core.
-  let from=DARK, to=DARK, t0=0, dur=1, last=0, tick=0;
-  function now(){
-    const k=Math.min(1,(performance.now()-t0)/dur);
-    return k>=1?to:to.map((v,i)=>from[i]+(v-from[i])*k);
-  }
-  function frame(){ tick=0; paint(now()); if(performance.now()-t0<dur) tick=setTimeout(frame,33); }
-  function show(f){
-    const t=performance.now();
-    from=now(); to=f; dur=Math.min(1000,Math.max(every(),t-last)); last=t0=t;
-    if(!tick) frame();
-  }
-
-  // Asks only while the mark is on screen: not in a hidden tab, in setup
-  // (no sidebar), or behind a pane on a phone. A board with no panel says
-  // 404 once and is not asked again.
-  let timer=0, busy=false, none=false, misses=0;
-  async function ask(){
-    timer=0;
-    if(none||busy||document.hidden) return;
-    if(!cv.offsetParent){ timer=setTimeout(ask,1000); return; }
-    busy=true; const t=performance.now();
-    try{
-      const r=await fetchIn('/api/panel',2000), b=await r.arrayBuffer();
-      if(r.status===404||(r.ok&&b.byteLength!==2*N)){ none=true; show(DARK); return; }
-      if(!r.ok) throw 0;
-      const v=new DataView(b); misses=0;
-      show(Float32Array.from({length:N},(_,i)=>v.getUint16(2*i,true)/256));
-    }catch(e){ if(++misses===3) show(DARK); }
-    finally{ busy=false; }
-    if(!none) timer=setTimeout(ask,Math.max(0,every()-(performance.now()-t)));
-  }
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&!timer) ask(); });
-  new ResizeObserver(()=>{ size(); paint(now()); }).observe(cv);
-  repaintMark=()=>paint(now());
-  ask();
-})();
 
 /* ── printers ──────────────────────────────────────────────────────── */
 /* W-1088: every printer AirWriter has (/api/printers): notices first, one row
@@ -1255,27 +1137,19 @@ function pdDraw(){
   const clean=sw&&p.model!=='StyleWriter';
   $('clean-box').classList.toggle('hide',!clean);
   $('pd-cleannote').classList.toggle('hide',!clean);
-  $('testpage').classList.toggle('hide',unk);
-}
-async function prPoll(){
-  const r=await getJSON('/api/printers');
-  if(lost||!r) return;
-  PR=r; prDraw();
-  if(wantSel!==null&&pane==='printers'){ const w=wantSel; wantSel=null; prOpen(w); }
-  finDraw();
+  $('tp-row').classList.toggle('hide',unk);
 }
 /* An AppleTalk printer's own words (its status line), from laser.c's view. */
 async function lwtPoll(){
   const p=prById(sel); if(!p||p.where==='port') return;
   const r=await getJSON('/api/laser'); if(r&&r.targets){ LWT=r.targets; pdDraw(); }
 }
-prPoll(); setInterval(()=>{ if(!document.hidden){ prPoll(); if(sel!==null) lwtPoll(); } },4000);
 async function prPost(body,okText,sayId,ms){
   const r=await postJSON('/api/printers',body);
   if(r.error){ say(sayId||'prn-say',r.error,1); return false; }
   if(r.printers){ PR=r; prDraw(); }
   if(okText) say(sayId||'prn-say',okText,0,ms||2400);
-  setTimeout(poll,300);
+  setTimeout(refresh,300);
   return true;
 }
 $('pr-list').addEventListener('click',e=>{
@@ -1294,7 +1168,7 @@ $('pr-look').onclick=async()=>{
   const b=$('pr-look'); b.disabled=true;
   say('prs-say','Looking for printers…');
   await prPost({look:true});
-  setTimeout(()=>{ b.disabled=false; say('prs-say',''); prPoll(); },6000);
+  setTimeout(()=>{ b.disabled=false; say('prs-say',''); refresh(); },6000);
 };
 /* W-1116: Add a Printer… (from Printers, from setup, and from an unrecognized printer's row).
    The search narrows the list, and Other Printer… stays at its end, as Other Network… does in
@@ -1404,11 +1278,11 @@ $('testpage').onclick=async()=>{
   const on=p.port===2?PR.port2_on:PR.port_on;
   const other=p.where==='port'&&p.kind!=='unknown'&&!PR.said_other&&on&&on!==p.id;
   if(p.state==='offline'&&!other){
-    say('prn-say',p.where==='port'?(ownFaults(p)?'The printer is offline. Check power and cable.':'The printer is offline. Check power, cable and SELECT.'):'The printer is offline. Check that it’s switched on.',1,4000);
+    say('tp-say',p.where==='port'?(ownFaults(p)?'The printer is offline. Check power and cable.':'The printer is offline. Check power, cable and SELECT.'):'The printer is offline. Check that it’s switched on.',1,4000);
     return;
   }
   const r=await postJSON('/api/test',{id:p.id});
-  say('prn-say',r.error?r.error.replace(/\.?$/,'.'):'Printing a test page.',!!r.error,4000);
+  say('tp-say',r.error?r.error.replace(/\.?$/,'.'):'Printing a test page.',!!r.error,4000);
 };
 /* W-1103: one press is one cleaning. The board says no in a sentence when the
    printer is busy, off or holding a fault. */
@@ -1462,7 +1336,7 @@ function shareVal(){
 $('ap').onchange=async()=>{
   const on=$('ap').checked, r=await postJSON('/api/general',{airprint:on});
   if(r.error){ $('ap').checked=!on; say('sh-say',r.error,1); }
-  else { say('sh-say',''); S.airprint=on; shareVal(); setTimeout(poll,300); }
+  else { say('sh-say',''); S.airprint=on; shareVal(); setTimeout(refresh,300); }
 };
 
 /* ── AppleTalk ─────────────────────────────────────────────────────── */
@@ -1618,17 +1492,8 @@ function atDraw(){
   }
   atOn=on; atMacs=macs; shareVal();
 }
-async function atPoll(){
-  const [lt,et]=await Promise.all([getJSON('/api/lt'),getJSON('/api/et')]);
-  // no answer from either: keep what they last said (the board may be gone)
-  if(lost||(!lt&&!et&&!setup)) return;
-  LT=lt; ET=et;
-  if(!ETS&&!setup) return etsLoad();
-  atDraw();
-}
+// the zone's name and which links are on: asked once, by the first refresh off the setup network
 async function etsLoad(){ ETS=await getJSON('/api/et/settings'); atDraw(); }
-etsLoad(); atPoll();
-setInterval(()=>{ if(!document.hidden&&!setup) atPoll(); },5000);
 for(const sw of $$('[data-way]')) sw.onchange=async()=>{
   const w=sw.dataset.way, on=sw.checked;
   let r;
@@ -1647,7 +1512,7 @@ for(const sw of $$('[data-way]')) sw.onchange=async()=>{
     if(!r.error) ETS=r;
   }
   if(r.error){ sw.checked=!on; say('sh-say',r.error,1); }
-  else { say('sh-say',''); atDraw(); setTimeout(atPoll,1500); setTimeout(poll,600); }
+  else { say('sh-say',''); atDraw(); setTimeout(refresh,600); setTimeout(refresh,1500); }
 };
 /* A LaserWriter's own status words, plainly: its error, Busy, or what it says. */
 function lwStatus(t){
@@ -1670,12 +1535,12 @@ $('lt-flash').onclick=async()=>{
     // W-1186: that port's row starts; the other keeps its Macs until the next answer
     LT.ports=LT.ports.map(x=>x.port===fp?Object.assign({},x,{chip:'ok',
       phase:S.lt_port===1?'acquiring':'off',on:S.lt_port===1}):x);
-    setTimeout(atPoll,1500); setTimeout(poll,600);
+    setTimeout(refresh,600); setTimeout(refresh,1500);
   }
   else {
     S.lt_chip='ok';
     if(S.lt_port===1) LT={on:true,phase:'acquiring',macs:[]};
-    setTimeout(atPoll,1500); setTimeout(poll,600);
+    setTimeout(refresh,600); setTimeout(refresh,1500);
   }
   atDraw();
 };
@@ -1704,7 +1569,7 @@ $('zonedone').onclick=async()=>{
   if(!z||(ETS&&z===ETS.zone)){ $('d-inf').close(); return; }
   const r=await postJSON('/api/et/settings',{zone:z});
   if(r.error){ say('zone-say','Use up to 32 letters, digits, dashes, underscores or dots.',1); return; }
-  ETS=r; atDraw(); setTimeout(atPoll,1500); $('d-inf').close();
+  ETS=r; atDraw(); setTimeout(refresh,1500); $('d-inf').close();
 };
 
 /* ── setup ───────────────────────────────────────────────────────── */
@@ -1717,9 +1582,9 @@ function suStep(n){
 }
 function suLook(){
   suLooking=Date.now(); suDraw();
-  postJSON('/api/printers',{look:true}).then(()=>prPoll());
-  setTimeout(prPoll,3500);
-  setTimeout(()=>{ suLooking=0; prPoll(); },7000);
+  postJSON('/api/printers',{look:true}).then(refresh);
+  setTimeout(refresh,3500);
+  setTimeout(()=>{ suLooking=0; refresh(); },7000);
 }
 function suDraw(){
   if(!setup) return;
@@ -1879,14 +1744,14 @@ $('host').oninput=()=>{ const h=$('host'), v=h.value.toLowerCase().replace(/[^a-
 $('host').onchange=async()=>{
   const v=$('host').value.replace(/^-+|-+$/g,''); if(!v) return;
   const r=await postJSON('/api/general',{host:v});
-  if(r.error) say('wifi-say',r.error,1); else setTimeout(poll,300);
+  if(r.error) say('wifi-say',r.error,1); else setTimeout(refresh,300);
 };
 $('host').onkeydown=e=>{ if(e.key==='Enter') $('host').blur(); };
 
 /* ── About: software, restart, erase, Rainbow status lights ────────── */
 /* Releases come from GitHub, and the board installs only what is signed with
    the AirWriter key. Opening About looks for one at most once an hour. */
-let U={}, fwFast=0, fwChecked=false;
+let U={}, fwChecked=false;
 const FW_BUSY=['checking','downloading','installing','restarting'];
 function fwDraw(u){
   U=u;
@@ -1911,10 +1776,8 @@ function fwDraw(u){
   $('v-about').textContent=u.newer?'Update':'';
   if(u.state==='restarting'&&!$('d-wait').open)
     waitFor('Installing','Restarting with '+esc(u.latest||'the new version')+'. This page reloads when AirWriter is back.',true);
-  clearTimeout(fwFast); if(busy) fwFast=setTimeout(fwPoll,1500);
 }
-async function fwPoll(){
-  const u=await getJSON('/api/update'); if(!u) return;
+function fwGot(u){
   fwDraw(u);
   if(!fwChecked&&pane==='about'&&!u.setup&&u.key==='airwriter'&&!FW_BUSY.includes(u.state)&&(u.checked<0||u.checked>3600)){
     fwChecked=true; fwPost('/api/update/check');
@@ -1922,7 +1785,7 @@ async function fwPoll(){
 }
 async function fwPost(url,body){
   const r=await postJSON(url,body);
-  if(r.error) say('about-say',r.error+'.',1); else setTimeout(fwPoll,300);
+  if(r.error) say('fw-say',r.error+'.',1); else setTimeout(refresh,300);
   return !r.error;
 }
 $('fw-btn').onclick=()=>fwPost(U.newer?'/api/update/install':'/api/update/check');
@@ -1933,20 +1796,19 @@ $('fw').onchange=async()=>{
   waitFor('Installing','Uploading '+(f.size>>10)+' KB…',false);
   try{
     const r=await fetch('/update',{method:'POST',body:f});
-    if(!r.ok){ $('d-wait').close(); say('about-say',cap((await r.text()).trim())+'.',1); }
+    if(!r.ok){ $('d-wait').close(); say('fw-say',cap((await r.text()).trim())+'.',1); }
     else waitFor('Installing','Restarting with the new version. This page reloads when AirWriter is back.',true);
-  }catch(e){ $('d-wait').close(); say('about-say','The upload failed.',1); }
+  }catch(e){ $('d-wait').close(); say('fw-say','The upload failed.',1); }
   $('fw').value='';
 };
-fwPoll(); setInterval(()=>{ if(!document.hidden&&!FW_BUSY.includes(U.state)) fwPoll(); },15000);
 $('restart').onclick=async()=>{
   const r=await postJSON('/api/restart');
-  if(r.error){ $('d-restart').close(); say('about-say',r.error,1); return; }
+  if(r.error){ $('d-restart').close(); say('end-say',r.error,1); return; }
   waitFor('Restarting',S.printing?'AirWriter restarts after the current print. This page reloads when it’s back.':'This page reloads when AirWriter is back.',true);
 };
 $('erase').onclick=async()=>{
   const r=await postJSON('/api/erase');
-  if(r.error){ $('d-erase').close(); say('about-say',r.error,1); return; }
+  if(r.error){ $('d-erase').close(); say('end-say',r.error,1); return; }
   waitFor('Erasing','AirWriter is starting over. Join the '+esc($('apname').textContent)+' network to set it up again.',false);
 };
 
@@ -2026,7 +1888,7 @@ $('pwc-go').onclick=async()=>{
   go.disabled=false;
   if(r.error) return say('pwc-say',r.error,1);
   $('pwc-cur').value=$('pwc-new').value='';
-  $('d-pwchange').close(); poll();
+  $('d-pwchange').close(); refresh();
 };
 $('pws-go').onclick=async()=>{
   const nw=$('pws-new').value, bad=pwProblem(nw), go=$('pws-go');
@@ -2036,7 +1898,7 @@ $('pws-go').onclick=async()=>{
   go.disabled=false;
   if(r.error) return say('pws-say',r.error,1);
   $('pws-new').value='';
-  $('d-pwset').close(); poll();
+  $('d-pwset').close(); refresh();
 };
 $('signout').onclick=async()=>{ await postJSON('/api/auth/signout'); location.reload(); };
 /* Which board this is (W-1109), the LC's name, and Rainbow status lights. */

@@ -121,9 +121,7 @@ These light the same dots, moving the same way over the board, as today:
 shows no change. Board 1's lights turn while its printed words still read the old way; it
 keeps its rev A panel.
 
-**Everything that draws the lights follows:** the settings page's dot mark beside the name (it
-shows the panel as seen from the front), the page preview's `/api/panel` playback, and
-`tools/lights`, which draws the wiki's GIFs.
+**Everything that draws the lights follows:** `tools/lights`, which draws the wiki's GIFs.
 
 **The cable test's picture follows the art.** The settings page's Test a Cable dialog draws the
 cover's label strip with the two plugs hanging below it, as the box reads today. It is redrawn
