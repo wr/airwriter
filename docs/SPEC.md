@@ -1005,10 +1005,24 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
 - **Finding it.** NBP `=:AirWriter@*`, `=:LaserWriter@*` and `=:ImageWriter@*` on every running
   link (`lt_node_lookup`), 300 ms apart and the three again 1.5 s later: 10 s after start (at
   once in setup mode), every 30 s for 5 minutes, then every 5 minutes, and again on "Look for
-  Printers". SendStatus to each printer in the list in turn, every 5 s (2 s printing). The
+  Printers". In between, the cables alone every 5 s (`LW_CABLE_LOOK_MS`, W-1283): the three
+  once, 300 ms apart, and none while a printer prints. A printer whose LocalTalk cable is plugged
+  in while it is on sends nothing until it is asked (board 1, 2026-12-14: the LocalTalk Option
+  Card waited for the 5-minute look), and on the board's own cable three broadcasts are cheap;
+  EtherTalk, the tunnel and the zone keep the slower schedule. SendStatus to each printer in
+  the list in turn, every 5 s (2 s printing) by when it was last asked, whatever the looks
+  hear; an ImageWriter that comes back is asked at the next tick instead, since its word says
+  its ribbon. The
   policy is `laser/lw_core.c`. Heard on two links, the cable's wins, then the network, the
   tunnel, the zone. A printer answering from another AirWriter's node is skipped. No answer for
-  30 s is `stopped` + `offline-report`.
+  30 s is `stopped` + `offline-report`. An idle printer on a cable is told sooner, unplugged or
+  switched off, a LaserWriter the same as an ImageWriter (W-1283; Wells, 2026-12-14: no printer
+  type works differently): an ask with no answer is sent again after 1 s (`LW_MISS_MS`), and the
+  third in a row (`LW_MISSES`) is offline, 3 to 8 s in all. While it is busy, while any printer
+  has a job of ours or a query is open, and off the cable, 30 s stands. One called offline
+  wrongly is back at its next answer, within 5 s. The PAP client takes only its latest ask's
+  answer, so each ask has 500 ms (`LW_ANSWER_MS`) before the next printer's. An ImageWriter's
+  card answered all 719 asks watched on board 1; a LaserWriter has not been timed.
   `W-1186 Rev 2026.11: LocalTalk on both ports at once, so two LaserWriters each get a port`:
   the lookups go out on both cables, and each is a link of its own, so the one PAP client
   rides whichever cable a job's printer is on (jobs stay one at a time under the job lock).
@@ -1027,7 +1041,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   the bench: ready 3 s after its last check). A check of a new name from the address another name
   was heard at ends that name there at once: a renamed printer answers the old name's SendStatus,
   which names nothing. An old Mac's driver looks up its printer by name before printing, and a
-  look follows that too unless the name answered lately on that link. `/api/laser` counts looks
+  look follows that too unless the name answered lately on that link. The LocalTalk Option
+  Card does the same: on board 1 (W-1283) about 10 s of ENQs, nine checks of its name, then
+  idle 3.6 s after the last. `/api/laser` counts looks, the cables' own looks (`cable_looks`)
   and checks.
 - **Roles.** A link runs when its way in is switched on or a printer in the list lives there;
   it answers old Macs only where its way in is on (3.15's offers).
@@ -1086,9 +1102,11 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   paper jam"; fault 0x02 alone "Needs attention: check the printer". 0x80 is the printer's
   colour-cartridge sensor, clear for a black ribbon and for none, and read only while the
   printer is selected. The ribbon offered (colour to phones, Supply Levels, a job's inks, the
-  page's Ribbon row, the test page) changes once the card has said the other for 15 s with the
-  printer ready (`LWC_RIBBON_MS`, `lwc_iw_ribbon`), so a colour ribbon lifted out or swapped
-  for another never turns colour off and on. A job is the port ImageWriter's rip
+  page's Ribbon row, the test page) is the first word's with the printer ready, and colour from
+  any such word at once: only a colour cartridge sets the bit (W-1283). Black after colour
+  waits until the card has said it for 15 s with the printer ready (`LWC_RIBBON_MS`,
+  `lwc_iw_ribbon`), so a colour ribbon lifted out or swapped for another never turns colour off
+  and on. A job is the port ImageWriter's rip
   (`job_pipe_target_t.iw`: the record's screen and gain, the job's print quality, a roll as one
   strip, the board's top margin) into laser's spool, sent by the PAP client as a LaserWriter's
   page is. The card opens with flow quantum 1, one 512-byte packet per SendData, about 1 KB/s
@@ -1206,7 +1224,7 @@ read back is a list made again). At most 8 records.
   | StyleWriter II, 1200, Color 1500-2500 | Within 5 s | Within 10 s |
   | Original StyleWriter | On Look for Printers or at start-up | Reads Ready while quiet once found |
   | Personal LaserWriter 300 | Under 1 s from its clock | About 2 s |
-  | LaserWriter on AppleTalk | In seconds | 30 s |
+  | ImageWriter or LaserWriter on AppleTalk | Within about 6 s | Within 8 s idle on the cable; 30 s while printing or on another link |
 
 - **A printer AirWriter doesn't know** (`W-1266 Add a Printer… lists every supported printer, and
   a printer AirWriter doesn't know shows as unrecognized`). With no port record it is the

@@ -439,8 +439,8 @@ static void word(lwc_t *c, int ti, uint16_t w, uint64_t now)
 
 // W-1090 bench: the printer senses only a colour cartridge, so with the colour ribbon lifted
 // out its card says black (board 1, 2026-12-11: 0x009a, 0x0088, then 0x0000 for 7 s with the
-// ribbon out, then 0x0080 with it back). The ribbon a phone is offered stays as it was until
-// the card has said the other one for 15 s with the printer ready.
+// ribbon out, then 0x0080 with it back). The first ready word says the ribbon, and colour
+// counts at once; black after colour waits until the card has said it for 15 s, ready.
 static void test_iw_ribbon(void)
 {
     static lwc_t c;
@@ -450,16 +450,11 @@ static void test_iw_ribbon(void)
     int ti = lwc_target(&c, 4);
     found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 9, 1000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);           // nothing said yet
-    // Its first words: deselected, then ready with the colour ribbon. Known once that has
-    // held 15 s, and only counting from the first ready word.
+    // Its first words: deselected, then ready with the colour ribbon: known at that word.
     word(&c, ti, 0x0088, 2000);
     word(&c, ti, 0x0088, 30000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);           // not ready: nothing counts
     word(&c, ti, 0x0080, 35000);
-    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);
-    word(&c, ti, 0x0080, 45000);
-    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);
-    word(&c, ti, 0x0080, 50000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     CHECK_EQ_INT(lwc_iw_word(&c, ti), 0x0080);         // the raw word as it came
     // Board 1's ribbon lifted out and put back, as it went: nothing on the way changes it.
@@ -481,9 +476,8 @@ static void test_iw_ribbon(void)
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     word(&c, ti, 0x0000, t += 5000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 0);
-    // A printing card's word (busy, active) is a ready one.
+    // A colour ribbon put in counts at once; a printing card's word (busy, active) is a ready one.
     word(&c, ti, 0x8081, t += 5000);
-    word(&c, ti, 0x8081, t += 15000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     // A deselect in the middle starts the count again.
     word(&c, ti, 0x0001, t += 5000);
@@ -493,8 +487,91 @@ static void test_iw_ribbon(void)
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     word(&c, ti, 0x0000, t += 5000);
     CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 0);
+    // A black ribbon's first ready word is black at once too, and colour still at once after.
+    lwc_targets(&c, NULL, 0, t);
+    lwc_targets(&c, &in, 1, t);
+    ti = lwc_target(&c, 4);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), -1);
+    word(&c, ti, 0x0000, t += 1000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 0);
+    word(&c, ti, 0x0080, t += 5000);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
     // A LaserWriter's target, and no target, have none.
     CHECK_EQ_INT(lwc_iw_ribbon(&c, -1), -1);
+}
+
+// A printer whose LocalTalk cable is plugged in while it is on says nothing until asked (board
+// 1, 2026-12-14: the LocalTalk Option Card waited for the 5-minute look). Between the whole
+// looks the cables alone are looked on every 5 s, never in the same tick as a whole look and
+// never while a printer prints.
+static void test_cable_look(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    int n = 0, both = 0;
+    uint64_t last = 0;
+    for (uint64_t t = 0; t <= 700000; t += 100) {
+        lwc_want_t w = lwc_tick(&c, t);
+        both |= w.look && w.look_cable;
+        if (!w.look_cable) continue;
+        if (t > 300000 && t < 600000) {
+            n++;
+            CHECK_EQ_INT((long)(t - (last ? last : 300000)), LW_CABLE_LOOK_MS);
+            last = t;
+        }
+    }
+    CHECK(!both);
+    CHECK_EQ_INT(n, 300000 / LW_CABLE_LOOK_MS - 1);    // 305 s to 595 s: 600 s is a whole look
+    // Every 5 s slot to 700 s but the 11 whole looks after the first (30 s to 300 s, and 600 s).
+    CHECK_EQ_INT((long)c.cable_looks, (long)(700000 / LW_CABLE_LOOK_MS - 11));
+
+    // Not into a job; the next tick after it ends.
+    lwc_target_in_t in = target(7, "ImageWriter", LWC_KIND_IW);
+    lwc_targets(&c, &in, 1, 700000);
+    int ti = lwc_target(&c, 7);
+    lwc_job(&c, ti, 1);
+    for (uint64_t t = 700100; t <= 720000; t += 100) CHECK(!lwc_tick(&c, t).look_cable);
+    lwc_job(&c, ti, 0);
+    CHECK(lwc_tick(&c, 720100).look_cable);
+}
+
+// The plug-in, end to end: an ImageWriter of the list, never heard since start, answers a
+// cable look. It is online at its answer, asked its word at the next tick rather than a status
+// round later, and its colour ribbon is offered at that word.
+static void test_iw_plugged_in(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    lwc_target_in_t in = target(7, "ImageWriter", LWC_KIND_IW);
+    lwc_targets(&c, &in, 1, 0);
+    int ti = lwc_target(&c, 7);
+    uint64_t t = 400000, looked = 0;
+    for (; t < 410000 && !looked; t += 100) if (lwc_tick(&c, t).look_cable) looked = t;
+    CHECK(looked > 0);
+    CHECK(!lwc_view(&c, ti, looked).online);
+    found_t(&c, "ImageWriter", "ImageWriter", LW_LINK_CABLE, 252, looked + 700);
+    CHECK(lwc_view(&c, ti, looked + 700).online);
+    CHECK_EQ_INT(lwc_tick(&c, looked + 800).status_ti, ti);
+    word(&c, ti, 0x0080, looked + 900);
+    CHECK_EQ_INT(lwc_iw_ribbon(&c, ti), 1);
+    // Answered: the next ask is a status round later, as before.
+    for (uint64_t s = looked + 1000; s < looked + 800 + LW_STATUS_MS; s += 100)
+        CHECK_EQ_INT(lwc_tick(&c, s).status_ti, LWC_NONE);
+    CHECK_EQ_INT(lwc_tick(&c, looked + 900 + LW_STATUS_MS).status_ti, ti);
+    // Quiet 30 s, then heard again by a look: asked at once again.
+    uint64_t s = looked + 900 + LW_STATUS_MS;
+    for (; s < looked + 900 + LW_GONE_MS + 1000; s += 100) lwc_tick(&c, s);
+    CHECK(!lwc_view(&c, ti, s).online);
+    found_t(&c, "ImageWriter", "ImageWriter", LW_LINK_CABLE, 252, s);
+    CHECK_EQ_INT(lwc_tick(&c, s + 100).status_ti, ti);
+    // A LaserWriter back is not asked out of turn: its query comes first, as before.
+    lwc_init(&c, 0);
+    lwc_target_in_t lw = target(2, "Office", LWC_KIND_LW);
+    lwc_targets(&c, &lw, 1, 0);
+    found(&c, "Office", LW_LINK_CABLE, 30, 1000);
+    lwc_want_t w = lwc_tick(&c, 1100);
+    CHECK_EQ_INT(w.status_ti, LWC_NONE);
+    CHECK_EQ_INT(w.query_ti, lwc_target(&c, 2));
 }
 
 static void test_iw_status(void)
@@ -557,6 +634,120 @@ static void test_iw_status(void)
     CHECK_EQ_INT(lwc_iw_word(&c, -1), -1);
 }
 
+// One printer (7) of either kind and what it answers, from `from` to `to` in 100 ms ticks: every
+// look on its link while `plugged`, and each status ask but the first `lose`. Returns the asks;
+// *gone is the first tick it was offline at, or 0.
+static int run_one(lwc_t *c, uint8_t link, int busy, int plugged, int lose, uint64_t from,
+                   uint64_t to, uint64_t *gone)
+{
+    int ti = lwc_target(c, 7), asks = 0, iw = c->t[ti].kind == LWC_KIND_IW;
+    *gone = 0;
+    for (uint64_t t = from; t < to; t += 100) {
+        lwc_want_t k = lwc_tick(c, t);
+        if (!*gone && !lwc_view(c, ti, t).online) *gone = t;
+        if (plugged && (k.look || (k.look_cable && link == LW_LINK_CABLE)))
+            found_t(c, "Den", iw ? "ImageWriter" : "LaserWriter", link, 252, t + 50);
+        if (k.query_ti == ti) lwc_queried(c, ti, 1, t + 50);
+        if (k.status_ti != ti) continue;
+        asks++;
+        if (!plugged || asks <= lose) continue;
+        if (iw) word(c, ti, busy ? 0x8081 : 0x0080, t + 50);
+        else status(c, ti, busy ? "status: busy; source: LocalTalk" : "status: idle", t + 50);
+    }
+    return asks;
+}
+
+static void one_up(lwc_t *c, uint8_t kind, uint8_t link, int busy)
+{
+    uint64_t gone;
+    lwc_init(c, 0);
+    lwc_target_in_t in = target(7, "Den", kind);
+    lwc_targets(c, &in, 1, 0);
+    run_one(c, link, busy, 1, 0, 0, 10000, &gone);
+    lwc_view_t v = lwc_view(c, lwc_target(c, 7), 10000);
+    CHECK(v.online);
+    CHECK_EQ_INT(v.busy, busy);
+}
+
+// The looks' answers do not put a printer's status off: 12 asks a minute, as without them.
+static void test_status_beside_looks(uint8_t kind)
+{
+    static lwc_t c;
+    uint64_t gone;
+    one_up(&c, kind, LW_LINK_CABLE, 0);
+    int n = run_one(&c, LW_LINK_CABLE, 0, 1, 0, 10000, 70000, &gone);
+    CHECK(n >= 11 && n <= 12);
+    CHECK_EQ_INT((long)gone, 0);
+}
+
+// Unplugged or switched off: an idle printer on a cable, of either kind, is offline within 8 s (a
+// 5 s round, then three asks a second apart). Two lost answers are not it, and neither is an ask
+// that was never sent. Busy, with a job of ours running, or on another link, it keeps 30 s.
+static void test_unplugged(uint8_t kind)
+{
+    static lwc_t c;
+    uint64_t gone;
+    one_up(&c, kind, LW_LINK_CABLE, 0);
+    run_one(&c, LW_LINK_CABLE, 0, 0, 0, 10000, 30000, &gone);
+    CHECK(gone >= 13000 && gone <= 18200);
+    run_one(&c, LW_LINK_CABLE, 0, 1, 0, 30000, 36000, &gone);   // back: within a look
+    CHECK(lwc_view(&c, lwc_target(&c, 7), 36000).online);
+    if (kind == LWC_KIND_IW) CHECK_EQ_INT(lwc_iw_ribbon(&c, lwc_target(&c, 7)), 1);
+
+    one_up(&c, kind, LW_LINK_CABLE, 0);
+    run_one(&c, LW_LINK_CABLE, 0, 1, 2, 10000, 40000, &gone);
+    CHECK_EQ_INT((long)gone, 0);
+
+    one_up(&c, kind, LW_LINK_CABLE, 0);
+    int ti = lwc_target(&c, 7);
+    for (uint64_t t = 10000; t < 30000; t += 100) {
+        lwc_want_t w = lwc_tick(&c, t);
+        if (w.status_ti == ti) lwc_not_asked(&c, ti);
+        CHECK(lwc_view(&c, ti, t).online);
+    }
+
+    one_up(&c, kind, LW_LINK_CABLE, 1);                         // a Mac's job: busy
+    run_one(&c, LW_LINK_CABLE, 1, 0, 0, 10000, 50000, &gone);
+    CHECK(gone >= 35000 && gone <= 40200);
+    one_up(&c, kind, LW_LINK_CABLE, 0);                         // ours
+    lwc_job(&c, lwc_target(&c, 7), 1);
+    run_one(&c, LW_LINK_CABLE, 0, 0, 0, 10000, 50000, &gone);
+    CHECK(gone >= 35000 && gone <= 40200);
+    one_up(&c, kind, LW_LINK_TUNNEL, 0);
+    run_one(&c, LW_LINK_TUNNEL, 0, 0, 0, 10000, 50000, &gone);
+    CHECK(gone >= 35000 && gone <= 40200);
+}
+
+// Two LaserWriters on one cable, asked one after the other. At 20 s B is unplugged and A starts
+// taking 300 ms to answer: B's asks never cut A's answer off (the client takes only the latest
+// ask's), so A stays and B alone goes.
+static void test_unplugged_beside_slow(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    lwc_target_in_t in[2] = { target(2, "A", LWC_KIND_LW), target(5, "B", LWC_KIND_LW) };
+    lwc_targets(&c, in, 2, 0);
+    int a = lwc_target(&c, 2), b = lwc_target(&c, 5), last = -1;
+    uint64_t due = 0, gone = 0;
+    found(&c, "A", LW_LINK_CABLE, 30, 0);
+    found(&c, "B", LW_LINK_CABLE, 31, 0);
+    for (uint64_t t = 100; t <= 60000; t += 100) {
+        if (due && t >= due) {
+            status(&c, last, "status: idle", t);
+            due = 0;
+        }
+        lwc_want_t w = lwc_tick(&c, t);                         // no look answers: status alone
+        if (w.query_ti != LWC_NONE) lwc_queried(&c, w.query_ti, 1, t);
+        if (w.status_ti != LWC_NONE) {
+            last = w.status_ti;
+            due = t < 20000 ? t + 10 : last == a ? t + 300 : 0;
+        }
+        CHECK(lwc_view(&c, a, t).online);
+        if (!gone && !lwc_view(&c, b, t).online) gone = t;
+    }
+    CHECK(gone >= 22000 && gone <= 29500);
+}
+
 int main(void)
 {
     test_cadence();
@@ -570,5 +761,12 @@ int main(void)
     test_two_cables();
     test_iw_status();
     test_iw_ribbon();
+    test_cable_look();
+    test_iw_plugged_in();
+    test_status_beside_looks(LWC_KIND_IW);
+    test_status_beside_looks(LWC_KIND_LW);
+    test_unplugged(LWC_KIND_IW);
+    test_unplugged(LWC_KIND_LW);
+    test_unplugged_beside_slow();
     TEST_END;
 }

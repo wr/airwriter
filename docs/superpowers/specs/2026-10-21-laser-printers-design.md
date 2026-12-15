@@ -373,8 +373,9 @@ constant below is to be checked against TailTalk's `pap.rs` before use):
   `processing`. These strings are guesses until a LaserWriter is benched.
 - **A PostScript error** in the job (`%%[ Error: …; OffendingCommand: … ]%%`, then
   `%%[ Flushing: … ]%%`) aborts the job with that text in `job-state-message`.
-- **No answer** to NBP or SendStatus for 30 s: the AirPrint printer goes `stopped` with
-  `offline-report`, as an ImageWriter that is switched off does.
+- **No answer** to NBP or SendStatus for 30 s, or to three asks in a row while idle on a cable
+  (W-1283, SPEC §3.14): the AirPrint printer goes `stopped` with `offline-report`, as an
+  ImageWriter that is switched off does.
 
 ### Jobs, cancel
 

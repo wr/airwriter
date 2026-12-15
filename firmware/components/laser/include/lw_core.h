@@ -9,7 +9,11 @@
 // each once, a second after it is first heard, unless it answered from
 // another AirWriter's node (=:AirWriter@*): that one is a relay. It looks at
 // start and every 30 s for 5 minutes, then every 5 minutes; "Look for
-// printers" starts the 30 s run again. The printer list says which printers
+// printers" starts the 30 s run again. Between those it looks on the cables
+// alone every 5 s, unless a printer is printing: a printer whose LocalTalk
+// cable is plugged in while it is on says nothing until it is asked, and
+// LocalTalk is the board's own short network, where a lookup is cheap.
+// The printer list says which printers
 // are its (targets, by record id): each heard on two links rides the cable's
 // (then the network's, the tunnel's, the zone's), is asked its status in turn
 // every 5 s (2 s while printing), and, a LaserWriter, gets the query job at
@@ -25,6 +29,16 @@
 // from the address another name was heard at is that printer renamed: the
 // old name is gone there at once, since its status (which names nothing)
 // would come from the printer under its new name.
+//
+// An ImageWriter that comes back (an NBP answer after it went quiet, or a new
+// target already heard) is asked its status at the next tick, not a round
+// later: its word says its ribbon.
+//
+// Every printer on a cable, of either kind, is missed within seconds when it
+// is unplugged or switched off (Wells, 2026-12-14: no printer type works
+// differently): idle, an ask with no answer is sent again every second, and
+// the third in a row is offline. While anything prints or it is busy, and on
+// the other links, 30 s stands.
 #pragma once
 #include <stdint.h>
 #include "lt_node.h"
@@ -36,10 +50,14 @@
 #define LW_LOOK_MS         30000
 #define LW_LOOK_SLOW_MS    300000
 #define LW_LOOK_BURST_MS   300000     // looks every 30 s this long after start or a look-now
+#define LW_CABLE_LOOK_MS   5000       // the cables alone are looked on this often besides
 #define LW_TELL_MS         1000       // heard this long before it is told: AirWriters answer too
 #define LW_STATUS_MS       5000
 #define LW_STATUS_JOB_MS   2000
 #define LW_GONE_MS         30000
+#define LW_MISS_MS         1000       // an idle cable printer's unanswered ask, sent again
+#define LW_MISSES          3          // and gone after this many in a row
+#define LW_ANSWER_MS       500        // an ask's time to be answered before another printer's
 #define LW_FORGET_MS       600000     // a printer unheard this long leaves the heard list
 #define LW_QUERY_RETRY_MS  60000
 #define LW_QUERY_TRIES     3          // then every LW_LOOK_SLOW_MS
@@ -80,10 +98,12 @@ typedef struct {
     char       status[240];                       // its last status, UTF-8; an ImageWriter's words
     lw_state_t st;
     int32_t    iw_word;                           // W-1090: an ImageWriter's last word, or -1
-    // W-1090: an ImageWriter's ribbon as offered (lwc_iw_ribbon), and the other one its card has
-    // said, ready, since when (0: none).
-    int8_t     iw_ribbon, iw_ribbon_next;
+    // W-1090: an ImageWriter's ribbon as offered (lwc_iw_ribbon), and since when its card has
+    // said black, ready, with colour offered (0: not saying it).
+    int8_t     iw_ribbon;
     uint64_t   iw_ribbon_since;
+    uint8_t    ask_now;                           // an ImageWriter back: its status at once
+    uint8_t    missed;                            // asks since its last answer of any kind
 } lwc_target_t;
 
 typedef struct {
@@ -91,7 +111,8 @@ typedef struct {
     lwc_target_t t[LWC_TARGETS];
     lwc_target_t was[LWC_TARGETS];                // lwc_targets' scratch, off the caller's stack
     struct { uint8_t link, node; uint16_t net; uint64_t at; } aw[LWC_AW_MAX];
-    uint64_t     looked, burst_from;
+    uint64_t     looked, burst_from, cable_looked;
+    uint32_t     cable_looks;                     // the cables' own looks, for /api/laser
     uint64_t     check_look_at;                   // a name check's look, or 0
     struct {                                      // for /api/laser
         uint32_t n, looks, dropped;               // checks, the looks they made, names ended
@@ -104,6 +125,7 @@ typedef struct {
 
 typedef struct {
     uint8_t look;                         // send the lookups on every running link
+    uint8_t look_cable;                   // send them on the cables alone (never with look)
     uint8_t status_ti;                    // SendStatus to t[status_ti], or LWC_NONE
     uint8_t query_ti;                     // run the query job at t[query_ti], or LWC_NONE
     uint8_t tell;                         // tell the list about heard[tell], or LWC_NONE
@@ -135,13 +157,17 @@ void       lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t
 // stop it in the StyleWriter's words, deselected reads "press SELECT", busy or active is
 // printing. An ImageWriter's answer that is no word keeps the state it had.
 void       lwc_status(lwc_t *c, int ti, const uint8_t *pstr, uint64_t now);
+// The status lwc_tick wanted of ti was not sent (the PAP client is on another link's job), or
+// went out beside an open connection, a query's say: its silence says nothing.
+void       lwc_not_asked(lwc_t *c, int ti);
 // W-1090: an ImageWriter target's last status word (LT_IW_RIBBON: the colour ribbon), or -1
 // for none yet or a LaserWriter.
 int32_t    lwc_iw_word(const lwc_t *c, int ti);
-// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. The printer
-// senses only a colour cartridge, so no cartridge reads as black: a colour ribbon lifted out,
-// or swapped for another, would turn colour off and on. A ribbon counts once the card has
-// said it for LWC_RIBBON_MS with the printer ready.
+// W-1090: an ImageWriter's ribbon, settled: -1 not known, 0 black, 1 colour. Only a word with
+// the printer ready counts. The first such word says it, and a colour one says it at once:
+// the printer senses only a colour cartridge. Black is no cartridge too, so a colour ribbon
+// lifted out, or swapped for another, would turn colour off and on: black counts once the
+// card has said it for LWC_RIBBON_MS.
 #define    LWC_RIBBON_MS 15000
 int        lwc_iw_ribbon(const lwc_t *c, int ti);
 // The query job ended: answered (1) or not (0).

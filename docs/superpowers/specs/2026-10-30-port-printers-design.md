@@ -184,7 +184,7 @@ Never while a job runs on the port, as built.
 | Original ImageWriter | About 3 s (line up, the settle, `ESC ?` and the plain question unanswered) | 3 s |
 | StyleWriter II, 1200, Color 1500–2500 | Within 5 s | Within 10 s |
 | Original StyleWriter | On Look for Printers or at start-up | Reads Ready while quiet once found, as built |
-| LaserWriter on AppleTalk | In seconds, as built (W-1098) | 30 s, as built |
+| ImageWriter or LaserWriter on AppleTalk | Within about 6 s (W-1098, W-1283) | Within 8 s idle on the cable (W-1283) |
 
 ## Jobs to a printer that isn't plugged in
 
