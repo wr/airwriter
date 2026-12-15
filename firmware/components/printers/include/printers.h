@@ -198,6 +198,9 @@ void        printers_set_lt_port(int port);
 // printers_set_lt_port is called.
 void        printers_set_lt_socks(unsigned mask);
 int         printers_record_screen(int id, char *dither, size_t cap, int *gain);
+// Port record `id`'s Darkness (pr_dark): 1 Dark, 0 Normal, another kind of printer or no such
+// port record.
+int         printers_record_dark(int id);
 // W-1116: what an ImageWriter job (or test page) on port record `id` does after its own ESC ?
 // and plain questions (pr_job_gate), given only what they got -- `heard` (pr_heard_t) and the
 // model it named, never the list's history -- and whether the line is up now: PR_GATE_GO to

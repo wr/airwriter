@@ -120,7 +120,9 @@
         <p class=say id=pd-cant></p>
         <div class=box id=ht-box>
           <div class=row><span class=txt>Halftone</span><select class=pop id=screen aria-label=Halftone></select></div>
-          <div class=paper id=ht-paper><div class=sheet><canvas id=prev aria-label="A sample printed with this halftone"></canvas></div></div>
+          <!-- an ImageWriter's only: each black dot struck twice -->
+          <div class="row hide" id=dk-row><span class=txt>Darkness<small>Dark takes up to twice as long</small></span><select class=pop id=dark aria-label=Darkness><option value=normal>Normal<option value=dark>Dark</select></div>
+          <div class=paper id=ht-paper><div class=sheet><canvas id=prev aria-label="A sample of this printer’s dots"></canvas></div></div>
         </div>
         <div class="box hide" id=clean-box>
           <div class=row><span class=txt>Print Head</span><button class=btn type=button id=pd-clean aria-describedby=pd-cleannote>Clean</button></div>

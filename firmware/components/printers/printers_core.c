@@ -1503,6 +1503,16 @@ static uint8_t blob_version(const pr_list_t *l)
     return 1;
 }
 
+int pr_has_dark(int kind)
+{
+    return kind == PR_KIND_IMAGEWRITER || kind == PR_KIND_AT_IMAGEWRITER;
+}
+
+int pr_dark(const pr_rec_t *r)
+{
+    return r && pr_has_dark(r->kind) && (r->ribbon & PR_IW_DARK);
+}
+
 size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap)
 {
     size_t need = HDR + (size_t)l->n * sizeof(pr_rec_t) + (size_t)l->n_notes * sizeof(pr_note_t);
@@ -1790,6 +1800,12 @@ int pr_post(pr_list_t *l, const char *body, pr_post_t *o)
         o->changed = 1;
         o->screen_id = id;
     }
+    if (json_has_bool(b, "dark", &v)) {
+        pr_rec_t *r = pr_get(l, id);
+        if (!pr_has_dark(r->kind)) return post_err(o, "This printer has no darkness setting.");
+        r->ribbon = (uint8_t)((r->ribbon & ~PR_IW_DARK) | (v ? PR_IW_DARK : 0));
+        o->changed = 1;                        // each job and test page reads its record's
+    }
     if (json_has_bool(b, "start_page", &v)) {
         const pr_rec_t *r = pr_get(l, id);
         if (r->kind != PR_KIND_LASERWRITER ||
@@ -1852,12 +1868,16 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
         const char *sp = lw && r->lw.start_page == LW_START_ON ? "true"
                        : lw && r->lw.start_page == LW_START_OFF ? "false" : "null";
         // W-1103: a StyleWriter's cartridge as the board last read it, said only once it has.
-        char swx[28 + 24] = "";   // the cartridge and the fault, as JSON fields
+        char swx[28 + 24] = "";   // the cartridge or ribbon, then the fault or darkness, as JSON fields
         if (r->kind == PR_KIND_STYLEWRITER && (live[i].cart == 1 || live[i].cart == 2))
             snprintf(swx, sizeof swx, ",\"cartridge\":\"%s\"", live[i].cart == 2 ? "colour" : "black");
         // W-1090: an AppleTalk ImageWriter's ribbon, said only once its card has.
         if (r->kind == PR_KIND_AT_IMAGEWRITER && (live[i].ribbon == 1 || live[i].ribbon == 2))
             snprintf(swx, sizeof swx, ",\"ribbon\":\"%s\"", live[i].ribbon == 2 ? "colour" : "black");
+        if (pr_has_dark(r->kind)) {
+            size_t n = strlen(swx);
+            snprintf(swx + n, sizeof swx - n, ",\"dark\":%s", pr_dark(r) ? "true" : "false");
+        }
         // and the fault it holds, for the page to name in its own words, said only while it has one
         static const char *const faults[] = { "", "paper", "jam", "cartridge", "cartridge-jam",
                                               "ink", "cover", "waste", "other" };

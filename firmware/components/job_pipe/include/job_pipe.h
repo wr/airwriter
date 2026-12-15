@@ -87,6 +87,9 @@ void      job_pipe_set_screen(ht_algo_t dither, int gain);
 void      job_pipe_set_top_margin(int top);
 // The next ImageWriter job's print quality (imagewriter.h iw_quality_t), set before its begin.
 void      job_pipe_set_quality(int quality);
+// The port ImageWriter's Darkness for its next job (ripjob_cfg_t.dark), set before its begin.
+// Another ImageWriter's comes with its target.
+void      job_pipe_set_dark(int dark);
 
 // Starts the pipeline task for one document. `continuous`: the job asked for the
 // ImageWriter's continuous roll (W-1173, printer_caps_wants_roll; ripjob_cfg_t).

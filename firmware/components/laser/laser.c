@@ -64,7 +64,7 @@ typedef struct {
     uint8_t     name[NBP_NAME_MAX + 1];
     char        name_utf8[3 * NBP_NAME_MAX + 1];
     char        dither[12];
-    uint8_t     gain, have_info;
+    uint8_t     gain, dark, have_info;
     lw_info_t   info;
     lw_caps_t   caps;
     uint8_t     raw_status[256];    // its last status as it sent it (Pascal, MacRoman)
@@ -366,6 +366,7 @@ void laser_set_targets(const laser_target_t *in, int n)
         nbp_utf8(g->name_utf8, sizeof g->name_utf8, g->name);
         snprintf(g->dither, sizeof g->dither, "%s", in[k].dither[0] ? in[k].dither : "atkinson");
         g->gain = in[k].gain;
+        g->dark = in[k].dark;
         g->have_info = in[k].have_info;
         g->info = in[k].info;
         if (g->have_info) lw_caps_fill(&g->caps, &g->info);
@@ -1065,7 +1066,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
              (iw || (g->kind == LASER_KIND_LW && g->have_info));
     ps_cfg_t pc = { .out = spool_write };
     ht_algo_t algo = HT_ATKINSON;
-    int gain = 0;
+    int gain = 0, dark = 0;
     int ribbon = iw ? lwc_iw_ribbon(&s_core, ti) : -1;
     if (ok) {
         if (!iw) {
@@ -1075,6 +1076,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
         }
         if (ht_algo_from_name(g->dither, &algo)) algo = HT_ATKINSON;
         gain = g->gain;
+        dark = g->dark;
         s_job_id = id;
         s_job_slot = g->slot;
         s_status_id = s_open_id = id;
@@ -1147,8 +1149,8 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
              raw ? "as it is" : iw ? "an ImageWriter's" : pc.binary ? "binary" : "hex");
     if (raw) return 0;
     if (iw) {
-        *t = (job_pipe_target_t){ .iw = 1, .dither = algo, .gain = gain, .colour = ribbon == 1,
-                                  .prn = iw_out };
+        *t = (job_pipe_target_t){ .iw = 1, .dither = algo, .gain = gain, .dark = dark,
+                                  .colour = ribbon == 1, .prn = iw_out };
         return 0;
     }
     // Its own copy, made above: the list may give the targets again while the rip runs.
@@ -1202,7 +1204,7 @@ int laser_iw_test_page(int id, const tp_info_t *info, int top_margin)
     // W-1090: the page every printer prints, through the strips a phone's page goes through,
     // as the port's ImageWriter prints it (main.c's test_page_task).
     iw_stage_t ist;
-    iw_stage_init(&ist, iw_out, NULL, info->geom->colour, top_margin);
+    iw_stage_init(&ist, iw_out, NULL, info->geom->colour, top_margin, tg.dark);
     rip_stage_t st;
     iw_stage(&ist, &st);
     tp_info_t tpi = *info;

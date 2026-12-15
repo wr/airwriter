@@ -329,6 +329,7 @@ static int targets_fill(void)
         memcpy(t->name, r->nbp, sizeof t->name);
         snprintf(t->dither, sizeof t->dither, "%s", r->dither);
         t->gain = r->gain;
+        t->dark = (uint8_t)pr_dark(r);
         t->have_info = r->identified && r->kind == PR_KIND_LASERWRITER;
         t->info = r->lw;
     }
@@ -1069,6 +1070,16 @@ int printers_record_screen(int id, char *dither, size_t cap, int *gain)
     }
     unlock();
     return r ? 0 : -1;
+}
+
+int printers_record_dark(int id)
+{
+    if (!s_started) return 0;
+    lock();
+    const pr_rec_t *r = pr_get(s_l, id);
+    int dark = r && r->where == PR_WHERE_PORT && pr_dark(r);
+    unlock();
+    return dark;
 }
 
 // W-1116: an ImageWriter job's gate (pr_job_gate) on what its own ESC ? and plain questions

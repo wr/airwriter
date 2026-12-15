@@ -66,6 +66,7 @@ typedef struct {
     uint8_t   name[33];           // NBP, Pascal, MacRoman
     char      dither[12];
     uint8_t   gain;
+    uint8_t   dark;               // an ImageWriter's Darkness (imagewriter.h iw_set_dark)
     uint8_t   have_info;          // a LaserWriter's query answers (or the defaults)
     lw_info_t info;
 } laser_target_t;

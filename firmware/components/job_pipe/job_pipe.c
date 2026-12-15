@@ -71,6 +71,7 @@ static char s_name[64];
 static job_pipe_target_t s_target;    // this job's printer, when not the ImageWriter
 static int s_has_target;
 static int s_quality;             // this job's print quality (iw_quality_t)
+static int s_dark;                // the port ImageWriter's Darkness, for its job
 static int s_continuous;          // W-1173: this job asked for the roll (ripjob_cfg_t)
 static job_pipe_prn_t    s_prn_to;    // who gets this job's printer bytes
 // W-1141: a buffered job's page ends, noted by the rip and read by the printer task, and the
@@ -207,6 +208,7 @@ static void pipe_task(void *arg)
             .top_margin = s_cfg.top_margin,
             .continuous = s_continuous,
             .quality = s_quality,
+            .dark    = s_dark,
             .page_done = page_ended,
             .log     = pipe_log,
             .clock_us = rip_clock_us,
@@ -323,6 +325,11 @@ void job_pipe_set_screen(ht_algo_t dither, int gain)
 void job_pipe_set_quality(int quality)
 {
     s_quality = quality;
+}
+
+void job_pipe_set_dark(int dark)
+{
+    s_dark = dark;
 }
 
 void job_pipe_set_top_margin(int top)

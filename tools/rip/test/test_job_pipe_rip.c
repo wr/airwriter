@@ -94,6 +94,16 @@ int main(void)
     CHECK_EQ_INT(iw.gain, 10);
     CHECK(iw.caps == NULL && iw.stage == NULL);
 
+    // Darkness is the printer's: the port's own comes with the base, another ImageWriter's with
+    // its target, whatever the port's was, and no other printer has any.
+    base.dark = 1;
+    CHECK_EQ_INT(job_pipe_rip_cfg(base, ask_colour, NULL, NULL).dark, 1);
+    job_pipe_target_t card = { .iw = 1, .dither = HT_ATKINSON };
+    CHECK_EQ_INT(job_pipe_rip_cfg(base, ask_colour, NULL, &card).dark, 0);
+    base.dark = 0;
+    card.dark = 1;
+    CHECK_EQ_INT(job_pipe_rip_cfg(base, ask_colour, NULL, &card).dark, 1);
+
     // No colour_ok: gray, and nothing asked.
     g_asked = 0;
     ripjob_cfg_t gray = job_pipe_rip_cfg(base, NULL, NULL, NULL);
@@ -105,7 +115,10 @@ int main(void)
     static const rip_stage_t stage = { stage_begin, stage_row, stage_end, NULL, NULL, NULL };
     job_pipe_target_t t = { .caps = &caps, .stage = &stage, .dither = HT_BLUENOISE, .gain = 0 };
     g_asked = 0;
+    base.dark = 1;
     ripjob_cfg_t lw = job_pipe_rip_cfg(base, ask_colour, NULL, &t);
+    base.dark = 0;
+    CHECK_EQ_INT(lw.dark, 0);
     CHECK_EQ_INT(g_asked, 0);
     CHECK_EQ_INT(lw.colour, 0);
     CHECK_EQ_INT(lw.top_margin, 0);

@@ -1208,7 +1208,11 @@ static esp_err_t doc_begin(void *ctx, const char *format, const char *name,
     // W-1269: the job's own print-quality decides how the page is put on paper.
     int q = iw_quality_of_ipp(opts ? opts->quality : 0);
     job_pipe_set_quality(q);
-    ESP_LOGI(TAG, "print quality %s (the job asked %d)", quality_name(q), opts ? opts->quality : 0);
+    // Darkness is the printer's own, whatever the job asked.
+    int dark = printers_record_dark(s_port_job_record);
+    job_pipe_set_dark(dark);
+    ESP_LOGI(TAG, "print quality %s (the job asked %d)%s", quality_name(q), opts ? opts->quality : 0,
+             dark ? ", dark" : "");
     esp_err_t err = job_pipe_begin(name, roll);
     s_job_pipe_ok = (err == ESP_OK);
     return err;
@@ -1496,8 +1500,8 @@ static esp_err_t laser_doc_begin(void *ctx, const char *format, const char *name
                                                        opts->media_roll);
         int q = iw_quality_of_ipp(opts ? opts->quality : 0);
         job_pipe_set_quality(q);
-        ESP_LOGI(TAG, "an ImageWriter's job, print quality %s%s", quality_name(q),
-                 t.continuous ? ", continuous paper" : "");
+        ESP_LOGI(TAG, "an ImageWriter's job, print quality %s%s%s", quality_name(q),
+                 t.dark ? ", dark" : "", t.continuous ? ", continuous paper" : "");
     }
     esp_err_t err = job_pipe_begin_to(name, &t);
     s_laser_pipe_ok = err == ESP_OK;
@@ -3351,7 +3355,8 @@ static void test_page_task(void *arg)
     info.geom = &geom;
     info.stop = test_page_stop;
     iw_stage_t ist;
-    iw_stage_init(&ist, test_page_out, NULL, geom.colour, s_set.top_margin < -144 ? -144 : s_set.top_margin);
+    iw_stage_init(&ist, test_page_out, NULL, geom.colour, s_set.top_margin < -144 ? -144 : s_set.top_margin,
+                  printers_record_dark(id));
     rip_stage_t st;
     iw_stage(&ist, &st);
     size_t heap0 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);

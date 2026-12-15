@@ -11,6 +11,7 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
     if (t->iw) {                                   // W-1090: the ImageWriter's rip, elsewhere
         base.dither = t->dither;
         base.gain   = t->gain;
+        base.dark   = t->dark;
         base.colour = t->colour_ok ? t->colour_ok(t->colour_ctx) : t->colour;
         return base;
     }
@@ -18,6 +19,7 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
     base.stage      = t->stage;
     base.dither     = t->dither;
     base.gain       = t->gain;
+    base.dark       = 0;                           // the ImageWriter's
     base.colour     = t->colour_ok ? t->colour_ok(t->colour_ctx) : t->colour;
     base.tone       = t->tone;
     base.lineart    = t->lineart;

@@ -87,8 +87,8 @@ let dither='atkinson', ribbon='';
    LaserWriter's ('qd') or a PostScript one's ('lw'). The port's ImageWriter's ribbon and gain
    come from the status; the others' ink, gain and, for a StyleWriter, which of Apple's curves
    its model takes (cs: the Color 2200, 2400 and 2500) from the printer's record, an AppleTalk
-   ImageWriter's (at, W-1090) included. */
-let SAMPLE={fam:'iw',colour:false,gain:0,cs:false,at:false};
+   ImageWriter's (at, W-1090) included. dark: an ImageWriter strikes its black dots twice. */
+let SAMPLE={fam:'iw',colour:false,gain:0,cs:false,at:false,dark:false};
 const MODES={
  atkinson:{name:'atkinson',title:'Atkinson',
   body:['Bill Atkinson wrote this dither at Apple in','1984, for MacPaint on the first Macintosh.',
@@ -443,7 +443,7 @@ function render(){
     if(avoid)for(let i=0;i<W*H;i++)avoid[i]|=bits[i];
   }
   const inks=iw?INKS:fam==='sw'?SW_INKS:[,,,TONER];
-  press(planes,W,H,colour?inks:[inks[3]],PRESS[fam],cv,dpr);
+  press(planes,W,H,colour?inks:[inks[3]],PRESS[fam],cv,dpr,iw&&SAMPLE.dark);
 }
 /* How each printer's dot lands: its size in screen pixels, its radius, how unevenly it inks,
    how far a colour pass strays, and the paper. An inkjet's drop spreads a little past its
@@ -459,7 +459,7 @@ PRESS.qd=PRESS.lw={dw:1,dh:1,r:.6,dens:.05,stray:0,paper:[253,253,251]};
    faint ribbing, and a tone is smoother than its bits. The ribbon never
    gives quite the same ink twice, each colour pass lands a hair off the
    last, and the paper is not quite white. */
-function press(planes,W,H,inks,o,cv,dpr){
+function press(planes,W,H,inks,o,cv,dpr,dark){
   const PAPER=o.paper, dw=o.dw, dh=o.dh, Wd=W*dw, Hd=H*dh;
   const r=o.r, R=Math.ceil(r+1), kw=dw+2*R, kh=dh+2*R;
   const n=planes.length;
@@ -481,7 +481,8 @@ function press(planes,W,H,inks,o,cv,dpr){
     const bits=planes[k];
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
       if(!bits[y*W+x]) continue;
-      const dens=1-o.dens*Math.random(), x0=x*dw-R, y0=y*dh-R;
+      // Dark strikes black, the last plane, twice: the second fills in what the first left light
+      const dens=1-o.dens*Math.random()+(dark&&k===n-1?1-o.dens*Math.random():0), x0=x*dw-R, y0=y*dh-R;
       for(let j=0;j<kh;j++){const py=y0+j; if(py<0||py>=Hd) continue;
         for(let i=0;i<kw;i++){const qx=x0+i; if(qx<0||qx>=Wd) continue;
           cov[py*Wd+qx]+=kern[j*kw+i]*dens;}}
@@ -1128,9 +1129,13 @@ function pdDraw(){
   screenList(sw||qd);                               // W-1103: Apple's screen is a StyleWriter's or a 300's
   if(document.activeElement!==$('screen')&&p.dither&&p.dither!==$('screen').value)
     $('screen').value=p.dither;
+  // an ImageWriter's, port or AppleTalk; a board from before Darkness gives none
+  $('dk-row').classList.toggle('hide',typeof p.dark!=='boolean');
+  if(document.activeElement!==$('dark')) $('dark').value=p.dark?'dark':'normal';
   // the sample is this printer's dots: its family, its ink and its gain
   { const smp={fam:iw||atiw?'iw':sw?'sw':qd?'qd':'lw',colour:sw&&cart==='colour'||atiw&&p.ribbon==='colour',
-               gain:+p.gain||0,cs:/^Color StyleWriter 2[245]00$/.test(p.model),at:atiw}, d=$('screen').value||dither;
+               gain:+p.gain||0,cs:/^Color StyleWriter 2[245]00$/.test(p.model),at:atiw,
+               dark:(iw||atiw)&&$('dark').value==='dark'}, d=$('screen').value||dither;
     if(d!==dither||JSON.stringify(smp)!==JSON.stringify(SAMPLE)){ dither=d; SAMPLE=smp; render(); } }
   $('pd-cable').classList.toggle('hide',!port||S.pic===false);
   // W-1103: one cleaning of the print head, a card of its own; the original StyleWriter has none
@@ -1267,6 +1272,11 @@ $('pstart').onchange=async()=>{
 $('screen').onchange=()=>{
   dither=$('screen').value; render();
   prPost({id:sel,dither:$('screen').value},'Saved.');
+};
+$('dark').onchange=async()=>{
+  const on=$('dark').value==='dark';
+  SAMPLE.dark=on; render();
+  if(!await prPost({id:sel,dark:on},'Saved.')){ $('dark').value=on?'normal':'dark'; SAMPLE.dark=!on; render(); }
 };
 $('pd-remove').onclick=()=>{ const p=prById(sel); if(!p) return; $('rm-name').textContent=p.name; $('d-remove').showModal(); };
 $('rm-go').onclick=async()=>{ const id=sel; $('d-remove').close(); if(await prPost({id:id,remove:true},null,'prs-say')) prOpen(null); };

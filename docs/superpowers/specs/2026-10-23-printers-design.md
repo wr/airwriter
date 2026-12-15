@@ -36,6 +36,10 @@ once. Its first word with the printer ready sets the ribbon, and colour counts a
 black after colour waits 15 s. Idle on a cable, a printer of either kind is offline after three
 unanswered asks a second apart, 3 to 8 s after it is unplugged, not 30 s (SPEC §3.14).
 
+**Amended 2026-12-14** by `W-1286 ImageWriter: a Darkness setting that strikes black twice`: an
+ImageWriter's detail, port or AppleTalk, has Darkness (Normal, Dark) under Halftone, kept with
+its record (SPEC §3.8, §3.15).
+
 **Amended 2026-12-04** by `W-1245 Settings page: every printer shows a halftone sample, and the
 sample is the test page's picture`: "Halftone with its printed sample" below holds for every
 kind of printer, where the page had drawn the sample for ImageWriters only (settings-redesign
