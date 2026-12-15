@@ -44,7 +44,8 @@ static const char *TAG = "laser";
 // from internal RAM, which the handshake's AES needs too (board 1, W-1088: it
 // failed once at boot). Each look sends its three types this far apart, and
 // all of them again LOOK_AGAIN_MS later: a lookup is one broadcast, and a
-// cable can lose it.
+// cable can lose it. The cables' own looks (lwc_want_t's look_cable), every
+// LW_CABLE_LOOK_MS, send the three once: the next is seconds away.
 #define LOOK_STEP_MS  300
 #define LOOK_AGAIN_MS 1500
 
@@ -796,22 +797,23 @@ static void push_states(uint64_t now)
     }
 }
 
-// A look's lookups, one type at a time (the laser task's).
-static void look_step(int *step, uint64_t *at, uint64_t now)
+// A look's lookups, one type at a time (the laser task's); cable_only, the
+// cables' own look: on the cables alone, and the three once.
+static void look_step(int *step, uint64_t *at, int cable_only, uint64_t now)
 {
     static const char *const types[] = { "AirWriter", "LaserWriter", "ImageWriter" };
     if (!*step || now < *at) return;
     // AirWriters first: a printer another AirWriter relays answers from its node.
     localtalk_lookup(types[(*step - 1) % 3]);
-    ethertalk_lookup(types[(*step - 1) % 3]);
+    if (!cable_only) ethertalk_lookup(types[(*step - 1) % 3]);
     *at = now + (*step == 3 ? LOOK_AGAIN_MS : LOOK_STEP_MS);
-    *step = *step < 6 ? *step + 1 : 0;
+    *step = *step < (cable_only ? 3 : 6) ? *step + 1 : 0;
 }
 
 static void laser_task(void *arg)
 {
     (void)arg;
-    int step = 0;
+    int step = 0, cable_only = 0;
     uint64_t step_at = 0;
     if (s_cfg.first_look_ms) vTaskDelay(pdMS_TO_TICKS(s_cfg.first_look_ms));
     for (;;) {
@@ -872,11 +874,12 @@ static void laser_task(void *arg)
         unlock();
 
         links();
-        if (w.look) {
+        if (w.look || (w.look_cable && !step)) {   // a cable look never cuts a whole one short
             step = 1;
             step_at = now;
+            cable_only = !w.look;
         }
-        look_step(&step, &step_at, now);
+        look_step(&step, &step_at, cable_only, now);
         if (tell) {
             ESP_LOGI(TAG, "heard a %s on the %s",
                      tell_type[1] == 'I' ? "ImageWriter" : "LaserWriter", link_name(tell_link));
@@ -886,8 +889,14 @@ static void laser_task(void *arg)
             xSemaphoreTake(s_client_mx, portMAX_DELAY);
             // The client moves to ask another only while it has no connection.
             if (s_use == USE_NONE) ride(status_link);
-            if (status_link == s_pc_link) call(OP_STATUS, &status_r, 0);
+            int sent = status_link == s_pc_link && !call(OP_STATUS, &status_r, 0);
+            int counts = sent && s_use == USE_NONE;  // a query open may keep its printer quiet
             xSemaphoreGive(s_client_mx);
+            if (!counts) {
+                lock();
+                lwc_not_asked(&s_core, w.status_ti);
+                unlock();
+            }
         }
         if (s_use == USE_NONE && job_link >= 0) {
             xSemaphoreTake(s_client_mx, portMAX_DELAY);
@@ -1343,9 +1352,10 @@ void laser_json(char *buf, size_t cap)
         esc(e_name, sizeof e_name, name);
         uint64_t at = s_core.check_look_at;
         k += (size_t)snprintf(buf + k, cap - k,
-            "],\"looks\":%lu,\"checks\":{\"n\":%lu,\"looks\":%lu,\"dropped\":%lu,\"last\":\"%s\","
-            "\"link\":\"%s\",\"look_in_ms\":%ld",
-            (unsigned long)s_core.looks, (unsigned long)s_core.checks.n,
+            "],\"looks\":%lu,\"cable_looks\":%lu,\"checks\":{\"n\":%lu,\"looks\":%lu,"
+            "\"dropped\":%lu,\"last\":\"%s\",\"link\":\"%s\",\"look_in_ms\":%ld",
+            (unsigned long)s_core.looks, (unsigned long)s_core.cable_looks,
+            (unsigned long)s_core.checks.n,
             (unsigned long)s_core.checks.looks, (unsigned long)s_core.checks.dropped, e_name,
             link_name(s_core.checks.link), at ? (long)(at > now ? at - now : 0) : -1L);
     }

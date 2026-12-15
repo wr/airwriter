@@ -75,15 +75,32 @@ static void reset_target(lwc_target_t *t)
     t->status[0] = '\0';
     lw_status_map(NULL, &t->st);
     t->iw_word = -1;
-    t->iw_ribbon = t->iw_ribbon_next = -1;
+    t->iw_ribbon = -1;
     t->iw_ribbon_since = 0;
+    t->ask_now = t->missed = 0;
 }
 
 static void answered(lwc_t *c, int ti, uint64_t now)
 {
     lwc_target_t *t = &c->t[ti];
     t->answered = now ? now : 1;
+    t->missed = 0;
+    // An ImageWriter back is asked its word at once: the word is its ribbon. lwc_status's own
+    // answer clears it. A LaserWriter's query goes first, its status a round later.
+    if (!t->online && t->kind == LWC_KIND_IW) t->ask_now = 1;
+    else if (!t->online) t->asked = t->answered;
     t->online = 1;
+}
+
+// Whether ti's silence is told in seconds: an idle printer on a cable, with no job of ours
+// anywhere. An ImageWriter's card answered every one of 719 asks on board 1 (2026-12-14).
+static int missed_soon(const lwc_t *c, int ti)
+{
+    const lwc_target_t *t = &c->t[ti];
+    if (!t->online || t->st.busy) return 0;
+    for (int i = 0; i < LWC_TARGETS; i++) if (c->t[i].used && c->t[i].printing) return 0;
+    int h = heard_of(c, ti);
+    return h >= 0 && is_cable(c->heard[h].link);
 }
 
 void lwc_targets(lwc_t *c, const lwc_target_in_t *in, int n, uint64_t now)
@@ -251,9 +268,10 @@ static void iw_state(uint16_t w, lw_state_t *st, const char **words)
     st->stopped = strcmp(st->reason, "none") != 0;
 }
 
-// W-1090: a word's ribbon counts toward the one offered only with the printer ready (busy and
-// active are ready), and becomes it once said for LWC_RIBBON_MS; a word with the offered ribbon,
-// or a printer not ready, starts the count again.
+// W-1090: a word's ribbon counts only with the printer ready (busy and active are ready). The
+// first ready word's is the ribbon, and colour is at once: the sensor sees only a colour
+// cartridge. Black after colour (a black ribbon, or none) is the ribbon once said for
+// LWC_RIBBON_MS; a colour word, or a printer not ready, starts that count again.
 static void iw_ribbon_seen(lwc_target_t *t, uint16_t w, uint64_t now)
 {
     int ready = !(w & (LT_IW_OFFLINE | LT_IW_COVER | LT_IW_FAULT | LT_IW_JAM | LT_IW_PAPER_OUT));
@@ -261,8 +279,10 @@ static void iw_ribbon_seen(lwc_target_t *t, uint16_t w, uint64_t now)
     if (!now) now = 1;
     if (!ready || r == t->iw_ribbon) {
         t->iw_ribbon_since = 0;
-    } else if (!t->iw_ribbon_since || r != t->iw_ribbon_next) {
-        t->iw_ribbon_next = r;
+    } else if (t->iw_ribbon < 0 || r == 1) {
+        t->iw_ribbon = r;
+        t->iw_ribbon_since = 0;
+    } else if (!t->iw_ribbon_since) {
         t->iw_ribbon_since = now;
     } else if (now - t->iw_ribbon_since >= LWC_RIBBON_MS) {
         t->iw_ribbon = r;
@@ -289,6 +309,12 @@ void lwc_status(lwc_t *c, int ti, const uint8_t *p, uint64_t now)
     int h = heard_of(c, ti);
     if (h >= 0) c->heard[h].heard = now ? now : 1;
     answered(c, ti, now);
+    t->ask_now = 0;                                   // this was its answer
+}
+
+void lwc_not_asked(lwc_t *c, int ti)
+{
+    if (ti >= 0 && ti < LWC_TARGETS) c->t[ti].missed = 0;
 }
 
 int32_t lwc_iw_word(const lwc_t *c, int ti)
@@ -323,7 +349,7 @@ void lwc_job(lwc_t *c, int ti, int printing)
 
 lwc_want_t lwc_tick(lwc_t *c, uint64_t now)
 {
-    lwc_want_t w = { 0, LWC_NONE, LWC_NONE, LWC_NONE, 0 };
+    lwc_want_t w = { .status_ti = LWC_NONE, .query_ti = LWC_NONE, .tell = LWC_NONE };
     for (int i = 0; i < LW_HEARD_MAX; i++)
         if (c->heard[i].used && since(now, c->heard[i].heard) >= LW_FORGET_MS) c->heard[i].used = 0;
     for (int i = 0; i < LWC_AW_MAX; i++)
@@ -339,6 +365,16 @@ lwc_want_t lwc_tick(lwc_t *c, uint64_t now)
         c->looks++;
         c->look_due = 0;
         c->looked = now;
+        c->cable_looked = now;
+    } else if (since(now, c->cable_looked) >= LW_CABLE_LOOK_MS) {
+        // The cables alone in between, but not into a job: its printer is answering already.
+        int printing = 0;
+        for (int ti = 0; ti < LWC_TARGETS; ti++) printing |= c->t[ti].used && c->t[ti].printing;
+        if (!printing) {
+            w.look_cable = 1;
+            c->cable_looks++;
+            c->cable_looked = now;
+        }
     }
 
     for (int i = 0; i < LW_HEARD_MAX; i++) {
@@ -357,7 +393,9 @@ lwc_want_t lwc_tick(lwc_t *c, uint64_t now)
 
     for (int ti = 0; ti < LWC_TARGETS; ti++) {
         lwc_target_t *t = &c->t[ti];
-        if (t->used && t->online && since(now, t->answered) >= LW_GONE_MS) {
+        if (!t->used || !t->online) continue;
+        if (since(now, t->answered) >= LW_GONE_MS ||
+            (t->missed >= LW_MISSES && since(now, t->asked) >= LW_MISS_MS && missed_soon(c, ti))) {
             t->online = 0;                            // gone: query again when it is back
             t->queried = 0;
             t->fails = 0;
@@ -365,14 +403,22 @@ lwc_want_t lwc_tick(lwc_t *c, uint64_t now)
         }
     }
 
-    // Status, one printer a tick, each in turn.
-    for (int k = 0; k < LWC_TARGETS; k++) {
+    // Status, one printer a tick, each in turn, by when it was last asked: a look's answer
+    // every 5 s must not put it off (board 1, W-1283: 2 asks a minute). The PAP client takes
+    // only its latest ask's answer, so each has LW_ANSWER_MS before the next printer's.
+    int waiting = 0;
+    for (int ti = 0; ti < LWC_TARGETS; ti++)
+        waiting |= c->t[ti].used && c->t[ti].missed && since(now, c->t[ti].asked) < LW_ANSWER_MS;
+    for (int k = 0; k < LWC_TARGETS && !waiting; k++) {
         int ti = (c->next + k) % LWC_TARGETS;
         lwc_target_t *t = &c->t[ti];
         if (!t->used || heard_of(c, ti) < 0) continue;
         uint32_t ev = t->printing ? LW_STATUS_JOB_MS : LW_STATUS_MS;
-        if (since(now, t->asked) < ev || since(now, t->answered) < ev) continue;
+        if (t->missed && missed_soon(c, ti)) ev = LW_MISS_MS;
+        if (!t->ask_now && since(now, t->asked) < ev) continue;
+        t->ask_now = 0;
         t->asked = now ? now : 1;
+        if (t->missed < 255) t->missed++;
         w.status_ti = (uint8_t)ti;
         c->next = (uint8_t)((ti + 1) % LWC_TARGETS);
         break;

@@ -450,7 +450,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   1), about 1 KB/s: the test page takes about 90 s. It sends its own EOF straight after ours.
 - **The card's 0x80 is the printer's colour-cartridge sensor, read only while selected.** A
   black ribbon and no ribbon both read clear: lift the colour ribbon out and press SELECT and
-  it reads black until the ribbon is back and SELECT pressed again. `lwc_iw_ribbon` waits 15 s.
+  it reads black until the ribbon is back and SELECT pressed again. `lwc_iw_ribbon` takes
+  colour at once and waits 15 s for black after colour.
   On board 1 paper out read only as off line (0x08); 0x20 never showed.
 - **The bench Mac's 8.1 install had no AppleTalk ImageWriter driver**, and the plain
   "ImageWriter" Chooser driver is serial only.
@@ -737,6 +738,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   (TashTalk passes other nodes' ENQs; `/api/lt` counts them in `frames`, not `heard`), then
   looks up its own name five times 2 s apart, and answers lookups only after that. Look after
   the last check (W-1098), not at the first sign of it.
+- **A printer whose LocalTalk cable is plugged in while it is on says nothing.** Switched on, it
+  sends ENQs and checks its name (the Option Card: about 10 s of ENQs, then nine checks); a
+  cable plugged in sends nothing, so only a look finds it. The cables' own 5 s looks (W-1283)
+  are what make that seconds.
+- **A look's answer is not a status.** Timing SendStatus from a printer's last answer of any
+  kind let the 5 s looks starve it: board 1 sent 2 asks a minute, not 12, so paper out and
+  SELECT came late. `lwc_tick` times it from the last ask.
 - **The preview server's port 8079 may be another session's.** `preview.py --port` runs one of
   your own.
 

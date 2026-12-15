@@ -28,6 +28,14 @@ SELECT" either way; and the colour bit is a sensor read only while the printer i
 clear with no ribbon, so the ribbon offered changes only after 15 s of the other. The card
 reads with flow quantum 1 and sends its own EOF.
 
+**Amended 2026-12-14** by `W-1283 An AppleTalk printer plugged in shows up within seconds, an
+ImageWriter with its colour ribbon`: between the looks below, the cables alone are looked on
+every 5 s (not while a printer prints), since a printer whose LocalTalk cable is plugged in
+while it is on says nothing until asked. An ImageWriter that comes back is asked its status at
+once. Its first word with the printer ready sets the ribbon, and colour counts at once; only
+black after colour waits 15 s. Idle on a cable, a printer of either kind is offline after three
+unanswered asks a second apart, 3 to 8 s after it is unplugged, not 30 s (SPEC §3.14).
+
 **Amended 2026-12-04** by `W-1245 Settings page: every printer shows a halftone sample, and the
 sample is the test page's picture`: "Halftone with its printed sample" below holds for every
 kind of printer, where the page had drawn the sample for ImageWriters only (settings-redesign
@@ -163,7 +171,8 @@ updated board.
   particular the idle CTRL-X, the resync and `ESC ?` before jobs go only to a port printer whose
   kind is an ImageWriter.
 - **AppleTalk.** On every link that is running: an NBP lookup for `=:LaserWriter@*` and
-  `=:ImageWriter@*` at boot, every 30 s for the first 5 minutes, then every 5 minutes, and at
+  `=:ImageWriter@*` at boot, every 30 s for the first 5 minutes, then every 5 minutes (and on
+  the cables alone every 5 s in between, W-1283), and at
   once when the Printers section is open. A LaserWriter gets W-1082's query job to identify it
   and learn its paper and binary support. An `ImageWriter`-type node that is another AirWriter
   (its NBP name matches the box's own, or it answers a status that says AirWriter) is skipped.
