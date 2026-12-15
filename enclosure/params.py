@@ -140,9 +140,6 @@ the strain."""
 
 # --- fasteners -------------------------------------------------------------
 
-SCREW_CLEAR_D = 2.80
-"""M2.5 clearance through the lattice's posts. The tray's is TRAY_SCREW_CLEAR_D."""
-
 TRAY_SCREW_CLEAR_D = 3.40
 """The screw's bore up through the tray's floor and boss. At 2.80 it printed
 tight enough that the M2.5 screw's thread (2.5 across) cut into it, so the
@@ -151,6 +148,10 @@ PETG-CF): a printed bore comes out at least 0.30 under its drawn size. 3.40
 is ISO 273's coarse clearance for M2.5 (3.10) plus that. A loose bore costs
 nothing here: the pocket locates the board, and the screw threads into the
 panel's standoff or the LC's insert above. It leaves the boss a 1.30 wall."""
+
+SCREW_CLEAR_D = TRAY_SCREW_CLEAR_D
+"""The screw's bore through the lattice's posts. 2.80 until 2026-12-15, when the
+screws bit into the printed posts as they had the tray's bosses (Wells)."""
 
 SCREW_HEAD_D = 5.00
 """Counterbore for an M2.5 pan head, in the floor's underside."""
@@ -486,9 +487,6 @@ LATTICE_INSET = 0.25
 """Lattice outline inside the board outline; with POCKET_CLEAR that is 0.55
 to the tray walls."""
 
-CELL_R = 1.00
-"""Inner corner radius of each cell, as Wells's earlier lattice had."""
-
 POST_D = 8.00
 """Posts at H1-H4: a 0.80 wall round the standoff pocket."""
 
@@ -504,6 +502,11 @@ PART_TOP_CLEAR = 0.50
 
 D3_TUBE_CLEAR = 0.25
 """The power LED's tube: the panel's FR4 window plus this, inside."""
+
+D3_LIP_WALL = 0.50
+"""Least wall round the power LED's tube in the lip: one printed line and a
+little over. It was 0.10 at the case's corner until 2026-12-15, which no
+nozzle prints, and the slicer left a gap there (Wells)."""
 
 WEST_RAIL_X1 = 7.00
 EAST_RAIL_X0 = 50.00
