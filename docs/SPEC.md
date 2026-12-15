@@ -529,6 +529,26 @@ Reference p. 123): `ESC K n` (1 yellow, 2 magenta, 3 cyan, 0 black) when the ink
 with no ink only adds its LF. The page ends on black. With a black ribbon an sRGB page is
 turned to gray (Rec. 601 luma) and printed as above.*
 
+*Amended (2026-12-14, `W-1286 ImageWriter: a Darkness setting that strikes black twice`): black
+struck once is light, so an ImageWriter has a Darkness, Normal or Dark, on the port or on
+AppleTalk. Normal is the page as below, byte for byte. Dark (`iw_set_dark`, `iwc_set_dark`,
+`ripjob_cfg_t.dark`) strikes every black dot twice at any print quality: the head steps half a
+strip (`ESC T08`) as Best's does, and every pass prints all the black under it, not alternate
+dots, so the two strikes are two passes' and two pins' four apart. A strip's edge falls inside
+the other pass's strip, which spreads out the dark line where two strips meet. No pass comes
+before the page's first four rows, so the first pass strikes those again on the same spot. The
+colour inks print once: woven at Best, else whole, a strip every second step. The dots, the
+screens and the tone curves are Normal's. Up to twice the time; at Best about the same, which
+makes two passes already, and with a black ribbon Best and Normal are then the same stream. The
+record keeps it (3.15), a job and the test page take it, and a vintage Mac's own job is not
+changed.*
+
+*Chosen by eye on board 1's ImageWriter II with its colour ribbon: two strikes looked as good as
+three, better half a strip apart than on the same spot, whose solids kept a dark line every
+pass, and a second strike 1/144 in lower was not preferred. The test page (158,300 bytes, 167 s)
+and a photo over AirPrint at Best (280,758 bytes, 265 s) printed in Dark. Not yet on paper:
+Draft in Dark, a black ribbon, an ImageWriter on the printer port.*
+
 *Amended (2026-12-11, `W-1275 ImageWriter: colour photos print with more contrast`): the
 ribbon's tone curves aim halfway to MacPalette's, and a colour's black is measured for each
 hue.*
@@ -1107,9 +1127,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   waits until the card has said it for 15 s with the printer ready (`LWC_RIBBON_MS`,
   `lwc_iw_ribbon`), so a colour ribbon lifted out or swapped for another never turns colour off
   and on. A job is the port ImageWriter's rip
-  (`job_pipe_target_t.iw`: the record's screen and gain, the job's print quality, a roll as one
-  strip, the board's top margin) into laser's spool, sent by the PAP client as a LaserWriter's
-  page is. The card opens with flow quantum 1, one 512-byte packet per SendData, about 1 KB/s
+  (`job_pipe_target_t.iw`: the record's screen, gain and Darkness, the job's print quality, a
+  roll as one strip, the board's top margin) into laser's spool, sent by the PAP client as a
+  LaserWriter's page is. The card opens with flow quantum 1, one 512-byte packet per SendData, about 1 KB/s
   (the 2672-byte checker in about 10 s, the test page's 90,292 bytes in about 90 s), and sends
   its EOF straight after ours. Its test page is the ImageWriter's (`tp_iw_geom`,
   `laser_iw_test_page`), at the top margin but no higher than -1 in. Statistics count it as an
@@ -1375,11 +1395,16 @@ read back is a list made again). At most 8 records.
   StyleWriter its own driver is offered, by the name it is offered under) and `max_shared` (6);
   `swapped` is gone. `POST /api/printers` with `{"look":true}`, `{"add_port":"<model>"}`,
   `{"note":N, "dismiss":true}` or `{"id":N, "name", "shared", "model" ("none" for Something
-  else), "remove", "use_anyway", "dither", "gain", "clean"}`; 400 with a sentence for the page
+  else), "remove", "use_anyway", "dither", "gain", "dark", "clean"}`; 400 with a sentence for the page
   ("<model> is already in Printers." for `add_port` or `model` naming a model another port
   record has, "Something else is already in Printers." for `model` `none` while another port
   record is one, "You can share up to 6 printers." at the cap, W-1116). A StyleWriter's record
-  also carries `cartridge` and `fault` (3.16).
+  also carries `cartridge` and `fault` (3.16), an ImageWriter's `dark`.
+- **Darkness** (W-1286; 3.8). `dark`, an ImageWriter's only, port or AppleTalk: true for Dark.
+  It is bit 0x80 of the record's `ribbon` byte (`PR_IW_DARK`, `pr_dark`), which no firmware has
+  read since W-1088, so the stored form and `PR_BLOB_VER` are unchanged and an older firmware
+  prints Normal and keeps the bit. On the page it is **Darkness**, under Halftone, and the
+  sample strikes its black twice too.
 - **Reporting a problem** (`W-1154 Settings page: Report a Problem on every printer, and a line
   for printers not yet confirmed`). Every printer's detail has **Report a Problem…** beside Test
   Cable… and Remove Printer…, with Print Test Page under its Status box. Its sheet downloads the log (3.17) and opens

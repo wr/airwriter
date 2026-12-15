@@ -702,7 +702,7 @@ static void test_iw_stage_is_the_rips_strips(void)
                                  .colour = colour, .top_margin = margins[m] };
             CHECK_EQ_INT(rip(colour ? rgb_page : gray_page, colour ? cn : gn, &cfg), 0);
             iw_stage_t ist;
-            iw_stage_init(&ist, grow, &staged, colour, margins[m]);
+            iw_stage_init(&ist, grow, &staged, colour, margins[m], 0);
             rip_stage_t st;
             iw_stage(&ist, &st);
             cfg.out = NULL;

@@ -57,9 +57,12 @@ typedef struct {
     int                   lineart;
     // W-1090: an ImageWriter that is not the port's (one with the LocalTalk Option Card): the
     // ImageWriter's own rip, as a port job's (no caps or stage; its top margin, quality and
-    // line art), with this target's screen, gain and colour (`colour`, or colour_ok's), and its
-    // printer bytes through the ring to `prn`. caps, stage, tone, inkjet and lineart are unused.
+    // line art), with this target's screen, gain, darkness and colour (`colour`, or
+    // colour_ok's), and its printer bytes through the ring to `prn`. caps, stage, tone, inkjet
+    // and lineart are unused.
     int                   iw;
+    // That ImageWriter's Darkness (ripjob_cfg_t.dark); unused without `iw`.
+    int                   dark;
     // And whether the job asked for the continuous roll (job_pipe_begin's `continuous`).
     int                   continuous;
 } job_pipe_target_t;

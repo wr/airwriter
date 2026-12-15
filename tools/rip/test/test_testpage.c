@@ -1037,7 +1037,7 @@ static void test_imagewriter_page(void)
         tp_info_t info = info_for(&g);
         grow_t s = { 0 };
         iw_stage_t ist;
-        iw_stage_init(&ist, grow, &s, g.colour, -144);
+        iw_stage_init(&ist, grow, &s, g.colour, -144, 0);
         rip_stage_t st;
         iw_stage(&ist, &st);
         CHECK_EQ_INT(tp_page(&info, &st), TP_DONE);

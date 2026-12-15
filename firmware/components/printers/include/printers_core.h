@@ -91,7 +91,10 @@ typedef struct {
     char      dither[12];     // its halftone
     uint8_t   gain;
     int16_t   top_margin;     // ImageWriters, 1/144 in
-    uint8_t   ribbon;         // ImageWriters: iw_ribbon_t
+    // ImageWriters. Bits 0-1: the iw_ribbon_t a board from before W-1088 had stored (pr_migrate),
+    // which nothing reads. PR_IW_DARK: its Darkness is Dark (pr_dark). A firmware from before
+    // Darkness never reads this byte, so it prints such a record as it always did and keeps the bit.
+    uint8_t   ribbon;
     // W-1179: a port record's socket when its printer last answered (0 port 1, 1 port 2), read
     // only on a board with two printer sockets (pr_list_t.n_ports). It is the byte the layout
     // always padded here, stored as 0 by every firmware before it, so a board with one socket
@@ -106,6 +109,7 @@ typedef struct {
 // The stored form is these as they are in RAM. 284 on the host and the
 // board; a change is a new PR_BLOB_VER and a reader for the old one.
 _Static_assert(sizeof(pr_rec_t) == 284, "pr_rec_t is the stored record");
+#define PR_IW_DARK 0x80
 _Static_assert(offsetof(pr_rec_t, lw) == 172, "port took the padding byte, nothing else moved");
 
 // Notices are for what asks the person something. PR_NOTE_FOUND is never made
@@ -302,6 +306,11 @@ int  pr_use_anyway(pr_list_t *l, int id);                   // a LaserWriter tha
 void pr_dismiss(pr_list_t *l, int note);
 
 pr_rec_t       *pr_get(pr_list_t *l, int id);
+// Darkness (imagewriter.h iw_set_dark): an ImageWriter's, on the port or on AppleTalk, strikes
+// black twice. pr_has_dark: whether a record's kind has the setting. pr_dark: 1 for Dark, 0 for
+// Normal and for every other printer.
+int             pr_has_dark(int kind);
+int             pr_dark(const pr_rec_t *r);
 // The port's records (W-1116). pr_port: the oldest (first in r[]), the one a board had
 // before, fixed for the record's life. pr_port_current: the one on the port, whose model
 // answered last (heard_model), else the oldest. pr_port_of: the record with that model
@@ -481,9 +490,9 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
 // "ImageWriter II"|"ImageWriter LQ"|"ImageWriter"|a StyleWriter's name
 // (pr_model_name)}, {"note":N, "dismiss":true}, or {"id":N, then any
 // of "name":"...", "shared":bool, "model":(the same names)|"none",
-// "remove":true, "use_anyway":true, "dither":"...", "gain":0-45,
-// "start_page":bool, "clean":true}. 0 done; -1 with a sentence for the page in err
-// ("<model> is already in Printers." for add_port or model naming a model another port
+// "remove":true, "use_anyway":true, "dither":"...", "gain":0-45, "dark":bool (an
+// ImageWriter's Darkness), "start_page":bool, "clean":true}. 0 done; -1 with a sentence for
+// the page in err ("<model> is already in Printers." for add_port or model naming a model another port
 // record has, "Something else is already in Printers." for model "none" while another port
 // record is one, W-1116).
 // start_page (W-1099) changes nothing here: it is the printer's own, set by a

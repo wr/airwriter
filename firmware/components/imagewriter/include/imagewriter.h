@@ -28,7 +28,8 @@ typedef struct {
                              // next strip that prints: never after the page's
                              // last, and a blank strip costs only its LF
     int       quality;      // iw_quality_t, set before the page begins
-    uint32_t  pass;         // IW_Q_BEST: passes started on this page
+    int       dark;         // iw_set_dark, set before the page begins
+    uint32_t  pass;         // half a strip a step: passes started on this page
 } iw_t;
 
 // How a page is put on paper, set before its begin_page:
@@ -46,6 +47,13 @@ void iw_set_quality(iw_t *w, iw_quality_t q);
 // A job's IPP print-quality as a way to print: 3 draft, 5 high (Best), and 4 or none named
 // Normal. An iPhone names one on every job, high from Photos and normal from Mail.
 iw_quality_t iw_quality_of_ipp(int ipp_quality);
+// Darkness, a printer's own setting, at any quality: on, every black dot is struck twice. The
+// head steps half a strip as Best's does and each pass prints every black dot under it, so the
+// two strikes are two passes' and two pins' four apart: solid black comes out about twice as
+// dark, and a strip's edge, where the rows either side can touch or gap, falls inside the other
+// pass's strip. The page's first four rows, which no pass comes before, are struck twice by the
+// first. Twice the black passes; the colour inks print once, as they would without it.
+void iw_set_dark(iw_t *w, int on);
 
 void iw_init(iw_t *w, uint32_t width_dots, iw_out_fn out, void *ctx);
 void iw_begin_page(iw_t *w);
@@ -71,7 +79,8 @@ typedef struct {
     uint32_t  held_lf;  // LFs owed before the next strip that prints anything
     int       ink;      // the ink selected now; -1 before the page's first
     int       quality;  // iw_quality_t, set before the page begins
-    uint32_t  pass;     // IW_Q_BEST: passes started on this page
+    int       dark;     // iwc_set_dark, set before the page begins
+    uint32_t  pass;     // half a strip a step: passes started on this page
 } iwc_t;
 
 // As iw_*, with one 1bpp row per ink. A pass stops at its ink's last dot
@@ -81,6 +90,7 @@ typedef struct {
 // with black selected, so the stream leaves the printer as ESC c found it.
 void iwc_init(iwc_t *w, uint32_t width_dots, iw_out_fn out, void *ctx);
 void iwc_set_quality(iwc_t *w, iw_quality_t q);
+void iwc_set_dark(iwc_t *w, int on);
 void iwc_begin_page(iwc_t *w);
 void iwc_row(iwc_t *w, const uint8_t *const bits[IW_INKS]);
 void iwc_end_page(iwc_t *w);

@@ -15,12 +15,13 @@ typedef struct {
     void     *ctx;
     int       colour;              // rows come four inks at a time (ink_row), for the color ribbon
     int       top_margin;          // 1/144 in, as ripjob_cfg_t's
+    int       dark;                // the printer's Darkness, as ripjob_cfg_t's
     uint32_t  skip;                // the page's rows still to drop
     iw_t     *iw;                  // the page's writer, held from page_begin to page_end
     iwc_t    *iwc;
 } iw_stage_t;
 
-void iw_stage_init(iw_stage_t *s, iw_out_fn out, void *ctx, int colour, int top_margin);
+void iw_stage_init(iw_stage_t *s, iw_out_fn out, void *ctx, int colour, int top_margin, int dark);
 // The stage's functions over s: page_begin and page_end, and row (a gray page) or ink_row (colour).
 void iw_stage(iw_stage_t *s, rip_stage_t *st);
 // Frees what a page cut short left held. Takes a stage that holds nothing.

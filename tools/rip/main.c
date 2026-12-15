@@ -234,7 +234,8 @@ static tp_info_t tp_board1(const char *printer, ht_algo_t algo, int gain)
 /* The ImageWriter's test page (W-1140: the page every printer prints) for a ribbon, through the
  * strips a phone's page goes through, with the top margin as the board puts it on the page (no
  * more than the sheet's blank first inch dropped), for tools/iwview to draw. */
-static int print_testpage(const char *ribbon, const char *path, ht_algo_t algo, int gain, int top)
+static int print_testpage(const char *ribbon, const char *path, ht_algo_t algo, int gain, int top,
+                          int dark)
 {
     tp_geom_t g;
     tp_iw_geom("ImageWriter II", "icon", !strcmp(ribbon, "colour") ? IW_RIBBON_COLOUR
@@ -245,7 +246,7 @@ static int print_testpage(const char *ribbon, const char *path, ht_algo_t algo, 
     memset(&h, 0, sizeof h);
     if (!(h.stream = fopen(path, "wb"))) { perror(path); return 1; }
     iw_stage_t ist;
-    iw_stage_init(&ist, stream_out, &h, g.colour, top < -144 ? -144 : top);
+    iw_stage_init(&ist, stream_out, &h, g.colour, top < -144 ? -144 : top, dark);
     rip_stage_t st;
     iw_stage(&ist, &st);
     int rc = tp_page(&info, &st);
@@ -490,6 +491,7 @@ static void usage(void)
     fputs("usage: rip --in FILE [--out-stream FILE] [--out-preview FILE]\n"
           "           [--dither threshold|atkinson|floyd|bayer|bluenoise|apple] [--colour]\n"
           "           [--gain PERCENT] [--top-margin N] [--out-pbm FILE] [--times]\n"
+          "           [--quality draft|normal|best] [--dark]\n"
           "       rip --in FILE --printer laser [--paper letter|a4|legal] [--ps FILE] [--hex]\n"
           "       rip --in FILE --printer stylewriter --model original|ii|1200|1500|2200|2400|2500\n"
           "           [--cart black|colour] [--tone none] [--out-sw FILE] [--out-pbm FILE]\n"
@@ -497,9 +499,11 @@ static void usage(void)
           "           [--out-qd FILE]\n"
           "           [--out-qd-bits FILE] [--out-pbm FILE]\n"
           "       rip --testpage colour|black|unknown --out-stream FILE [--dither ...] [--gain ...]\n"
+          "           [--dark]\n"
           "       rip --sw-testpage black|colour --model M --out-sw FILE [--dither ...] [--gain ...]\n"
           "  --no-lineart  an ImageWriter page without its crisp text and thin lines (W-1178),\n"
           "             as the board printed it before\n"
+          "  --dark     every black dot struck twice, as a printer set to Dark prints it\n"
           "  --colour   print RGB pages in four inks, as with the colour ribbon in\n"
           "  --gain     dot gain at a 50%% tint the tone curve makes up for (default 0, off)\n"
           "  --times    log where each page's time went: read, scale, screen, second screen,\n"
@@ -549,6 +553,7 @@ int main(int argc, char **argv)
     const char *out_qd = NULL, *out_qd_bits = NULL, *source = "main";
     int sp_on = 0;
     int colour = 0, quality = 0, gain = 0, top = 0, hex = 0, times = 0, no_lineart = 0;
+    int dark = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--in") && i + 1 < argc)               in = argv[++i];
@@ -561,6 +566,7 @@ int main(int argc, char **argv)
             quality = !strcmp(q, "draft") ? IW_Q_DRAFT : !strcmp(q, "best") ? IW_Q_BEST : IW_Q_NORMAL;
         }
         else if (!strcmp(argv[i], "--no-lineart"))                   no_lineart = 1;
+        else if (!strcmp(argv[i], "--dark"))                         dark = 1;
         else if (!strcmp(argv[i], "--gain") && i + 1 < argc)        gain = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--testpage") && i + 1 < argc)    testpage = argv[++i];
         else if (!strcmp(argv[i], "--top-margin") && i + 1 < argc)  top = atoi(argv[++i]);
@@ -615,7 +621,7 @@ int main(int argc, char **argv)
                                              : printer && !strcmp(printer, "sel300") ? QD_SEL300 : QD_PLW300,
                                         algo, gain);
     if (ps_tp) return print_ps_testpage(ps_tp, algo, gain, hex);
-    if (testpage) return print_testpage(testpage, out_stream, algo, gain, top);
+    if (testpage) return print_testpage(testpage, out_stream, algo, gain, top, dark);
 
     FILE *f = fopen(in, "rb");
     if (!f) { perror(in); return 1; }
@@ -696,6 +702,7 @@ int main(int argc, char **argv)
         .gain     = gain,
         .colour   = colour,
         .quality  = quality,
+        .dark     = dark,
         // W-1178: an ImageWriter's page has crisp text and lines, faint hairlines included, as
         // the board's job_pipe gives it; the other printers' set their own below.
         .lineart  = !no_lineart && !laser,

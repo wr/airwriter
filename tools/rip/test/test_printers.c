@@ -1989,6 +1989,59 @@ static void test_sw_apple_screen(void)
     CHECK(strcmp(pr_get(&L, iw)->dither, "atkinson") == 0);
 }
 
+// Darkness: an ImageWriter's, on the port or on AppleTalk, kept in a bit of the stored record
+// that no firmware before it read.
+static void test_dark(void)
+{
+    fresh();
+    char body[96];
+    pr_post_t r;
+    static char buf[4096];
+    static uint8_t blob[4096];
+    pr_live_t live[PR_MAX];
+    memset(live, 0, sizeof live);
+    int iw = seen_iw(PR_PORT_IW2);
+    int at = pr_at_seen(&L, PR_WHERE_CABLE, P("Kitchen"), P("ImageWriter"), 0);
+    int lw = pr_at_seen(&L, PR_WHERE_CABLE, P("Office"), P("LaserWriter"), 0);
+    CHECK(!pr_dark(pr_get(&L, iw)) && !pr_dark(pr_get(&L, at)) && !pr_dark(NULL));
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"dark\":false") != NULL && strstr(buf, "\"dark\":true") == NULL);
+
+    // One printer's, not the others'; saved, and still there when the list is read back.
+    snprintf(body, sizeof body, "{\"id\":%d,\"dark\":true}", at);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    CHECK_EQ_INT(r.changed, 1);
+    CHECK_EQ_INT(r.model_id, -1);
+    CHECK(pr_dark(pr_get(&L, at)) && !pr_dark(pr_get(&L, iw)));
+    size_t n = pr_save(&L, blob, sizeof blob);
+    CHECK(n > 0);
+    fresh();
+    CHECK_EQ_INT(pr_load(&L, blob, n), 0);
+    CHECK(pr_dark(pr_get(&L, at)) && !pr_dark(pr_get(&L, iw)));
+    live[pr_index(&L, at)].ribbon = 2;
+    CHECK(pr_json(&L, live, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "\"ribbon\":\"colour\",\"dark\":true") != NULL);
+
+    // The ribbon an old board stored in the same byte stays as it was.
+    pr_get(&L, iw)->ribbon = 2;
+    snprintf(body, sizeof body, "{\"id\":%d,\"dark\":true}", iw);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    CHECK(pr_dark(pr_get(&L, iw)));
+    snprintf(body, sizeof body, "{\"id\":%d,\"dark\":false}", iw);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    CHECK_EQ_INT(pr_get(&L, iw)->ribbon, 2);
+
+    // No other printer has it, and a record that becomes a StyleWriter's doesn't keep it on.
+    snprintf(body, sizeof body, "{\"id\":%d,\"dark\":true}", lw);
+    CHECK_EQ_INT(pr_post(&L, body, &r), -1);
+    CHECK(strstr(r.err, "darkness") != NULL);
+    CHECK_EQ_INT(pr_dark(pr_get(&L, lw)), 0);
+    snprintf(body, sizeof body, "{\"id\":%d,\"dark\":true}", iw);
+    CHECK_EQ_INT(pr_post(&L, body, &r), 0);
+    pr_set_model(&L, iw, PR_MODEL_SW2);
+    CHECK_EQ_INT(pr_dark(pr_get(&L, iw)), 0);
+}
+
 static void test_sw_json(void)
 {
     fresh();
@@ -4093,6 +4146,7 @@ int main(void)
     test_sw_add_port();
     test_sw_clean();
     test_sw_apple_screen();
+    test_dark();
     test_sw_json();
     test_sw_fault();
     test_sw_cleaning();

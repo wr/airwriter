@@ -79,6 +79,9 @@ typedef struct {
     // How an ImageWriter's page is put on paper (imagewriter.h iw_quality_t): draft rips it at
     // 72 dots an inch across, best weaves its strips. Unused with a stage.
     int         quality;
+    // An ImageWriter's Darkness (imagewriter.h iw_set_dark): every black dot struck twice. The
+    // dots are the same either way. Unused with a stage.
+    int         dark;
 
     // The stage printer's tone curve (apple_tables.h, sw_tone), put on every gray
     // before its screen, and on R, G and B before a colour pixel is split into

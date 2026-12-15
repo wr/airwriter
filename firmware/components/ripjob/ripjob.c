@@ -364,6 +364,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
             if (!stage) {
                 iwc_init(p->iwc, dst_w, cfg->out, cfg->out_ctx);
                 iwc_set_quality(p->iwc, (iw_quality_t)cfg->quality);
+                iwc_set_dark(p->iwc, cfg->dark);
                 iwc_begin_page(p->iwc);
                 // The margin's blank rows: ibits are still all zeros here.
                 for (int r = 0; r < pad; r++)
@@ -407,6 +408,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
             if (!stage) {
                 iw_init(&p->iw, dst_w, cfg->out, cfg->out_ctx);
                 iw_set_quality(&p->iw, (iw_quality_t)cfg->quality);
+                iw_set_dark(&p->iw, cfg->dark);
                 iw_begin_page(&p->iw);
                 for (int r = 0; r < pad; r++) iw_row(&p->iw, p->bits);   // still zeros
             }

@@ -61,9 +61,12 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   An ImageWriter's page prints at Draft (half the dots across, about half the time), Normal or
   Best (each row from two passes half a strip apart, no lines between strips, about twice the
   time), as the job's own print quality asks: an iPhone's print sheet offers the choice, and
-  comes up on best from Photos and normal from Mail (W-1269, SPEC §3.8). Its
-  colour ribbon's tone curves and the black each hue takes are measured from a printed chart
-  (`tools/chart`), the curves aimed halfway to MacPalette's contrast (W-1275).
+  comes up on best from Photos and normal from Mail (W-1269, SPEC §3.8). Its **Darkness**, set
+  on its page, is Normal or Dark: Dark strikes every black dot twice at any quality, the colours
+  once, in up to twice the time (W-1286). Printed on board 1 over AppleTalk with the colour
+  ribbon; Draft in Dark, a black ribbon and an ImageWriter on the printer port are host-tested
+  only. Its colour ribbon's tone curves and the black each hue takes are measured from a
+  printed chart (`tools/chart`), the curves aimed halfway to MacPalette's contrast (W-1275).
   PostScript LaserWriters on AppleTalk are shared as
   printers of their own, tested on a Personal LaserWriter NTR only. An ImageWriter with the
   LocalTalk Option Card on AppleTalk is shared too, as an ImageWriter II with its ribbon read
@@ -244,7 +247,9 @@ http://192.168.4.1/.
 - **Print quality:** `rip --quality draft|normal|best` rips a page each way; `python3.14
   tools/iwview/iwview.py STREAM OUT.png --dots DOTS.png` draws the raw dots, and Best's are
   Normal's. `make -C tools/rip test` holds that for both ribbons, and Draft's width
-  (`test_iw_quality.c`).
+  (`test_iw_quality.c`). `--dark` rips any of them, or the test page, as a printer set to Dark
+  (W-1286): the same test holds that every black dot is struck exactly twice, by two pins four
+  apart below the first four rows, and each colour dot once.
 - **Print chart** (python3.14 with numpy and Pillow): `tools/chart/chart.py` writes the chart
   as a URF and its patch list, printed on a board with an `ipptool` Print-Job;
   `tools/chart/measure.py` reads a scan of the sheet into a CSV of each patch's colour and its

@@ -8,13 +8,14 @@
 
 static const uint8_t k_blank[(IW_MAX_DOTS + 7) / 8];
 
-void iw_stage_init(iw_stage_t *s, iw_out_fn out, void *ctx, int colour, int top_margin)
+void iw_stage_init(iw_stage_t *s, iw_out_fn out, void *ctx, int colour, int top_margin, int dark)
 {
     memset(s, 0, sizeof *s);
     s->out = out;
     s->ctx = ctx;
     s->colour = colour;
     s->top_margin = top_margin;
+    s->dark = dark;
 }
 
 void iw_stage_free(iw_stage_t *s)
@@ -36,12 +37,14 @@ static int page_begin(void *ctx, int index, uint32_t w, uint32_t h)
     if (s->colour) {
         if (!(s->iwc = big_calloc(1, sizeof *s->iwc))) return -1;
         iwc_init(s->iwc, w, s->out, s->ctx);
+        iwc_set_dark(s->iwc, s->dark);
         iwc_begin_page(s->iwc);
         const uint8_t *const blank[IW_INKS] = { k_blank, k_blank, k_blank, k_blank };
         for (int r = 0; r < s->top_margin / 2; r++) iwc_row(s->iwc, blank);
     } else {
         if (!(s->iw = big_calloc(1, sizeof *s->iw))) return -1;
         iw_init(s->iw, w, s->out, s->ctx);
+        iw_set_dark(s->iw, s->dark);
         iw_begin_page(s->iw);
         for (int r = 0; r < s->top_margin / 2; r++) iw_row(s->iw, k_blank);
     }

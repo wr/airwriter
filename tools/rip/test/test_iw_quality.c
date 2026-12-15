@@ -3,6 +3,7 @@
 // An ImageWriter's print quality (imagewriter.h iw_quality_t). Best weaves a page: the same
 // dots as Normal on the same paper, each printed once, every row by two passes half a strip
 // apart. Draft rips a page half as wide (ESC n), the rows and the paper's length as they were.
+// Darkness (iw_set_dark) strikes every black dot twice at any of them, and the colour inks once.
 // SPEC 3.8.
 #include "test_util.h"
 #include "ripjob.h"
@@ -23,6 +24,7 @@ static void collect(void *ctx, const uint8_t *b, size_t n)
  * that is not a whole row, or a dot off the paper, is counted as bad. */
 typedef struct {
     uint8_t hit[INKS][H][W];
+    uint8_t pins[H][W];             /* the pins that struck a black dot, a bit each */
     int passes, lf, feed, across, bad, ff;
     int alone;      /* passes with two dots side by side in a row, or a pin and the next in a column */
 } paper_t;
@@ -54,6 +56,7 @@ static void run(paper_t *p)
                     int row = y / 2 + r;
                     if (row >= H || x >= W) { p->bad++; continue; }
                     p->hit[ink][row][x]++;
+                    if (ink == IW_BLACK) p->pins[row][x] |= (uint8_t)(1u << r);
                     if (x && (stream[i + x - 1] >> r & 1)) side = 1;
                     if (r && (stream[i + x] >> (r - 1) & 1)) side = 1;
                 }
@@ -67,14 +70,18 @@ static void run(paper_t *p)
  * dot() says. */
 static int dot(int ink, int y, int x) { return ((x * 7 + y * 13 + ink * 5) % 11) < 6; }
 
+static int dark;                    /* Darkness, for print() */
+
 static void print(int colour, iw_quality_t q, int rows)
 {
     static iw_t w;
     static iwc_t c;
     uint8_t bits[INKS][W / 8];
     stream_n = 0;
-    if (colour) { iwc_init(&c, W, collect, NULL); iwc_set_quality(&c, q); iwc_begin_page(&c); }
-    else        { iw_init(&w, W, collect, NULL);  iw_set_quality(&w, q);  iw_begin_page(&w); }
+    if (colour) { iwc_init(&c, W, collect, NULL); iwc_set_quality(&c, q); iwc_set_dark(&c, dark);
+                  iwc_begin_page(&c); }
+    else        { iw_init(&w, W, collect, NULL);  iw_set_quality(&w, q);  iw_set_dark(&w, dark);
+                  iw_begin_page(&w); }
     for (int y = 0; y < rows; y++) {
         memset(bits, 0, sizeof bits);
         for (int i = 0; i < INKS; i++)
@@ -147,6 +154,65 @@ int main(void)
             if (rows >= 16) CHECK(best.alone <= inks);
         }
 
+    /* Darkness, at every quality: each black dot twice where Normal puts it once, the colour inks
+     * once, and nothing else. Below the first four rows the two strikes are two pins' four
+     * apart. */
+    static paper_t twice_p;
+    for (int colour = 0; colour < 2; colour++)
+        for (unsigned l = 0; l < sizeof lengths / sizeof lengths[0]; l++)
+            for (int q = IW_Q_NORMAL; q <= IW_Q_BEST; q++) {
+                int rows = lengths[l];
+                print(colour, IW_Q_NORMAL, rows);
+                run(&normal);
+                dark = 1;
+                print(colour, (iw_quality_t)q, rows);
+                dark = 0;
+                run(&twice_p);
+                CHECK_EQ_INT(twice_p.bad, 0);
+                CHECK_EQ_INT(twice_p.feed, 8);
+                CHECK_EQ_INT(twice_p.across, q == IW_Q_DRAFT ? 'n' : 'p');
+                CHECK_EQ_INT(twice_p.ff, 1);
+                CHECK_EQ_MEM(twice_p.hit, normal.hit, IW_BLACK * sizeof normal.hit[0]);
+                int wrong = 0, same_pin = 0;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++) {
+                        int n = twice_p.hit[IW_BLACK][y][x];
+                        wrong += n != 2 * normal.hit[IW_BLACK][y][x];
+                        if (n && y >= 4) {
+                            uint8_t p = twice_p.pins[y][x];
+                            same_pin += p != (0x11 << (y & 3));
+                        }
+                    }
+                CHECK_EQ_INT(wrong, 0);
+                CHECK_EQ_INT(same_pin, 0);
+                /* The paper moves no further than Normal's, and only the black passes double: with
+                 * the first pass's top rows again, two more at most. */
+                CHECK(twice_p.lf * 8 <= normal.lf * 16 + 8);
+                if (!colour) CHECK(twice_p.passes <= 2 * normal.passes + 2);
+                else if (q != IW_Q_BEST) CHECK(twice_p.passes <= normal.passes + normal.passes / INKS + 2);
+            }
+
+    /* A dark page blank at the top costs no second pass there, and a blank one prints nothing. */
+    dark = 1;
+    static iwc_t bc;
+    static iw_t bw;
+    static const uint8_t none[W / 8];
+    const uint8_t *const nb[INKS] = { none, none, none, none };
+    stream_n = 0;
+    iwc_init(&bc, W, collect, NULL); iwc_set_dark(&bc, 1); iwc_begin_page(&bc);
+    for (int y = 0; y < 32; y++) iwc_row(&bc, nb);
+    iwc_end_page(&bc);
+    run(&twice_p);
+    CHECK_EQ_INT(twice_p.passes, 0);
+    stream_n = 0;
+    iw_init(&bw, W, collect, NULL); iw_set_dark(&bw, 1); iw_begin_page(&bw);
+    for (int y = 0; y < 32; y++) iw_row(&bw, none);
+    iw_end_page(&bw);
+    run(&twice_p);
+    CHECK_EQ_INT(twice_p.passes, 0);
+    CHECK_EQ_INT(twice_p.ff, 1);
+    dark = 0;
+
     /* Draft at the writer: 72 dots an inch across, the strips as Normal's. */
     print(0, IW_Q_DRAFT, 16);
     run(&draft);
@@ -186,6 +252,26 @@ int main(void)
         for (int y = 0; y < 16; y++)
             for (uint32_t x = 0; x < k[i % 3].w; x++) dots += draft.hit[IW_BLACK][y][x] == 1;
         CHECK_EQ_INT(dots, 16 * (int)k[i % 3].w);
+    }
+
+    /* Darkness through ripjob: the black page again, every dot of it twice. */
+    {
+        urf[12 + 23] = 144;
+        memsrc_t m = { urf, len, 0 };
+        urf_t u;
+        CHECK_EQ_INT(urf_open(&u, memsrc_read, &m), URF_OK);
+        ripjob_cfg_t cfg = { .out = collect, .dither = HT_THRESHOLD, .dark = 1 };
+        ripjob_stats_t st;
+        memset(&st, 0, sizeof st);
+        stream_n = 0;
+        CHECK_EQ_INT(ripjob_run(&u, &cfg, &st), 0);
+        urf_free(&u);
+        run(&twice_p);
+        CHECK_EQ_INT(twice_p.bad, 0);
+        int dots = 0;
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 64; x++) dots += twice_p.hit[IW_BLACK][y][x] == 2;
+        CHECK_EQ_INT(dots, 16 * 64);
     }
 
     /* A job's own print-quality decides: 3 draft, 5 high, and 4, none or anything else Normal. */
