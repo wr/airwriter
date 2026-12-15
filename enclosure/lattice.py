@@ -11,7 +11,7 @@ Printed panel-face down."""
 import functools
 import operator
 
-from build123d import Box, Cone, Cylinder, Part, Pos, RectangleRounded, extrude
+from build123d import Box, Cone, Cylinder, Part, Pos
 
 import board_geom as bg
 import case
@@ -68,10 +68,11 @@ def _outline() -> Part:
 
 
 def _grid() -> Part:
+    """The egg crate. Cell corners are square: rounded ones (1.0 until
+    2026-12-15) left a diamond where four walls meet, which the slicer filled
+    on its own at every junction of every layer, about a third of the print time."""
     block = _box(0, p.BOARD_W, front_line() - p.LATTICE_WALL / 2, p.BOARD_L, 0, H)
-    cells = [Pos((x0 + x1) / 2, (y0 + y1) / 2, H / 2) * extrude(
-        RectangleRounded(x1 - x0, y1 - y0, p.CELL_R), H / 2 + 1, both=True)
-        for x0, x1, y0, y1 in cell_bounds().values()]
+    cells = [_box(*b, -1, H + 1) for b in cell_bounds().values()]
     return block - _union(cells)
 
 
@@ -141,13 +142,25 @@ def _d3_tube_rects(window=None) -> tuple[tuple[float, float, float, float],
     return inner, (ox0, ox1, oy0, oy1)
 
 
+def _d3_lip_x1() -> float:
+    """The tube's east side in the lip (the top RIDGE_H). Only the LED's dome
+    reaches up there, not its wider spacer, so the side comes in to the window
+    and the dome, D3_TUBE_CLEAR off both, and leaves the lip a wall."""
+    z0 = H - p.RIDGE_H
+    return p.D3_TUBE_CLEAR + max(
+        [d3_window()[1]] + [x1 for _, x1, _, _, top in components.envelopes()["D3"]
+                            if top + p.PART_TOP_CLEAR > z0])
+
+
 def _d3_tube() -> tuple[Part, Part]:
     """(tube + arm to the H4 post, the tube's void)."""
     (ix0, ix1, iy0, iy1), outer = _d3_tube_rects()
     tube = _box(*outer, 0, H)
     hx, hy = bg.mount_holes()["H4"]
     arm = _box(hx, ix0, iy1 - 1.0, hy, 0, H)
-    return tube + arm, _box(ix0, ix1, iy0, iy1, -1, H + 1)
+    z0 = H - p.RIDGE_H
+    void = _box(ix0, ix1, iy0, iy1, -1, z0) + _box(ix0, min(ix1, _d3_lip_x1()), iy0, iy1, z0, H + 1)
+    return tube + arm, void
 
 
 def _collar() -> Part:
@@ -234,11 +247,30 @@ def _reset_path_void() -> Part:
     return _box(x0, p.BOARD_W + 1, y - half, y + half, -1, p.RESET_ACTUATOR_Z + half)
 
 
+def _sliver_voids() -> Part:
+    """What the part shadows leave of the east rail too thin to print. Between
+    U1's shadow and the row of small parts under the grid's front wall it was
+    a strip 0.39 thick with a stub behind it, and along U1's east side one
+    0.20 thick."""
+    c, t = p.PART_CLEAR, p.PART_TOP_CLEAR
+    env = components.envelopes()
+    u1 = env["U1"]
+    row = [b for ref in ("C5", "C6", "C9", "R3") for b in env[ref]]
+    front = _box(min(b[0] for b in row) - c, p.EAST_RAIL_X1 + 0.01,
+                 max(b[3] for b in u1), max(b[3] for b in row) + c,
+                 -1, max(b[4] for b in row) + t)
+    top = max(b[4] for b in u1)
+    can = [b for b in u1 if b[4] == top]
+    side = _box(max(b[1] for b in can), p.EAST_RAIL_X1 + 0.01,
+                min(b[2] for b in can) - c, max(b[3] for b in can) + c, -1, top + t)
+    return front + side
+
+
 def lattice() -> Part:
     tube, tube_void = _d3_tube()
     body = ((_grid() + _posts() + _rails() + tube + _front_skin()) & _outline()) + _ridge()
-    body = (body - _post_voids() - tube_void - _part_voids() - _keepout_void()
-            - _reset_path_void())
+    body = (body - _post_voids() - tube_void - _part_voids() - _sliver_voids()
+            - _keepout_void() - _reset_path_void())
     # The collar goes on last: SW3's model envelope (a plain 3.5 plunger to
     # 15 mm) would otherwise void it. It clears the measured plunger instead.
     return body + _collar()

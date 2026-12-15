@@ -1,4 +1,5 @@
 """The light-guide lattice: fit, light paths, clearances, printability."""
+import math
 import unittest
 
 from build123d import Box, Cone, Cylinder, Pos, Vector
@@ -134,7 +135,7 @@ class TestLattice(unittest.TestCase):
             self.assertLess(_vol(self.L, bore), 1e-3, ref)
             nut = Pos(x, y, H - 1.5) * Cylinder(5.1 / 2 + 0.1, 3.0)
             self.assertLess(_vol(self.L, nut), 1e-3, ref)
-            ring = Pos(x, y, 6) * (Cylinder(3.5, 4) - Cylinder(1.5, 4))
+            ring = Pos(x, y, 6) * (Cylinder(3.5, 4) - Cylinder(p.SCREW_CLEAR_D / 2 + 0.1, 4))
             frac = _vol(self.L, ring) / ring.volume
             self.assertGreater(frac, 0.95 if ref in ("H1", "H2") else 0.35, ref)
 
@@ -193,8 +194,44 @@ class TestLattice(unittest.TestCase):
             self.assertTrue(ix0 <= bx0 - c and bx1 + c <= ix1 and iy0 <= by0 - c and by1 + c <= iy1)
         x0, x1, y0, y1 = lattice.d3_window()
         self.assertTrue(ix0 <= x0 - c and x1 + c <= ix1 and iy0 <= y0 - c and y1 + c <= iy1)
-        self.assertLess(_vol(self.L, Pos((ix0 + ix1) / 2, (iy0 + iy1) / 2, H / 2)
-                             * Box(ix1 - ix0 - 0.02, iy1 - iy0 - 0.02, H + 2)), 1e-3)
+        z0 = H - p.RIDGE_H
+        self.assertLess(_vol(self.L, Pos((ix0 + ix1) / 2, (iy0 + iy1) / 2, z0 / 2)
+                             * Box(ix1 - ix0 - 0.02, iy1 - iy0 - 0.02, z0 - 0.02)), 1e-3)
+        # In the lip only the dome and the window need the room.
+        for bx0, bx1, by0, by1, top in components.envelopes()["D3"]:
+            if top > z0:
+                self.assertLess(_vol(self.L, Pos((bx0 + bx1) / 2, (by0 + by1) / 2, H / 2)
+                                     * Box(bx1 - bx0 + 2 * c, by1 - by0 + 2 * c, H + 2)), 1e-3)
+
+    def test_d3_tube_has_a_printable_wall_in_the_lip(self):
+        # Wells, 2026-12-15: the slicer left a gap at the case's corner, where
+        # the lip round the tube was 0.10 thick.
+        (_, _, iy0, iy1), _ = lattice._d3_tube_rects()
+        x1 = lattice._d3_lip_x1()
+        o = p.POCKET_CLEAR - p.RIDGE_CLEAR
+        r = p.CORNER_R + o
+        cx, cy = p.BOARD_W + o - r, r - o
+        corner = r - ((x1 - cx) ** 2 + (iy0 - cy) ** 2) ** 0.5
+        side = p.BOARD_W + o - x1
+        self.assertGreaterEqual(min(corner, side), p.D3_LIP_WALL)
+        z = H - p.RIDGE_H / 2
+        a = math.atan2(iy0 - cy, x1 - cx)
+        for d in (0.05, p.D3_LIP_WALL - 0.05):
+            self.assertTrue(self.L.is_inside(Vector(x1 + d * math.cos(a), iy0 + d * math.sin(a), z)))
+            self.assertTrue(self.L.is_inside(Vector(x1 + d, (iy0 + iy1) / 2, H - 0.2)))
+
+    def test_no_slivers_left_of_the_east_rail(self):
+        """U1's shadow and the small parts under the grid's front wall left a
+        strip 0.39 thick and one 0.20 thick, too thin to print."""
+        for x0, x1, y0, y1, z1 in ((p.EAST_RAIL_X0, p.EAST_RAIL_X1, 33.9, 34.8, 1.2),
+                                   (55.5, p.EAST_RAIL_X1, 17.0, 32.0, 3.5)):
+            got = self.L & lattice._box(x0, x1, y0, y1, 0.01, z1)
+            self.assertLess(0.0 if got is None else got.volume, 1e-3)
+
+    def test_screws_pass_the_posts_without_biting(self):
+        # A printed bore comes out at least 0.30 under its drawn size, and
+        # ISO 273's coarse clearance for M2.5 is 3.10.
+        self.assertGreaterEqual(p.SCREW_CLEAR_D, 3.10 + 0.30 - 1e-9)
 
     def test_grid_walls_are_lattice_wall_thick(self):
         xs, _ = lattice.wall_lines()

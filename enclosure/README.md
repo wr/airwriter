@@ -116,9 +116,9 @@ the seat. From the same Z = -5.50 head seat, an 18 mm screw ends at Z 12.50,
 0.54 short of the panel's underside at 13.04 and 2.46 mm into the standoff. A
 20 mm screw would end at 14.50, past the panel's underside, and bottom out.
 
-The screws pass through 3.40 mm bores in the tray (`TRAY_SCREW_CLEAR_D`), loose
-enough that the thread doesn't cut the plastic; they thread into the standoffs
-or inserts above.
+The screws pass through 3.40 mm bores in the tray and the lattice's posts
+(`TRAY_SCREW_CLEAR_D`, `SCREW_CLEAR_D`), loose enough that the thread doesn't
+cut the plastic; they thread into the standoffs or inserts above.
 
 Press the four inserts into the **bottom** of the frame's or lid's legs before
 assembly.
@@ -173,7 +173,8 @@ each lit dot's light in its own cell. It is 13.04 mm tall (the mini-DIN
 shells' measured height; the panel rests on both). Spec:
 `docs/superpowers/specs/2026-10-14-light-guide-lattice-design.md`.
 
-- A 7 x 8 grid of open cells on the dot pitch, 0.80 mm walls.
+- A 7 x 8 grid of open cells on the dot pitch, 0.80 mm walls, square corners
+  (rounded ones take about half as long again to print).
 - Posts at H1–H4. The Pro screws pass up through them into the panel's
   standoffs, which sit in pockets in the post tops; the panel bears on the
   lattice, not the standoffs.
@@ -202,7 +203,10 @@ east and front, r7c6 west and front. A notch into another lit cell or the
 test cell fails the build.
 
 **Print** in matte black PLA or PETG, **panel face down** (the flattest face
-seals against the panel), no supports.
+seals against the panel), no supports, on a 0.4 mm nozzle. In Bambu Studio,
+set the wall generator to **Arachne**: Classic can't print the two walls
+that the reset button's clearance thins to 0.40 mm, and leaves a slot light gets through.
+Turn on **Avoid crossing walls**, or strings land across the cells.
 
 **First print, check:** the panel seats flush on lattice and mini-DINs
 together; the posts drop over the screws; with the LEDs on, no dot lights its
@@ -312,5 +316,6 @@ stills.
   thinned to 1.70 below the rim so no flat face shows a line. Then
   (2026-11-19 to 11-24, for PETG-CF on a 0.6 mm nozzle) the mini-DIN windows
   as rectangles round the sockets, walls 2.40, the reset hole drilled from a
-  jig, the recesses printed on support, and 3.40 screw bores. `git log --
+  jig, the recesses printed on support, and 3.40 screw bores. Then (2026-12-15) the
+  lattice's square cells, 3.40 bores and no walls too thin to print. `git log --
   enclosure` has each one with its reasoning.

@@ -109,8 +109,8 @@ sides and bottom (`MINIDIN_CLEAR`). The east wall is solid at SW1, and the reset
 drilled through a printed jig (`reset_jig.py`, §4's pinhole is gone). The foot pockets and
 label recess are 0.55 deep and print on support, so the tray takes support after all (§6):
 Support for PLA/PETG as the interface under those ceilings and the port lintels. The tray's
-screw bores are 3.40 (`TRAY_SCREW_CLEAR_D`); the lattice keeps 2.80. How to slice it is in
-`enclosure/README.md`.*
+screw bores are 3.40 (`TRAY_SCREW_CLEAR_D`), and the lattice's since
+2026-12-15. How to slice it is in `enclosure/README.md`.*
 
 ## 3. Wall thickness: uniform 3.00 mm
 

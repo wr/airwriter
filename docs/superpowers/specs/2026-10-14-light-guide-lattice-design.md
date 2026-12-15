@@ -50,12 +50,12 @@ front edge, Z up from its top face). Dot centres: case x = panel x, case y =
   `LATTICE_WALL` = 0.80 thick (two perimeters), centred on the lines midway between dot
   centres. The grid's front wall is row 7's front line (y ≈ 35.22). The outer cells run out
   to the perimeter, which is the board outline inset by `LATTICE_INSET` = 0.25 (the pocket
-  is 0.30 bigger than the board, so 0.55 clears the tray walls). Inner corners are rounded
-  at `CELL_R` = 1.0. Every cell is open top to bottom, lit or not. Gold dots are opaque
+  is 0.30 bigger than the board, so 0.55 clears the tray walls). Cell corners are
+  square (amended 2026-12-15). Every cell is open top to bottom, lit or not. Gold dots are opaque
   copper on the panel, so an unlit cell needs no cap.
 - **Posts.** H1 and H2 sit under the two top-corner gold dots (r0c0, r0c6). H3 and H4 are
   free-standing at the front. Each post is Ø8.0 (`POST_D`) and has:
-  - a Ø2.80 screw bore all the way through;
+  - a Ø3.40 screw bore all the way through (amended 2026-12-15);
   - at the top, a Ø6.40 × 3.30 pocket (`NUT_POCKET_D`/`_DEPTH`) for the standoff and its
     solder fillet, which reaches out to the 6.0 land;
   - a 45° cone from the pocket floor down into the bore, so the pocket's floor isn't a flat
@@ -121,7 +121,7 @@ the build.
 
 ## 4. Print
 
-FDM, matte black PLA or PETG, 0.4 mm nozzle, 0.2 mm layers, **panel face down** on the bed,
+FDM, matte black PLA or PETG, 0.4 mm nozzle, 0.2 or 0.28 mm layers, **panel face down** on the bed,
 which makes the contact face the flattest one. No supports: printed that way, every pocket,
 notch and rail underside opens upward. The pocket cones keep the post pockets from becoming
 flat ceilings. The overhang check is the LC lid's: print-down is model +Z, so
@@ -176,3 +176,17 @@ flush on lattice and shells together; the posts dropping onto the screws.
   along the front and east edges. The antenna keepout now stops under that top band.
 - **Light pipe dropped.** A clear-PETG pipe filling the D3 tube came out slightly dimmer than
   the open tube. A through-hole dome LED is the rev B candidate.
+
+## Amendments after printing on a P1S (2026-12-15)
+
+- **Square cell corners.** Rounded corners (`CELL_R`, 1.0) left a small diamond where four
+  walls meet, and the slicer filled each one separately on every layer. Square corners cut
+  one lattice from 64 to 43 minutes (0.4 nozzle, 0.28 layers).
+- **Screw bores 3.40**, the tray's size. At 2.80 the screws cut into the posts.
+- **D3 tube in the lip.** The lip round the tube was 0.10 thick at the case's corner, which
+  printed as a gap. In the top 1.5 mm the tube now fits the LED's dome and the window, not
+  the wider spacer, and the wall there is at least 0.50 (`D3_LIP_WALL`).
+- **No slivers on the east rail.** U1's shadow and the small parts under the grid's front
+  wall left one strip 0.39 thick and one 0.20 thick. `_sliver_voids()` cuts both.
+- **Arachne walls.** The walls on both sides of r4c6 are notched to 0.40 beside SW1. The slicer's
+  Classic walls leave a slot there; Arachne prints them.
