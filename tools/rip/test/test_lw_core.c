@@ -355,6 +355,45 @@ static void test_name_check_renamed(void)
     CHECK_EQ_INT(c.checks.dropped, 1);
 }
 
+// A target's check of its own name from the address it answers at is that printer switched on,
+// told once, whether the check or the answer comes first: a Mac about to print to it looks the
+// name up too, from the Mac's address.
+static void test_powered_up(void)
+{
+    static lwc_t c;
+    lwc_init(&c, 0);
+    lwc_target_in_t in[2] = { target(4, "ImageWriter II", LWC_KIND_IW), target(5, "Den", LWC_KIND_IW) };
+    lwc_targets(&c, in, 2, 0);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 1000);
+    found_t(&c, "Den", "ImageWriter", LW_LINK_CABLE, 170, 1000);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);                  // heard is not switched on
+    CHECK_EQ_INT(lwc_powered_up(&c, -1), 0);
+
+    // On again at its old address: told at the check, which it repeats.
+    name_check_at(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 2000);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 1);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);
+    CHECK_EQ_INT(lwc_powered_up(&c, 1), 0);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 6000);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);
+
+    // A Mac's lookup, another link's, another type's.
+    name_check_at(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 83, 10000);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 10500);
+    name_check_at(&c, "ImageWriter II", "ImageWriter", LW_LINK_TUNNEL, 160, 11000);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 11500);
+    name_check_at(&c, "ImageWriter II", "LaserWriter", LW_LINK_CABLE, 160, 12000);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 160, 12500);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);
+
+    // On again at a new address: told once it answers there.
+    name_check_at(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 185, 20000);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);
+    found_t(&c, "ImageWriter II", "ImageWriter", LW_LINK_CABLE, 185, 23000);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 1);
+    CHECK_EQ_INT(lwc_powered_up(&c, 0), 0);
+}
+
 // W-1186: two LaserWriters with one name, one on each of rev 2026.11's two cables, are two
 // targets: each rides its own cable's printer, never the other's, and the second told is told
 // as a twin while the first still answers; a name that turns up on the other cable after the
@@ -758,6 +797,7 @@ int main(void)
     test_heard_list();
     test_name_check();
     test_name_check_renamed();
+    test_powered_up();
     test_two_cables();
     test_iw_status();
     test_iw_ribbon();

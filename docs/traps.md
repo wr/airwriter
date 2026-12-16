@@ -388,7 +388,10 @@ Traps already explained in a code comment are listed only when the comment is ea
 - **An aborted mid-strip write leaves the printer counting `ESC G` bytes**, so it prints the next
   job's header as dots. The next job resyncs with 1280 NULs + CTRL-X (`iw_resync`,
   `W-1041 Resync the printer after an aborted job so the next job doesn't print garbage`).
-  Not covered: a board reboot mid-strip.
+  **A new PAP connection doesn't start the printer afresh**: the Option Card passes each
+  connection's bytes into the one stream, so an AppleTalk ImageWriter needs the resync too
+  (`laser.c`'s `iw_take`, `iw_first`, `iw_give`; SPEC §3.14). Not covered: a board reboot
+  mid-strip, and a Mac that prints straight to the card after AirWriter's job was cut.
 - **No command empties an ImageWriter's memory; only its power switch does.** `ESC c` and
   CTRL-X are read through the same 2 KB as the data, so they wait behind what is already there:
   a job stopped while the printer is paused still prints its last strip or two at SELECT. A

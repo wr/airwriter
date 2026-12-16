@@ -1070,7 +1070,8 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   which names nothing. An old Mac's driver looks up its printer by name before printing, and a
   look follows that too unless the name answered lately on that link. The LocalTalk Option
   Card does the same: on board 1 (W-1283) about 10 s of ENQs, nine checks of its name, then
-  idle 3.6 s after the last. `/api/laser` counts looks, the cables' own looks (`cable_looks`)
+  idle 3.6 s after the last. An ImageWriter's own check also settles where its paper is (After
+  a job cut short, below). `/api/laser` counts looks, the cables' own looks (`cable_looks`)
   and checks.
 - **Roles.** A link runs when its way in is switched on or a printer in the list lives there;
   it answers old Macs only where its way in is on (3.15's offers).
@@ -1142,6 +1143,36 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   `laser_iw_test_page`), at the top margin but no higher than -1 in. Statistics count it as an
   "ImageWriter II" on AppleTalk (`printers_describe`'s product; 3.21). `/api/laser` gives its
   target's last raw `word`.
+- **After a job cut short** (an AppleTalk ImageWriter's). The card hands the printer one stream
+  and keeps no jobs apart, so a strip the last connection left unfinished takes the next one's
+  bytes for its dots, and what follows prints as text (board 1, 2026-12-15: a test page stopped
+  twice, then `D$T` over and over; every release from v0.7.0). So each ImageWriter target keeps
+  what the port's does (3.8): an `iw_link_t` in `laser.c`, by record id, through the list being
+  given again (shared or not, another slot), until the record is removed or the board restarts.
+  A job works on a copy (`iw_take`), put back when it ends (`iw_give`), only if any of its bytes
+  went out in an answer to the card (the client's `sent_bytes`). Anything but a job sent to its
+  end and closed after our EOF is a cut: the test button, a phone's cancel, a dropped upload, an
+  aborted rip, a connection gone silent, and a cancel the printer never asks past, which closes
+  after 10 s with no EOF. The next job's first write is then led by `iw_resync` and a form feed
+  (`iw_link_lead`, `iw_lead`), and the log says so. A job after a whole one, and every
+  LaserWriter's, is the same bytes as before.
+  - A printer switched off and on has forgotten the strip and takes where its paper is for top
+    of form. Its card checks its own name then, from its own address (Switched on, above):
+    `lwc_powered_up` tells that from a Mac's lookup, which comes from the Mac's, by the printer
+    answering there. No form feed is owed after it; the resync still goes, which a fresh printer
+    ignores. A check that is missed costs a blank sheet at most.
+  - A vintage Mac's job relayed to the card (3.15) is led the same way. It was whole if every
+    byte the Mac sent went out in an answer and the stream stops between commands (`iw_scan`),
+    with an EOF or not, since the ImageWriter driver closes without one. Where it left the paper
+    is read off the stream too.
+  - Not covered: a Mac on the card's own cable that prints straight to it after AirWriter's job
+    was cut, and a board restarted mid-strip.
+  - `test/test_laser_board.c` runs `laser.c` itself on the host, task, PAP client and relay,
+    against two cards, for each kind of cut. On board 1 (2026-12-15, an ImageWriter II and its
+    card), three test pages were stopped with the test button, after 3.5, 4.6 and 21.5 KB: the
+    log has the resync and form feed ahead of the second and third, and both printed clean. So
+    did a fourth, led the same way and run to its end (159,870 bytes). Host tests only: a
+    phone's cancel, the printer switched off and on between, a relayed job.
 - **Panel.** A LaserWriter job is an AirPrint job (3.15's box state).
 - **Web.** `GET /api/laser` is diagnostics (heard, targets, the last job's figures); the page
   reads `/api/printers`. `/api/status` `laser`: `{"targets":N,"online":M,"job":bool}`.
@@ -1361,7 +1392,8 @@ read back is a list made again). At most 8 records.
   connection on a relayed name goes through `localtalk/pap_relay.c`, run by `laser.c` with the
   one PAP client under the job lock: busy, in the printer's own status words, until the
   printer's connection is open; then both ways as they are, the printer's output 256 bytes a
-  read.
+  read. To an AppleTalk ImageWriter whose last job was cut, a resync and a form feed go first
+  (3.14).
 - **Panel.** Idle, the box: ready while the printer on the port is, if its record is shared
   (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared AppleTalk printer is; while
   the port prints, its own

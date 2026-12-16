@@ -1985,13 +1985,50 @@ class LaserWriter(Mac):
             self.conn = None
 
 
+class Paper:
+    """What an ImageWriter makes of its bytes, whichever connection brings them: the card keeps
+    no jobs apart, so a strip cut partway takes the next job's bytes for its dots. `owed` is how
+    many it still counts, `text` the characters it has printed as text. Argument lengths as the
+    firmware's scanner has them (imagewriter.h iw_scan_t); custom characters are not read."""
+    DIGITS = {**dict.fromkeys(b"GSVHF", 4), **dict.fromkeys(b"gLuR", 3), **dict.fromkeys(b"T", 2)}
+    BYTES = {**dict.fromkeys(b"ZD", 2), **dict.fromkeys(b"aslK", 1)}
+    GRAPHICS = {ord("G"): 1, ord("S"): 1, ord("g"): 8}
+
+    def __init__(self):
+        self.text = self.owed = self.digits = self.num = 0
+        self.state, self.cmd = "text", 0
+
+    def feed(self, data):
+        for b in data:
+            if self.owed:
+                self.owed -= 1
+            elif self.state == "esc":
+                self.cmd, self.num = b, 0
+                self.digits, self.owed = self.DIGITS.get(b, 0), self.BYTES.get(b, 0)
+                self.state = "digits" if self.digits else "list" if b in b"()" else "text"
+            elif self.state == "digits":
+                self.num, self.digits = self.num * 10 + (b - 48 if 48 <= b < 58 else 0), self.digits - 1
+                if not self.digits:
+                    self.state = "text"
+                    self.owed = self.num * self.GRAPHICS.get(self.cmd, 0) + (self.cmd in b"VR")
+            elif self.state == "list":
+                if b == ord("."):
+                    self.state = "text"
+            elif b == 0x1B:
+                self.state = "esc"
+            elif b & 0x7F >= 0x20:
+                self.text += 1
+
+
 class ImageWriter(LaserWriter):
     """A fake ImageWriter with Apple's LocalTalk Option Card (W-1090): see the module doc.
     What it says is what TailTalk read from a real card and the board's own card says to
     Macs (lt_node.h): NAME:ImageWriter; SendStatus and OpenConn answer the card's status word,
     two bytes low first (Apple TN NW20); one connection; the printer pulls. It has no reverse
     channel: the client's reads are answered empty after 2 s, and with EOF once the job's EOF
-    is in, as the board's card answers a Mac's (LT_PAP_READ_IDLE_MS)."""
+    is in, as the board's card answers a Mac's (LT_PAP_READ_IDLE_MS). It is one printer across
+    its connections (Paper). hold: it asks for nothing more once a job has brought that many
+    bytes, until `ok`."""
     TYPE, LABEL = SLS_TYPE, "ImageWriter"
     RIBBON, FEEDER, PAPER, COVER, OFFLINE, JAM, FAULT, ACTIVE = (
         0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)
@@ -2000,9 +2037,10 @@ class ImageWriter(LaserWriter):
     FAULTS = {"paper": PAPER | OFFLINE | FAULT, "jam": JAM | OFFLINE, "cover": COVER | OFFLINE,
               "deselect": OFFLINE, "fault": FAULT | OFFLINE}
 
-    def __init__(self, t, name, out=None, addr=None, colour=True, mute=False):
+    def __init__(self, t, name, out=None, addr=None, colour=True, mute=False, hold=0):
         super().__init__(t, name, out=out, addr=addr)
-        self.colour, self.mute, self.held = colour, mute, 0
+        self.colour, self.mute, self.held, self.hold = colour, mute, 0, hold
+        self.paper = Paper()
 
     def word(self):
         w = (self.RIBBON if self.colour else 0) | self.held
@@ -2044,13 +2082,20 @@ class ImageWriter(LaserWriter):
     def read_due(self, c, now):
         return not self.mute and (c.done or now - c.read_at >= 2.0)
 
+    async def pulled(self, c, src):
+        self.paper.feed(b"".join(c.pull[2][k] for k in sorted(c.pull[2])))
+        await super().pulled(c, src)
+        if self.hold and len(c.job) >= self.hold:
+            self.hold, self.paused = 0, True
+
     def finish(self, c):
         self.save(bytes(c.job))
         c.done = True
 
     def save(self, job, complete=True):
         self.jobs += 1
-        print(f"fake ImageWriter: job {self.jobs}, {len(job)} bytes{'' if complete else ', cut short'}")
+        print(f"fake ImageWriter: job {self.jobs}, {len(job)} bytes{'' if complete else ', cut short'}"
+              f"; {self.paper.text} characters printed as text, {self.paper.owed} dots still owed")
         if self.out_dir:
             self.out_dir.mkdir(parents=True, exist_ok=True)
             (self.out_dir / f"job-{self.jobs}.iw").write_bytes(job)

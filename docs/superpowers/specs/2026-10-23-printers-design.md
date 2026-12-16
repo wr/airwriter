@@ -40,6 +40,10 @@ unanswered asks a second apart, 3 to 8 s after it is unplugged, not 30 s (SPEC �
 ImageWriter's detail, port or AppleTalk, has Darkness (Normal, Dark) under Halftone, kept with
 its record (SPEC §3.8, §3.15).
 
+**Amended 2026-12-15**: an AppleTalk ImageWriter does get the resync and the form feed after a
+job cut short. "Which are the card's business" below was wrong: the card hands the printer one
+stream across its connections, so the job after a stopped one printed as text (SPEC §3.14).
+
 **Amended 2026-12-04** by `W-1245 Settings page: every printer shows a halftone sample, and the
 sample is the test page's picture`: "Halftone with its printed sample" below holds for every
 kind of printer, where the page had drawn the sample for ImageWriters only (settings-redesign

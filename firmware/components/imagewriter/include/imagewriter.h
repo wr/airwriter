@@ -157,6 +157,13 @@ int  iw_link_need_resync(iw_link_t *l);
 // Reference Table A-2), so without it a job after a cut one starts mid-sheet.
 // At power-up the printer sets top of form where the paper is: 0.
 int  iw_link_need_ff(iw_link_t *l);
+// Both at once, for a job whose bytes are handed on rather than written to the port (an
+// AppleTalk ImageWriter's, components/laser): what goes ahead of them, as bits, before each
+// write; 0 after the job's first. iw_lead sends it, IW_LEAD_BYTES at most.
+enum { IW_LEAD_RESYNC = 1, IW_LEAD_FF = 2 };
+#define IW_LEAD_BYTES (IW_RESYNC_BYTES + 1)
+int  iw_link_lead(iw_link_t *l);
+void iw_lead(int lead, iw_out_fn out, void *ctx);
 // clean: every byte of the job was queued and its last page ended normally,
 // with its form feed (our own streams).
 void iw_link_job_end(iw_link_t *l, int clean);

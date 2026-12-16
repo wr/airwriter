@@ -303,6 +303,19 @@ int iw_link_need_ff(iw_link_t *l)
     return need;
 }
 
+int iw_link_lead(iw_link_t *l)
+{
+    int lead = iw_link_need_resync(l) ? IW_LEAD_RESYNC : 0;
+    return iw_link_need_ff(l) ? lead | IW_LEAD_FF : lead;
+}
+
+void iw_lead(int lead, iw_out_fn out, void *ctx)
+{
+    static const uint8_t ff[] = { 0x0C };
+    if (lead & IW_LEAD_RESYNC) iw_resync(out, ctx);
+    if (lead & IW_LEAD_FF)     out(ctx, ff, sizeof ff);      // in text mode, after the resync
+}
+
 void iw_link_job_end(iw_link_t *l, int clean)
 {
     iw_link_job_end_at(l, clean, clean);

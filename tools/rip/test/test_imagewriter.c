@@ -671,6 +671,42 @@ int main(void)
         iw_link_job_end(&l, 1);
     }
 
+    /* -- what goes ahead of a job whose bytes are handed on (an AppleTalk
+     *    ImageWriter's): both questions at once, before its first write, and
+     *    the bytes they come to -- */
+    {
+        iw_link_t l = { 0 };
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), 0);
+        iw_link_job_end(&l, 1);
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), 0);
+        iw_link_job_end(&l, 0);                 /* cut */
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), IW_LEAD_RESYNC | IW_LEAD_FF);
+        CHECK_EQ_INT(iw_link_lead(&l), 0);
+        iw_link_job_end(&l, 0);                 /* cut again, in the resync or past it */
+        iw_link_power_lost(&l);
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), IW_LEAD_RESYNC);
+        iw_link_job_end_at(&l, 1, 0);           /* a Mac's, whole, stopped mid-page */
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), IW_LEAD_FF);
+        iw_link_job_end(&l, 1);
+        iw_link_job_start(&l);
+        CHECK_EQ_INT(iw_link_lead(&l), 0);
+
+        static const int leads[] = { 0, IW_LEAD_RESYNC, IW_LEAD_FF, IW_LEAD_RESYNC | IW_LEAD_FF };
+        static const size_t sizes[] = { 0, IW_RESYNC_BYTES, 1, IW_LEAD_BYTES };
+        for (int k = 0; k < 4; k++) {
+            sink_n = 0;
+            iw_lead(leads[k], collect, NULL);
+            CHECK_EQ_INT(sink_n, sizes[k]);
+            if (leads[k] & IW_LEAD_RESYNC) CHECK_EQ_INT(sink[IW_RESYNC_NULS], 0x18);
+            if (leads[k] & IW_LEAD_FF)     CHECK_EQ_INT(sink[sink_n - 1], 0x0C);
+        }
+    }
+
     /* -- the scanner follows the paper: line feeds at the spacing set,
      *    forward or back, against the page length; FF and ESC v are top of
      *    form -- */
