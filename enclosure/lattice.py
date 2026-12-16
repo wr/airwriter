@@ -70,10 +70,15 @@ def _outline() -> Part:
 def _grid() -> Part:
     """The egg crate. Cell corners are square: rounded ones (1.0 until
     2026-12-15) left a diamond where four walls meet, which the slicer filled
-    on its own at every junction of every layer, about a third of the print time."""
+    on its own at every junction of every layer, about a third of the print time.
+    The two at the case's back corners follow the outline's round instead:
+    square, they thinned the wall there to 0.41."""
     block = _box(0, p.BOARD_W, front_line() - p.LATTICE_WALL / 2, p.BOARD_L, 0, H)
     cells = [_box(*b, -1, H + 1) for b in cell_bounds().values()]
-    return block - _union(cells)
+    i = p.LATTICE_INSET + p.LATTICE_WALL
+    inside = case._rounded_box(p.BOARD_W - 2 * i, p.BOARD_L - 2 * i, H + 2,
+                               p.BOARD_W / 2, p.BOARD_L / 2, H / 2, p.CORNER_R - i)
+    return block - (_union(cells) & inside)
 
 
 def _posts() -> Part:
@@ -98,9 +103,9 @@ def _post_voids() -> Part:
 
 def _rails() -> Part:
     yf = front_line()
-    (_, y3), (_, y4) = bg.mount_holes()["H3"], bg.mount_holes()["H4"]
-    return (_box(p.LATTICE_INSET, p.WEST_RAIL_X1, y3, yf, 0, H)
-            + _box(p.EAST_RAIL_X0, p.EAST_RAIL_X1, y4, yf, 0, H))
+    (x3, y3), (x4, y4) = bg.mount_holes()["H3"], bg.mount_holes()["H4"]
+    h = p.RAIL_W / 2
+    return _box(x3 - h, x3 + h, y3, yf, 0, H) + _box(x4 - h, x4 + h, y4, yf, 0, H)
 
 
 def test_plunger_axis() -> tuple[float, float]:
@@ -182,11 +187,11 @@ def _collar() -> Part:
 
 
 def _front_skin() -> Part:
-    """A RIDGE_H skin under the panel over the front region, in front of the
+    """A SKIN_H skin under the panel over the front region, in front of the
     grid: it gives the lip a wall to hang from along the front and east
     edges, and carries the panel there. Everything under it stands below
     10 mm except J2/J4, whose hulls cut it."""
-    return _box(0, p.BOARD_W, 0, front_line(), H - p.RIDGE_H, H)
+    return _box(0, p.BOARD_W, 0, front_line(), H - p.SKIN_H, H)
 
 
 def _ridge() -> Part:
@@ -247,29 +252,22 @@ def _reset_path_void() -> Part:
     return _box(x0, p.BOARD_W + 1, y - half, y + half, -1, p.RESET_ACTUATOR_Z + half)
 
 
-def _sliver_voids() -> Part:
-    """What the part shadows leave of the east rail too thin to print. Between
-    U1's shadow and the row of small parts under the grid's front wall it was
-    a strip 0.39 thick with a stub behind it, and along U1's east side one
-    0.20 thick."""
+def _sliver_void() -> Part:
+    """What the part shadows leave of the east rail too thin to print: between
+    U1's and the row of small parts under the grid's front wall it was a strip
+    0.39 thick with a stub behind it."""
     c, t = p.PART_CLEAR, p.PART_TOP_CLEAR
     env = components.envelopes()
-    u1 = env["U1"]
     row = [b for ref in ("C5", "C6", "C9", "R3") for b in env[ref]]
-    front = _box(min(b[0] for b in row) - c, p.EAST_RAIL_X1 + 0.01,
-                 max(b[3] for b in u1), max(b[3] for b in row) + c,
-                 -1, max(b[4] for b in row) + t)
-    top = max(b[4] for b in u1)
-    can = [b for b in u1 if b[4] == top]
-    side = _box(max(b[1] for b in can), p.EAST_RAIL_X1 + 0.01,
-                min(b[2] for b in can) - c, max(b[3] for b in can) + c, -1, top + t)
-    return front + side
+    return _box(min(b[0] for b in row) - c, max(b[1] for b in row) + c,
+                max(b[3] for b in env["U1"]), max(b[3] for b in row) + c,
+                -1, max(b[4] for b in row) + t)
 
 
 def lattice() -> Part:
     tube, tube_void = _d3_tube()
     body = ((_grid() + _posts() + _rails() + tube + _front_skin()) & _outline()) + _ridge()
-    body = (body - _post_voids() - tube_void - _part_voids() - _sliver_voids()
+    body = (body - _post_voids() - tube_void - _part_voids() - _sliver_void()
             - _keepout_void() - _reset_path_void())
     # The collar goes on last: SW3's model envelope (a plain 3.5 plunger to
     # 15 mm) would otherwise void it. It clears the measured plunger instead.

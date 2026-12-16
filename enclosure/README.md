@@ -173,12 +173,12 @@ each lit dot's light in its own cell. It is 13.04 mm tall (the mini-DIN
 shells' measured height; the panel rests on both). Spec:
 `docs/superpowers/specs/2026-10-14-light-guide-lattice-design.md`.
 
-- A 7 x 8 grid of open cells on the dot pitch, 0.80 mm walls, square corners
+- A 7 x 8 grid of open cells on the dot pitch, 0.70 mm walls, square corners
   (rounded ones take about half as long again to print).
 - Posts at H1–H4. The Pro screws pass up through them into the panel's
   standoffs, which sit in pockets in the post tops; the panel bears on the
   lattice, not the standoffs.
-- Side rails forward to the front posts: the west one over S1, the east one
+- Slim rails forward to the front posts: the west one over S1 (rev A), the east one
   over U1's shield (clear of its antenna).
 - A walled tube from the power LED D3 up to the panel's FR4 window. (A clear
   PETG light pipe in it came out slightly dimmer than the open tube on the
@@ -190,7 +190,7 @@ shells' measured height; the panel rests on both). Spec:
   the KiCad model's (`TEST_PLUNGER_OFFSET`, found over two prints).
 - A 1.5 mm lip round the whole top edge, less the two mini-DINs, 0.1 mm short
   of the tray wall, so the lattice sits snug and the gap round the panel
-  shows black plastic instead of the inside of the case. A 1.5 mm skin under
+  shows black plastic instead of the inside of the case. A 0.76 mm skin under
   the panel over the front region carries it along the front.
 
 Every part on the board is cleared using KiCad's own STEP export
@@ -205,7 +205,7 @@ test cell fails the build.
 **Print** in matte black PLA or PETG, **panel face down** (the flattest face
 seals against the panel), no supports, on a 0.4 mm nozzle. In Bambu Studio,
 set the wall generator to **Arachne**: Classic can't print the two walls
-that the reset button's clearance thins to 0.40 mm, and leaves a slot light gets through.
+that the reset button's clearance thins to about 0.3 mm, and leaves a slot light gets through.
 Turn on **Avoid crossing walls**, or strings land across the cells.
 
 **First print, check:** the panel seats flush on lattice and mini-DINs

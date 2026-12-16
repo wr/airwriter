@@ -181,12 +181,24 @@ flush on lattice and shells together; the posts dropping onto the screws.
 
 - **Square cell corners.** Rounded corners (`CELL_R`, 1.0) left a small diamond where four
   walls meet, and the slicer filled each one separately on every layer. Square corners cut
-  one lattice from 64 to 43 minutes (0.4 nozzle, 0.28 layers).
+  one lattice from 64 to 43 minutes (0.4 nozzle, 0.28 layers). The two cells at the case's back
+  corners keep a round there, concentric with the outline, so the wall there is as thick as the rest.
 - **Screw bores 3.40**, the tray's size. At 2.80 the screws cut into the posts.
 - **D3 tube in the lip.** The lip round the tube was 0.10 thick at the case's corner, which
   printed as a gap. In the top 1.5 mm the tube now fits the LED's dome and the window, not
   the wider spacer, and the wall there is at least 0.50 (`D3_LIP_WALL`).
 - **No slivers on the east rail.** U1's shadow and the small parts under the grid's front
-  wall left one strip 0.39 thick and one 0.20 thick. `_sliver_voids()` cuts both.
-- **Arachne walls.** The walls on both sides of r4c6 are notched to 0.40 beside SW1. The slicer's
-  Classic walls leave a slot there; Arachne prints them.
+  wall left a strip 0.39 thick, which `_sliver_void()` cuts.
+- **Arachne walls.** The walls on both sides of r4c6 are notched to about 0.3 beside SW1. The
+  slicer's Classic walls leave a slot there; Arachne prints them.
+
+## Lighter (2026-12-16)
+
+A fifth less filament (16.2 g, not 20.0) and 45 minutes, not 49, for one lattice:
+
+- **Cell walls 0.70**, two 0.35 lines, not 0.80. A wall one line wide isn't a closed loop, so the
+  nozzle crosses the open cells between lines and strings them; two lines is the least that doesn't.
+- **Rails 2.40 wide** (`RAIL_W`), centred on H3 and H4, not 6.75 and 5.75.
+- **The front skin 0.76 thick** (`SKIN_H`), not 1.50. The lip round it is still 1.50.
+
+The LC's light tubes keep 0.80 walls (`LC_TUBE_WALL`).
