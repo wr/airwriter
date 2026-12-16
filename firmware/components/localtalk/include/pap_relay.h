@@ -11,17 +11,25 @@
 // W-1095: a connection carries any number of jobs, as a Mac's LaserWriter
 // driver sends them (a query, its answer read to the printer's EOF, then the
 // document). Each EOF passes through as a job's end, both ways, and the
-// printer's connection stays open as long as the Mac's: closed normally when
-// the Mac closes between jobs; when it closes after its EOF but before the
-// printer's (the SE/30's driver does), its job is finished first, every byte
-// to the printer; cancelled when it closes or goes mid-job.
+// printer's connection stays open as long as the Mac's, and closes normally
+// when the Mac closes between jobs. A Mac's CloseConn ends the job it was
+// sending as its EOF would: Apple's ImageWriter driver sends no other end, and
+// the SE/30's LaserWriter driver closes after its EOF but before the printer's.
+// Either way that job is finished first, every byte taken from the Mac to the
+// printer. Only a Mac that vanishes mid-job (silent until its node gives up on
+// it, its link dropped, another connection of its own opened) has the
+// printer's job cancelled, and what the relay holds of it dropped: no one can
+// say where it would have ended.
 //
 // Pure, like lt_node and pap_client. Each side calls in from its own link's
 // task: the Mac's node (the registration's job_* and reg_* ops) and the
 // client (its papc ops). The lock hooks guard the buffers between them. The
 // relay never calls either side: pap_relay_tick says what the board does next
 // (open the client, cancel it, end the Mac's connection), so each call runs
-// on its own link's task under its own lock.
+// on its own link's task under its own lock. Nor does it look at either side:
+// the Mac's connection is open from pap_relay_mac_open's yes to
+// pap_relay_mac_end, which every close of the node's calls. Its node says so a
+// moment after the one and before the other, on another core than the tick's.
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -43,11 +51,11 @@ typedef struct { uint8_t *buf; size_t cap, head, tail; } pr_ring_t;
 
 typedef struct pap_relay {
     uint8_t          state;
-    const lt_node_t *mac;            // the Mac's node and the registration it opened
+    const lt_node_t *mac;            // the Mac's node, to tell it by alone, and the registration it opened
     uint8_t          reg;
     uint64_t         since;
     pr_ring_t        m2p, p2m;       // the Mac's data, the printer's output
-    uint8_t          asked, mac_eof, mac_gone, mac_had, prn_open, prn_ended, cancelled, aborted;
+    uint8_t          asked, mac_on, mac_eof, mac_had, prn_open, prn_ended, cancelled, aborted;
     uint8_t          stop;           // W-1165: the test button stopped the job
     // W-1095, per job: the printer's EOF not yet given to the Mac, the Mac's
     // bytes since its last EOF; and the connection's own end given to it.
@@ -57,8 +65,10 @@ typedef struct pap_relay {
     uint16_t         last_n;
     uint8_t          last_eof;
     uint8_t          status[256];    // the printer's last status, Pascal
+    // The last connection's, until the next one asks: bytes each way, the Mac's jobs (each
+    // ended by its EOF or its CloseConn) and how many of them the printer answered.
     uint32_t         to_printer, to_mac;
-    uint32_t         jobs, answered; // the Mac's EOFs, and the printer's
+    uint32_t         jobs, answered;
     void           (*lock)(void *ctx);
     void           (*unlock)(void *ctx);
     void            *lock_ctx;
@@ -80,7 +90,8 @@ int    pap_relay_stop(pap_relay_t *r);
 // The Mac's side, from its node's ops while the connection is the relay's.
 void   pap_relay_mac_data(pap_relay_t *r, const uint8_t *d, size_t n);
 size_t pap_relay_mac_room(pap_relay_t *r);
-// The Mac's connection is over: normal when it closed it, 0 when abandoned.
+// The Mac's connection is over: normal when it closed it, which ends a job it
+// was sending; 0 when abandoned, which leaves that job cut.
 void   pap_relay_mac_end(pap_relay_t *r, int normal);
 // The Mac's EOF (W-1095): this job is all in. Its next job's data waits
 // (pap_relay_mac_room is 0) until this EOF has gone to the printer.

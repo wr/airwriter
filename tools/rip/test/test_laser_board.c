@@ -20,8 +20,10 @@
 //     the printer list being given again, and until a resync has gone whole;
 //   - a printer switched off and on owes no form feed, and still gets the resync; a Mac asking
 //     after its name is not that;
-//   - a Mac's job relayed to it is led the same way, and leaves the same behind it.
-// All but the relayed jobs runs twice, the second time with tasks changing places at every give.
+//   - a Mac's job relayed to it is led the same way, and leaves the same behind it;
+//   - a Mac that closes with no EOF, as Apple's ImageWriter driver does, gets every byte it handed
+//     over to the printer, and one that vanishes mid-job ends the job there.
+// It all runs twice, the second time with tasks changing places at every give.
 #include "test_util.h"
 #include "laser.h"
 #include "localtalk.h"
@@ -657,16 +659,32 @@ static void test_laserwriter(void)
     WHOLE(TP, ID_ABLE, BOTH);
 }
 
-// Not with tasks changing places at every give: that always lands the laser task's tick in the
-// relay's own gap, between the Mac's OpenConn taken (pap_relay_mac_open) and its node calling the
-// connection open, where the relay takes the Mac for gone and closes.
+// The job the relay carried last, as main.c counts it: one, and whether the printer answered it.
+static void counted(int answered, int line)
+{
+    int id = -1, ok = -1, jobs = laser_relay_last(&id, &ok);
+    if (jobs != 1 || ok != answered) fprintf(stderr, "line %d: %d jobs, %d answered\n", line, jobs, ok);
+    CHECK_EQ_INT(jobs, 1);
+    CHECK_EQ_INT(ok, answered);
+    CHECK_EQ_INT(id, ID_ABLE);
+}
+
+// The Mac has given up every byte it had.
+static void mac_sent(void)
+{
+    for (int k = 0; (m_pos < m_len || mc->staged) && k < 30000; k++) wait_ms(10);
+    CHECK(m_pos == m_len && !mc->staged);
+}
+
+// With tasks changing places at every give, the laser task's tick lands each time between the
+// relay's yes to the Mac's OpenConn and its node calling the connection open.
 static void test_relayed(void)
 {
-    if (rt_eager) return;
     prn_t *p = &prn[ABLE];
     mac_open(page_n, 1);                          // a whole one, with nothing owed: as it came
     mac_done();
     check_stream(ID_ABLE, NOTHING, __LINE__);
+    counted(1, __LINE__);
     WHOLE(TP, ID_ABLE, NOTHING);
 
     cut(BUTTON, ID_ABLE, 1024);                   // ours cut, then the Mac's
@@ -701,14 +719,57 @@ static void test_relayed(void)
     check_stream(ID_ABLE, NOTHING, __LINE__);
     WHOLE(TP, ID_ABLE, NOTHING);
 
-    // The same, closed the moment its last byte is away. The relay drops what it still holds
-    // then, so this job can be cut without the Mac knowing: the next one goes by what was sent.
+    // The same, closed the moment its last byte is away, with the end of the page still on the
+    // board.
     mac_open(page_n, 0);
-    for (int k = 0; (m_pos < page_n || mc->staged) && k < 30000; k++) wait_ms(10);
+    mac_sent();
+    CHECK(p->n < page_n);
     mac_close();
     mac_done();
     if (getenv("VERBOSE")) fprintf(stderr, "closed at once: %zu of %zu reached the printer\n", p->n, page_n);
-    WHOLE(TP, ID_ABLE, p->n == page_n ? NOTHING : BOTH);
+    check_stream(ID_ABLE, NOTHING, __LINE__);
+    counted(1, __LINE__);
+    WHOLE(TP, ID_ABLE, NOTHING);
+
+    // And with the printer out of paper for a minute after it.
+    p->hold_at = page_n - 12000;
+    mac_open(page_n, 0);
+    mac_sent();
+    mac_close();
+    wait_ms(60000);
+    CHECK(m_ended == PAPC_END_OK && p->n < page_n);
+    p->hold_at = 0;
+    CHECK(came(ID_ABLE, page_n));
+    wait_ms(15000);
+    check_stream(ID_ABLE, NOTHING, __LINE__);
+    WHOLE(TP, ID_ABLE, NOTHING);
+
+    // A Mac that vanishes mid-job, its link dropped or its cable pulled: the job ends there, and
+    // what the board holds of it is dropped.
+    for (int pulled = 0; pulled < 2; pulled++) {
+        p->hold_at = 20000;
+        mac_open(page_n, 0);
+        CHECK(came(ID_ABLE, 20000));
+        wait_ms(5000);
+        size_t took = m_pos - mc->staged;
+        CHECK(took > p->n + 8192);
+        pull_cable(MAC1, 1);
+        if (!pulled) {
+            xSemaphoreTake(link_mx[0], portMAX_DELAY);
+            lt_node_pap_abort(&node[BOARD1], rt_ms());
+            xSemaphoreGive(link_mx[0]);
+        } else {
+            wait_ms(LT_PAP_CONN_TIMEOUT_MS + 1000);
+        }
+        wait_ms(1000);
+        p->hold_at = 0;
+        wait_ms(20000);
+        CHECK(p->n < took);
+        MID_STRIP(ABLE);
+        WHOLE(TP, ID_ABLE, BOTH);
+        pull_cable(MAC1, 0);
+        mac_done();
+    }
 
     // A connection that brings nothing settles nothing.
     cut(BUTTON, ID_ABLE, 1024);

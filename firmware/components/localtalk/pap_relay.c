@@ -32,10 +32,9 @@ static size_t get(pr_ring_t *g, uint8_t *d, size_t max)
 static void empty(pap_relay_t *r)
 {
     r->m2p.head = r->m2p.tail = r->p2m.head = r->p2m.tail = 0;
-    r->asked = r->mac_eof = r->mac_gone = r->mac_had = r->prn_open = 0;
+    r->asked = r->mac_on = r->mac_eof = r->mac_had = r->prn_open = 0;
     r->prn_ended = r->cancelled = r->aborted = r->stop = 0;
     r->prn_eof = r->mac_mid = r->told = r->closed = 0;
-    r->answered = 0;
     r->prn_end = -1;
     r->last_n = 0;
     r->last_eof = 0;
@@ -56,7 +55,7 @@ int pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t n
     switch (r->state) {
     case PR_RELAY_IDLE:                           // ask the printer; the Mac hears busy until then
         empty(r);
-        r->to_printer = r->to_mac = r->jobs = 0;
+        r->to_printer = r->to_mac = r->jobs = r->answered = 0;   // kept once over, for the board
         r->state = PR_RELAY_ASKING;
         r->mac = mac;
         r->reg = (uint8_t)reg;
@@ -66,7 +65,7 @@ int pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t n
         if (r->mac == mac && r->reg == reg) {
             r->state = PR_RELAY_BOTH;
             r->since = now;
-            r->mac_had = 1;
+            r->mac_on = r->mac_had = 1;
             busy = 0;
         }
         break;
@@ -115,7 +114,6 @@ int pap_relay_tick(pap_relay_t *r, uint64_t now)
         }
         break;
     case PR_RELAY_BOTH: {
-        int mac_open = r->mac->pap.open && r->mac->pap.reg == r->reg;
         // W-1095: between jobs the Mac's last EOF has gone to the printer and
         // the printer has answered it with its own.
         int between = !r->mac_mid && !r->mac_eof && r->answered >= r->jobs;
@@ -126,28 +124,26 @@ int pap_relay_tick(pap_relay_t *r, uint64_t now)
             act |= PR_RELAY_DO_CANCEL;
         }
         // The Mac is done or gone: between jobs the printer's closes normally;
-        // after its EOF (its driver closes before the printer's) the job is
-        // all here, and a LaserWriter would print it: the rest goes to the
-        // printer first; mid-job it is cancelled, which ends the printer's job too.
-        if ((!mac_open || r->mac_gone) && !r->prn_ended && !r->cancelled && !r->closed) {
-            if (between) {
-                r->closed = 1;
-                act |= PR_RELAY_DO_CLOSE;
-            } else if (!r->mac_mid) {
-                r->closed = 1;
-                act |= PR_RELAY_DO_FINISH;
-            } else {
+        // with its last job ended, by its EOF or its CloseConn, that job is all
+        // here, and the printer would have it but for us: the rest goes there
+        // first. Only a Mac that vanished is still mid-job (pap_relay_mac_end):
+        // cancelled, which ends the printer's job too.
+        if (!r->mac_on && !r->prn_ended && !r->cancelled && !r->closed) {
+            if (r->mac_mid) {
                 r->cancelled = 1;
                 act |= PR_RELAY_DO_CANCEL;
+            } else {
+                r->closed = 1;
+                act |= between ? PR_RELAY_DO_CLOSE : PR_RELAY_DO_FINISH;
             }
         }
         // The printer's connection ended: the Mac's ends with it, a failure at
         // once, a normal end once the printer's words and EOF have reached it.
-        if (r->prn_ended && mac_open && !r->aborted && (r->prn_end != PAPC_END_OK || r->told)) {
+        if (r->prn_ended && r->mac_on && !r->aborted && (r->prn_end != PAPC_END_OK || r->told)) {
             r->aborted = 1;
             act |= PR_RELAY_DO_ABORT_MAC;
         }
-        if (r->prn_ended && !mac_open) {
+        if (r->prn_ended && !r->mac_on) {
             act |= PR_RELAY_DO_DONE;
             r->state = PR_RELAY_IDLE;
             empty(r);
@@ -189,7 +185,12 @@ size_t pap_relay_mac_room(pap_relay_t *r)
 void pap_relay_mac_end(pap_relay_t *r, int normal)
 {
     L(r);
-    if (!normal) r->mac_gone = 1;
+    r->mac_on = 0;
+    if (normal && r->mac_mid) {                   // closed with no EOF: the job ends here
+        r->mac_eof = 1;
+        r->mac_mid = 0;
+        r->jobs++;
+    }
     U(r);
 }
 
@@ -289,5 +290,6 @@ void pap_relay_prn_ended(pap_relay_t *r, papc_end_t how)
     L(r);
     r->prn_ended = 1;
     r->prn_end = (int8_t)how;
+    if (how == PAPC_END_OK) r->answered = r->jobs;   // the last one's EOF came with the end
     U(r);
 }

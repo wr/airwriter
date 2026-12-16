@@ -135,6 +135,7 @@ typedef struct pap_client {
     uint64_t     close_at;
     papc_end_t   end;
     uint32_t     sent_bytes, out_bytes;
+    uint32_t     job_at;         // W-1095: sent_bytes as this job began
     // How the printer pulled: its SendData, those answered again from the
     // cache (a lost reply), and the time they waited on us (W-1082 bench).
     uint32_t     n_reads, n_resends, wait_ms;
@@ -155,8 +156,8 @@ int  papc_open_multi(pap_client_t *c, const lt_route_t *to, uint32_t busy_ms, ui
 void papc_close(pap_client_t *c, uint64_t now);
 // A multi-job connection's last job: what is left of it goes to the printer
 // with its EOF, then the connection closes as a one-job one does (after the
-// printer's EOF, or PAPC_EOF_WAIT_MS after ours), PAPC_END_OK. Before it is
-// open, it ends CANCELED at once.
+// printer's EOF, or PAPC_EOF_WAIT_MS after ours), PAPC_END_OK. With no job
+// under way it is papc_close. Before it is open, it ends CANCELED at once.
 void papc_finish(pap_client_t *c, uint64_t now);
 // EOF goes with the next Data answer: the printer meets it inside an
 // imagemask, raises an error and flushes. Before the connection is open, it
