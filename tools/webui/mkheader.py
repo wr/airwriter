@@ -14,7 +14,6 @@ import base64, gzip, importlib.util, json, pathlib, re, sys
 HERE = pathlib.Path(__file__).parent
 OUT = HERE / "../../firmware/components/webui/webui_page.html.gz"
 MASK = HERE / "../../firmware/components/halftone/bluenoise64.h"
-ICON = HERE / "../../firmware/components/ipp_server/icons/icon-128.png"
 MKICONS = HERE / "../icon/mkicons.py"
 LOGO = HERE / "wells-workshop.svg"
 # AirWriter itself, from the shop's render (Wells's own; LICENSE.md, name and logo)
@@ -69,11 +68,15 @@ def apple_js():
              ("lwt", APPLE_LW, "apple_lw_tone", 256)]
     return "const APPLE={%s};\n" % ",".join("%s:'%s'" % (k, table(f, n, c)) for k, f, n, c in parts)
 
-def favicon():
-    """The printer's own icon (tools/icon), the one AirPrint shows, inline:
-    the 128 px one is an exact 4x of the 32 px grid, so a tab draws it sharp."""
-    return ('<link rel=icon type=image/png sizes=128x128 href="data:image/png;base64,%s">'
-            % base64.b64encode(ICON.read_bytes()).decode())
+def favicon(body):
+    """The tab's icon until the page knows a printer, and with none: the Printers pane's own
+    tile. app.js's tabIcon puts the printer's icon and status there."""
+    glyph = re.search(r'<symbol id=g-printer viewBox="0 0 16 16">(.*?)</symbol>', body).group(1)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="64" height="64">'
+           '<rect width="32" height="32" rx="8" fill="#2a2a28"/><g color="#fff" transform="translate(6 6)scale(1.25)">'
+           + re.sub(r"=(currentColor|evenodd)", r'="\1"', glyph) + "</g></svg>")
+    return ('<link rel=icon href="data:image/svg+xml;base64,%s">'
+            % base64.b64encode(svg.encode()).decode())
 
 def icons_js():
     """Every printer's icon, by the name /api/printers gives it (pr_icon), as its
@@ -94,8 +97,7 @@ def build_page():
         "{{airwriter}}", "data:image/webp;base64," + base64.b64encode(AIRWRITER.read_bytes()).decode())
     body = (HERE / "body.html").read_text()
     body = body.replace("{{ww-logo}}", LOGO.read_text().strip())
-    body = (body.replace("{{icon}}", png_uri(ICON))
-                .replace("{{infinitemac}}", png_uri(INFINITEMAC)))
+    body = body.replace("{{infinitemac}}", png_uri(INFINITEMAC))
     assert "{{" not in body, "a placeholder in body.html has no source"
     js = (bluenoise_js() + apple_js() + ribbon_js() + black_js() + icons_js() + (HERE / "crypto.js").read_text()
           + (HERE / "app.js").read_text())
@@ -108,7 +110,7 @@ def build_page():
 
     page = ("<!doctype html><html lang=en><head><meta charset=utf-8>"
             '<meta name=viewport content="width=device-width,initial-scale=1">'
-            "<title>AirWriter</title>" + favicon() + "<style>" + css + "</style></head><body>"
+            "<title>AirWriter</title>" + favicon(body) + "<style>" + css + "</style></head><body>"
             + body + "<script>" + js + "</script></body></html>")
     return page
 

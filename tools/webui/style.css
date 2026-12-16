@@ -26,7 +26,8 @@
   --ink-y:#ecbb22; --ink-m:#d23c7c; --ink-c:#1c9bd6; --ink-k:#2a2a28; --ink-g:#3a9b48; --ink-b:#5b4dc1;
   --track:#d8d8d4; --knob:#ffffff;
   --shadow:0 1px 2px rgba(30,30,25,.07),0 0 0 .5px rgba(30,30,25,.08);
-  /* keys: a platinum cap with a lit top edge, standing a pixel proud */
+  /* keys: a cap with a lit top edge, standing a pixel proud. Only Bondi's still stand; the
+     other themes' faces and edges are with the colour themes, below */
   --key:#f8f8f6; --key-hover:#fcfcfb; --key-down:#ececea; --key-edge:#b9b9b4;
   --key-hi:rgba(255,255,255,.9); --key-lift:0 2px 0 #ababa6,0 3px 6px rgba(0,0,0,.16);
   /* lamps: lit plastic, a saturated body and a core the light blows out */
@@ -151,7 +152,7 @@ img.ic{background:none;box-shadow:none}
 .lamp.r{background:linear-gradient(180deg,var(--lamp-r-top),var(--lamp-r));box-shadow:0 0 5px var(--glow-r)}
 .lamp.r:before{background:var(--lamp-r-core);opacity:.7}
 
-/* ── keys: a low platinum cap that travels a pixel ──────────────── */
+/* ── keys: each theme has its own face and edge (colour themes) ──── */
 .btn{border:0;border-radius:var(--r-ctl);padding:4px 12px;background:var(--key);color:var(--fg);
   box-shadow:inset 0 1px 0 var(--key-hi),0 0 0 1px var(--key-edge),var(--key-lift);
   cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-block;line-height:1.38;
@@ -444,10 +445,11 @@ dialog::backdrop{background:var(--scrim)}
    plastic after thirty years by a window) and Bondi (the first iMac). Each is
    the palette above in another plastic, plus one piece of the case: vents,
    uneven yellowing and a hairline crack, the iMac's bezel stripes and a
-   frosted selection. No theme changes a control's shape. */
+   frosted selection. Each also has a hint of the system its Mac ran: System 7 for Snow White and
+   yellow, Mac OS 9 for Platinum, with the Performa's square lamps, and Aqua for Bondi. */
 :root[data-theme=snow]{color-scheme:light;--desk:#e6e2d5;--bg:#fbfaf4;--side:#f6f3ea;--group:#fffdf8;--hover:rgba(80,70,40,.05);--line:rgba(80,70,40,.11);--fg:#22201a;--fg2:#6f6b5d;--fg3:#a9a594;--accent:#4a4740;--on-accent:#fbf9f2;--field:#fffefb;--fieldline:rgba(80,70,40,.22);--ink-k:#2c2b28;--track:#e6e2d6;--knob:#ffffff;--shadow:0 1px 2px rgba(80,70,40,.06),0 0 0 .5px rgba(80,70,40,.07);--key:#fdfcf7;--key-hover:#fffefb;--key-down:#f4f1e8;--key-edge:#cfcabb;--key-hi:rgba(255,255,255,.9);--key-lift:0 2px 0 #c3beae,0 3px 6px rgba(0,0,0,.14);--lamp-off:#d6d2c4;--paper:#ffffff;--paper-edge:#d6d2c4;--paper-perf:#c6c2b3;--sheet-bg:#fcfbf6;--scrim:rgba(40,35,15,.24)}
 :root[data-theme=yellow]{color-scheme:light;--desk:#e6d9ac;--bg:#f6efd6;--side:#efe5c2;--group:#fcf8e8;--hover:rgba(110,80,0,.06);--line:rgba(110,80,0,.14);--fg:#2b2312;--fg2:#74663f;--fg3:#ab9e75;--accent:#6a5118;--on-accent:#fbf4d9;--field:#fffdf3;--fieldline:rgba(110,80,0,.26);--ink-k:#3a3014;--track:#dccf9f;--knob:#ffffff;--shadow:0 1px 2px rgba(90,65,0,.08),0 0 0 .5px rgba(90,65,0,.09);--key:#f8f1d8;--key-hover:#fcf7e4;--key-down:#ece2c0;--key-edge:#c4b480;--key-hi:rgba(255,252,235,.9);--key-lift:0 2px 0 #b6a672,0 3px 6px rgba(60,40,0,.16);--lamp-off:#d2c594;--paper:#fffdf5;--paper-edge:#d0c391;--paper-perf:#c0b27e;--sheet-bg:#f8f2dc;--scrim:rgba(50,35,5,.26)}
-:root[data-theme=bondi]{color-scheme:light;--desk:#b5dfe4;--bg:#f5faf9;--side:#e2f1f2;--group:#ffffff;--hover:rgba(0,90,105,.05);--line:rgba(0,90,105,.12);--fg:#10262b;--fg2:#4f6c72;--fg3:#93adb1;--accent:#00829a;--on-accent:#ffffff;--field:#ffffff;--fieldline:rgba(0,90,105,.24);--ink-k:#17353b;--track:#cfe5e7;--knob:#ffffff;--shadow:0 1px 2px rgba(0,70,85,.06),0 0 0 .5px rgba(0,70,85,.08);--key:#f8fcfb;--key-hover:#ffffff;--key-down:#e9f3f3;--key-edge:#b7d3d6;--key-hi:rgba(255,255,255,.95);--key-lift:0 2px 0 #a9c8cb,0 3px 6px rgba(0,60,70,.15);--lamp-off:#c6dcde;--paper:#ffffff;--paper-edge:#c4dbdd;--paper-perf:#b3cdd0;--sheet-bg:#f6fbfa;--scrim:rgba(0,40,50,.26)}
+:root[data-theme=bondi]{color-scheme:light;--desk:#b5dfe4;--bg:#f5faf9;--side:#e2f1f2;--group:#ffffff;--hover:rgba(0,90,105,.05);--line:rgba(0,90,105,.12);--fg:#10262b;--fg2:#4f6c72;--fg3:#93adb1;--accent:#00829a;--on-accent:#ffffff;--field:#ffffff;--fieldline:rgba(0,90,105,.24);--ink-k:#17353b;--track:#cfe5e7;--knob:#ffffff;--shadow:0 1px 2px rgba(0,70,85,.06),0 0 0 .5px rgba(0,70,85,.08);--key:linear-gradient(#fff,#f4f9fa 49%,#e8f2f4 51%,#f8fdfd);--key-hover:linear-gradient(#fff,#f7fbfc 49%,#ecf5f7 51%,#fdffff);--key-down:linear-gradient(#cfeaef,#c3e5eb 49%,#b4dee6 51%,#d3f1f5);--key-edge:rgba(0,90,105,.24);--key-hi:#fff;--key-lift:0 1px 2px rgba(0,60,75,.13);--lamp-off:#c6dcde;--paper:#ffffff;--paper-edge:#c4dbdd;--paper-perf:#b3cdd0;--sheet-bg:#f6fbfa;--scrim:rgba(0,40,50,.26)}
 /* About's Appearance: a small window in each theme's sidebar, pane and card colours */
 .tph{padding:11px 14px 4px}
 .tp{display:flex;flex-wrap:wrap;gap:6px 4px;padding:4px 8px 12px}
@@ -471,6 +473,56 @@ dialog::backdrop{background:var(--scrim)}
 :root:not([data-theme]) .side::after{content:"";flex:none;margin:auto 18px 8px;height:60px;
   background:radial-gradient(circle,rgba(30,30,25,.5) 0 1.1px,transparent 1.6px) 0 0/6px 6px,
     radial-gradient(circle,rgba(255,255,255,.95) 0 1.1px,transparent 1.6px) 0 1px/6px 6px}
+/* Platinum, Snow White and Brittle and Yellow take their buttons' shape from the Mac of their day:
+   a flat face, a ring around the key that Return would press, and a press that goes dark. Each
+   theme's inks and edges follow; Bondi's pills are further down. */
+:root:not([data-theme=bondi]) .btn:not(.back2){border-radius:var(--r-btn);background:var(--face);box-shadow:var(--edge);transform:none;transition:none}
+:root:not([data-theme=bondi]) .btn:not(.back2):hover{background:var(--face-hover)}
+:root:not([data-theme=bondi]) .btn.danger{color:var(--red-fg)}
+:root:not([data-theme=bondi]) .btn.primary{color:var(--fg);margin:0 4px;box-shadow:var(--edge),var(--halo)}
+:root:not([data-theme=bondi]) .btn.primary:focus-visible{outline-offset:5px}
+@media (max-width:760px){:root:not([data-theme=bondi]) body.setupmode .btnrow .btn.primary{margin:4px}}
+:root:not([data-theme=bondi]) .btn.danger.primary{background:var(--red);color:#fff;box-shadow:var(--edge-red),var(--halo-red)}
+:root:not([data-theme=bondi]) .btn:not(.back2):is(:active,.is-down):not(:disabled){background:var(--press);color:var(--press-fg);box-shadow:var(--edge-down)}
+:root:not([data-theme=bondi]) .btn.primary:is(:active,.is-down):not(:disabled){box-shadow:var(--edge-down),var(--halo)}
+:root:not([data-theme=bondi]) .btn:not(.back2):disabled{background:var(--face)}
+:root:not([data-theme=bondi]) .btn.danger.primary:disabled{background:var(--red)}
+/* Platinum's are a touch of Mac OS 9: gray, with a lit top left and a shaded foot */
+:root:not([data-theme]){--r-btn:4px;--face:#ededea;--face-hover:#f4f4f2;--press:#6b6b67;--press-fg:#fff;--press-hi:#4c4c49;--press-lo:#8f8f8a;
+  --cut:#81817c;--lit:#fff;--shade:#bdbdb8;--ring:#d2d2ce;--red:#c8291f;--red-hi:#ea7d73;--red-lo:#941a13;--red-fg:#c0261d;
+  --edge:inset 1px 1px 0 var(--lit),inset -1px -1px 0 var(--shade),0 0 0 1px var(--cut);
+  --edge-red:inset 1px 1px 0 var(--red-hi),inset -1px -1px 0 var(--red-lo),0 0 0 1px var(--cut);
+  --edge-down:inset 1px 1px 0 var(--press-hi),inset -1px -1px 0 var(--press-lo),0 0 0 1px var(--cut);
+  --halo:0 0 0 3px var(--ring),0 0 0 4px var(--cut);--halo-red:var(--halo);
+  --smoke:linear-gradient(90deg,#a09ea1,#bbb9bb 55%,#aba9ac);--lip:#fff}
+:root:not([data-theme]) select.pop{border-radius:4px;background-color:var(--face);box-shadow:var(--edge)}
+:root:not([data-theme]) .chk input{border-radius:2px;background:var(--face);box-shadow:var(--edge)}
+:root:not([data-theme]) .chk input:checked:after{border-color:var(--fg)}
+/* Snow White's are a hint of System 7, and Brittle and Yellow's the same with the ink gone brown:
+   a pen line around a plain face, a square menu with a hard shadow, and an X in the checkbox */
+:root:is([data-theme=snow],[data-theme=yellow]){--r-btn:6px;--press:var(--pen);--press-fg:var(--face);
+  --edge:0 0 0 1px var(--pen);--edge-red:0 0 0 1px var(--red);--edge-down:var(--edge);
+  --halo:0 0 0 2px var(--face),0 0 0 4px var(--pen);--halo-red:0 0 0 2px var(--face),0 0 0 4px var(--red)}
+:root[data-theme=snow]{--pen:#4a463c;--face:#fffefb;--face-hover:#f5f2e8;--red:#c8291f;--red-fg:#c0261d}
+:root[data-theme=yellow]{--pen:#6f551c;--face:#fdf9e9;--face-hover:#f3e9c9;--red:#bf2f17;--red-fg:#b02a14}
+:root:is([data-theme=snow],[data-theme=yellow]) :is(input.fld,.chip){border-radius:1px;box-shadow:var(--edge)}
+:root:is([data-theme=snow],[data-theme=yellow]) select.pop{border-radius:1px;box-shadow:var(--edge),1px 1px 0 1px var(--pen);padding-right:28px;
+  background:linear-gradient(45deg,transparent 50%,var(--pen) 50%) calc(100% - 14px) 55%/5px 5px no-repeat,
+    linear-gradient(135deg,var(--pen) 50%,transparent 50%) calc(100% - 9px) 55%/5px 5px no-repeat,var(--face)}
+:root:is([data-theme=snow],[data-theme=yellow]) .chk input{border-radius:1px;background:var(--face);box-shadow:var(--edge)}
+:root:is([data-theme=snow],[data-theme=yellow]) .chk input:checked{background:
+  linear-gradient(45deg,transparent calc(50% - .7px),var(--pen) calc(50% - .7px) calc(50% + .7px),transparent calc(50% + .7px)),
+  linear-gradient(-45deg,transparent calc(50% - .7px),var(--pen) calc(50% - .7px) calc(50% + .7px),transparent calc(50% + .7px)),var(--face)}
+:root:is([data-theme=snow],[data-theme=yellow]) .chk input:checked:after{display:none}
+/* Platinum's lamps are the Performa's: a square window of smoked plastic, set into the case */
+:root:not([data-theme]) .lamp{border-radius:.5px;background:var(--smoke);
+  box-shadow:inset 0 1px 1px rgba(0,0,0,.36),inset 1px 0 1px rgba(0,0,0,.1),0 1px 0 var(--lip)}
+:root:not([data-theme]) .lamp:before{display:none}
+:root:not([data-theme]) .lamp:is(.g,.a,.r){background:radial-gradient(ellipse 62% 150% at 50% 65%,var(--hot),var(--body) 90%);
+  box-shadow:inset 0 1px 1px rgb(var(--in)/.6),inset 1px 0 1px rgb(var(--in)/.25),0 1px 0 var(--lip),0 0 4px var(--out)}
+:root:not([data-theme]) .lamp.g{--hot:#b4fb98;--body:#35bd20;--in:8 60 0;--out:rgba(70,215,40,.3)}
+:root:not([data-theme]) .lamp.a{--hot:#ffe09a;--body:#dd9012;--in:90 50 0;--out:rgba(220,160,30,.3)}
+:root:not([data-theme]) .lamp.r{--hot:#ffab9e;--body:#cf2d24;--in:90 5 0;--out:rgba(215,60,45,.28)}
 /* the sidebar has yellowed more than the rest, most at the top; brittle, so a crack in the corner */
 [data-theme=yellow] .side{background-image:linear-gradient(180deg,rgba(196,138,20,.30),rgba(196,138,20,.08) 75%)}
 [data-theme=yellow] .app{position:relative}
@@ -481,8 +533,34 @@ dialog::backdrop{background:var(--scrim)}
 [data-theme=bondi] .side{background-color:#f3f5f5;border-right-color:rgba(120,150,158,.22);
   background-image:repeating-linear-gradient(90deg,rgba(160,180,187,0) 0,rgba(160,180,187,0) 2.5px,rgba(160,180,187,.14) 3.75px,rgba(160,180,187,.14) 5.25px,rgba(160,180,187,0) 6.5px,rgba(160,180,187,0) 7px)}
 [data-theme=bondi] .detail{background:#f8fafa}
+/* A hint of Aqua, on what can be pressed or chosen and nowhere else: a faint sheen that breaks
+   across the middle, light gathered at the foot, and aqua for what is on. */
+[data-theme=bondi]{--gel:linear-gradient(#1f90a5,#047c93 49%,#007087 51%,#158ea4);--gel-edge:#006c81;--gel-red:linear-gradient(#df5148,#d53d34 49%,#c92d24 51%,#de5046);
+  --gel-on:linear-gradient(#0a8ba2,#22a3b7 55%,#54c5d4);--pearl:linear-gradient(#fff,#f1f7f8 55%,#fff);
+  --chosen:linear-gradient(rgba(163,222,232,.5),rgba(132,209,222,.44) 49%,rgba(106,197,213,.44) 51%,rgba(170,233,242,.56))}
+[data-theme=bondi] .btn:not(.back2){border-radius:99px}
+[data-theme=bondi] :is(.btn:active,.btn.is-down){transform:none}
+[data-theme=bondi] .btn.primary{background:var(--gel);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 0 1px var(--gel-edge),var(--key-lift)}
+[data-theme=bondi] .btn.danger.primary{background:var(--gel-red);--gel-edge:#b3261e}
+[data-theme=bondi] .btn.primary:active{filter:brightness(.9)}
+[data-theme=bondi] :is(input.fld,select.pop,.chip){border-radius:7px}
+[data-theme=bondi] input.fld{box-shadow:inset 0 1px 2px rgba(0,60,75,.13),0 0 0 1px var(--fieldline)}
+[data-theme=bondi] select.pop{background:var(--arrows) right 8px center/7px 12px no-repeat,var(--key);padding-right:24px;
+  --arrows:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12' fill='none' stroke='%23007a91' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 4 3.5 1.2 6 4M1 8l2.5 2.8L6 8'/%3E%3C/svg%3E")}
+[data-theme=bondi] .sw input:checked+span{background:var(--gel-on)}
+[data-theme=bondi] .sw span:after{background:var(--pearl)}
+[data-theme=bondi] .chk input{border-radius:5px}
+[data-theme=bondi] .chk input:checked{background:var(--gel);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 0 1px var(--gel-edge)}
+/* the lamps are beads of the same gel, lit from the foot */
+[data-theme=bondi] .lamp{--c1:#d3e3e6;--c2:#f3fafb;--rim:rgba(0,70,85,.34);--lit:transparent;width:10px;height:10px;border-radius:50%;
+  background:radial-gradient(circle at 50% 95%,var(--c2),var(--c1) 70%);box-shadow:inset 0 0 0 .5px var(--rim),0 0 5px var(--lit)}
+[data-theme=bondi] .lamp:before{top:1px;width:6px;height:3.5px;transform:translateX(-50%);filter:none;opacity:1;background:linear-gradient(rgba(255,255,255,.66),transparent 85%)}
+[data-theme=bondi] .lamp.g{--c1:#2fb41c;--c2:#8bee62;--rim:rgba(15,90,5,.3);--lit:rgba(70,215,40,.38)}
+[data-theme=bondi] .lamp.a{--c1:#e08a0c;--c2:#ffd268;--rim:rgba(120,65,0,.3);--lit:rgba(235,160,30,.4)}
+[data-theme=bondi] .lamp.r{--c1:#d0322a;--c2:#ff8f7d;--rim:rgba(110,10,5,.3);--lit:rgba(215,60,45,.36)}
 @media (min-width:761px){
-  [data-theme=bondi] .nav button[aria-current=page]{background:rgba(120,205,220,.42);color:var(--fg);
+  [data-theme=bondi] .btn:not(.back2){padding-left:14px;padding-right:14px}
+  [data-theme=bondi] .nav button[aria-current=page]{background:var(--chosen);color:var(--fg);
     -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
     box-shadow:inset 0 0 0 1px rgba(0,130,154,.42),inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(0,70,85,.14)}
   [data-theme=bondi] .nav button[aria-current=page] .v{color:#425f65;opacity:1}
@@ -494,19 +572,31 @@ dialog::backdrop{background:var(--scrim)}
 @media (prefers-color-scheme:dark){
   :root[data-theme=snow]{color-scheme:dark;--desk:#16140f;--bg:#23211b;--side:#2a2821;--group:#33302a;--hover:rgba(240,235,220,.06);--line:rgba(240,235,220,.10);--fg:#f4f0e3;--fg2:#a8a393;--fg3:#736f61;--accent:#e6e0cf;--on-accent:#23211b;--field:#3e3b33;--fieldline:rgba(240,235,220,.16);--ink-k:#46443f;--track:#4f4b41;--knob:#f4f0e3;--shadow:0 0 0 .5px rgba(255,250,235,.07);--key:#403d35;--key-hover:#48453c;--key-down:#38352e;--key-edge:#19170f;--key-hi:rgba(255,250,235,.10);--key-lift:0 2px 0 #0d0c0b,0 3px 6px rgba(0,0,0,.55);--lamp-off:#4a463c;--paper:#ded9cd;--paper-edge:#a9a49a;--paper-perf:#918d84;--sheet-bg:#35322b;--scrim:rgba(0,0,0,.5)}
   :root[data-theme=yellow]{color-scheme:dark;--desk:#17120a;--bg:#241d10;--side:#2c2413;--group:#362c18;--hover:rgba(255,220,140,.06);--line:rgba(255,220,140,.11);--fg:#f5ebc8;--fg2:#b3a376;--fg3:#7b6e4b;--accent:#e6c872;--on-accent:#241d10;--field:#42361e;--fieldline:rgba(255,220,140,.18);--ink-k:#55472a;--track:#584a2a;--knob:#f5ebc8;--shadow:0 0 0 .5px rgba(255,220,140,.08);--key:#453920;--key-hover:#4d4025;--key-down:#3b301a;--key-edge:#150f05;--key-hi:rgba(255,225,150,.10);--key-lift:0 2px 0 #0d0c0b,0 3px 6px rgba(0,0,0,.55);--lamp-off:#504327;--paper:#e4d8b4;--paper-edge:#a8996c;--paper-perf:#8f8158;--sheet-bg:#392f1a;--scrim:rgba(0,0,0,.5)}
-  :root[data-theme=bondi]{color-scheme:dark;--desk:#052f38;--bg:#0f2328;--side:#142c32;--group:#1a343b;--hover:rgba(190,240,245,.06);--line:rgba(190,240,245,.10);--fg:#e6f4f5;--fg2:#93b3b8;--fg3:#5f7f84;--accent:#3cc2d1;--on-accent:#06262c;--field:#23434a;--fieldline:rgba(190,240,245,.17);--ink-k:#2f5158;--track:#325860;--knob:#e6f4f5;--shadow:0 0 0 .5px rgba(190,240,245,.08);--key:#22424a;--key-hover:#294b53;--key-down:#1c3940;--key-edge:#061a1e;--key-hi:rgba(200,245,250,.10);--key-lift:0 2px 0 #04161a,0 3px 6px rgba(0,0,0,.5);--lamp-off:#2e5057;--paper:#d6e4e5;--paper-edge:#9db3b6;--paper-perf:#86a0a3;--sheet-bg:#1c383f;--scrim:rgba(0,0,0,.5)}
+  :root[data-theme=bondi]{color-scheme:dark;--desk:#052f38;--bg:#0f2328;--side:#142c32;--group:#1a343b;--hover:rgba(190,240,245,.06);--line:rgba(190,240,245,.10);--fg:#e6f4f5;--fg2:#93b3b8;--fg3:#5f7f84;--accent:#3cc2d1;--on-accent:#06262c;--field:#23434a;--fieldline:rgba(190,240,245,.17);--ink-k:#2f5158;--track:#325860;--knob:#e6f4f5;--shadow:0 0 0 .5px rgba(190,240,245,.08);--key:linear-gradient(#2b4e57,#26474f 49%,#213f47 51%,#2c515a);--key-hover:linear-gradient(#315761,#2b4f58 49%,#264851 51%,#335b65);--key-down:linear-gradient(#1f5b67,#1c535f 49%,#184a55 51%,#236673);--key-edge:rgba(0,0,0,.42);--key-hi:rgba(200,245,250,.13);--key-lift:0 1px 2px rgba(0,0,0,.35);--lamp-off:#2e5057;--paper:#d6e4e5;--paper-edge:#9db3b6;--paper-perf:#86a0a3;--sheet-bg:#1c383f;--scrim:rgba(0,0,0,.5)}
   [data-theme=snow] .side::after,[data-theme=yellow] .side::after{background:repeating-linear-gradient(0deg,rgba(0,0,0,.62) 0 1px,rgba(0,0,0,.32) 1px 3px,rgba(255,245,220,.11) 3px 4px,transparent 4px 14px)}
   :root:not([data-theme]) .side::after{background:radial-gradient(circle,rgba(0,0,0,.7) 0 1.1px,transparent 1.6px) 0 0/6px 6px,
     radial-gradient(circle,rgba(255,255,255,.14) 0 1.1px,transparent 1.6px) 0 1px/6px 6px}
+  :root:not([data-theme]){--face:#3f3f3e;--face-hover:#484847;--press:#1f1f1e;--press-hi:#0b0b0b;--press-lo:#3a3a39;
+    --cut:#080808;--lit:rgba(255,255,255,.17);--shade:rgba(0,0,0,.34);--ring:#5a5a58;--red:#b82c22;--red-hi:#dd6257;--red-lo:#7c150e;--red-fg:#ff9085;
+    --smoke:linear-gradient(90deg,#1c1c1d,#2b2b2d 55%,#202021);--lip:rgba(255,255,255,.1)}
+  :root[data-theme=snow]{--pen:#c9c3b2;--face:#3a372f;--face-hover:#454138;--red:#b82c22;--red-fg:#ff9b8f}
+  :root[data-theme=yellow]{--pen:#cfb163;--face:#3d3219;--face-hover:#493c20;--red:#b5341d;--red-fg:#ff9f86}
   [data-theme=yellow] .side{background-image:linear-gradient(180deg,rgba(214,150,30,.17),rgba(214,150,30,.03) 75%)}
   [data-theme=yellow] .app::after{opacity:.4}
   [data-theme=bondi] body{background:radial-gradient(120% 90% at 30% 0,#127888,#07434e 45%,#03252c) fixed}
   [data-theme=bondi] .side{background-color:#142c32;border-right-color:rgba(190,240,245,.08);
     background-image:repeating-linear-gradient(90deg,rgba(190,240,245,0) 0,rgba(190,240,245,0) 2.5px,rgba(190,240,245,.05) 3.75px,rgba(190,240,245,.05) 5.25px,rgba(190,240,245,0) 6.5px,rgba(190,240,245,0) 7px)}
   [data-theme=bondi] .detail{background:#10262b}
+  [data-theme=bondi]{--gel:linear-gradient(#58cddb,#44c0cf 49%,#34b1c1 51%,#55cedc);--gel-edge:#0b2a30;--gel-red:linear-gradient(#d8554c,#cc4239 49%,#bf332b 51%,#d5524a);
+    --gel-on:linear-gradient(#11798c,#1d93a7 55%,#43b9c9);--pearl:linear-gradient(#f2fafb,#d9e7e9 55%,#eef8f9);
+    --chosen:linear-gradient(rgba(80,200,215,.3),rgba(60,185,202,.25) 49%,rgba(45,170,188,.25) 51%,rgba(85,212,226,.34))}
+  [data-theme=bondi] input.fld{box-shadow:inset 0 1px 2px rgba(0,0,0,.3),0 0 0 1px var(--fieldline)}
+  [data-theme=bondi] .lamp:not(.g,.a,.r){--c1:#2b474e;--c2:#42646c;--rim:rgba(0,0,0,.5)}
+  [data-theme=bondi] .lamp:not(.g,.a,.r):before{opacity:.55}
+  [data-theme=bondi] select.pop{--arrows:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12' fill='none' stroke='%2363d3e0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 4 3.5 1.2 6 4M1 8l2.5 2.8L6 8'/%3E%3C/svg%3E")}
   [data-theme=yellow] .nav .v{color:var(--fg2)}
   @media (min-width:761px){
-    [data-theme=bondi] .nav button[aria-current=page]{background:rgba(60,190,205,.26);
+    [data-theme=bondi] .nav button[aria-current=page]{background:var(--chosen);
       box-shadow:inset 0 0 0 1px rgba(90,210,225,.45),inset 0 1px 0 rgba(255,255,255,.12),0 1px 2px rgba(0,0,0,.3)}
     [data-theme=bondi] .nav button[aria-current=page] .v{color:#aecbcf}
   }

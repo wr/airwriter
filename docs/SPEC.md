@@ -2610,7 +2610,16 @@ board exists.
   `/api/status` has `theme`. The board only keeps the choice. The page sets it as `data-theme`
   on `<html>` (none for Platinum) and the stylesheet does the rest, light and dark; it also
   keeps the last theme it was told in the browser's `localStorage`, so a reload starts in that
-  theme before the first status answer. The control is About's **Appearance** tiles.
+  theme before the first status answer. The control is About's **Appearance** tiles. A theme
+  also shapes the page's buttons, menus, fields, checkbox and lamps, with a hint of the system
+  its Mac ran: Mac OS 9 for Platinum, System 7 for `snow` and `yellow`, Aqua for `bondi`
+  (settings-redesign design, 2026-12-15).
+- **The tab's icon.** The page draws it: the icon of the printer that's open, else of the most
+  urgent shared one, else of the first that's on, else of the first, with its lamp's colour as a
+  dot in the corner (gray for offline, or when the board doesn't answer). The browser keeps the
+  last printer's icon in `localStorage`, so a reload starts with it, with no dot until the first
+  answer. The dot shows while the page is behind another tab, so a hidden page asks
+  `/api/state` every 30 s, against every 4 s in front and 1.5 s while an update runs.
 - **Cable test.** After both data legs pass, rev 2026.11 checks each handshake wire: it drives
   J4's handshake out high then low and reads J2's in (IO8, J4.1 to J2.2), then J2's out against
   J4's in (IO21, J2.1 to J4.2). A level comes back as itself through U3; an open wire leaves the
