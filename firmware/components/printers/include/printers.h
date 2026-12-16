@@ -54,11 +54,12 @@ typedef struct {
     void (*placed)(void);
     // W-1103, both optional, both after the post is stored and applied and with
     // no list lock held. clean: one cleaning of printer `id`'s print head
-    // (0, or an HTTP status: 409 when a job holds the printer); the status is
-    // printers_post's. confirm_sw: the person named the port's printer a
+    // (0, or an HTTP status, printers_post's: 409 with the page's sentence in err when the
+    // printer can't be had now, 409 with none when another printer is on the port).
+    // confirm_sw: the person named the port's printer a
     // StyleWriter; ask it with the full sequence and record the model it gives
     // (printers_port_set_sw_model), or keep the pick, offline, if it is silent.
-    int  (*clean)(int id);
+    int  (*clean)(int id, char *err, size_t cap);
     void (*confirm_sw)(int id);
     // W-1116, optional, after the post is stored and applied, no list lock held: the person
     // set port record `id`'s model (pr_post_t.model_id, any family) or removed it (R19; `id`

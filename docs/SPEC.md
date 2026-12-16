@@ -833,7 +833,7 @@ under way refuses it at once ("A job is printing"). The lock is also held with n
 for the port task's questions, 0.25 s about every 5 s while a listed StyleWriter doesn't answer
 (6% of looks at board 1, 2026-12-15) and 18.5 s for the one that resets it, after start-up and
 Look for Printers; and up to 10 s after a vintage Mac's own StyleWriter job. An update waits for
-those (`fwu_gate_take`): `/update` up to 3 s, since it waits on the web server's one task, and a
+those (`job_gate_take`): `/update` up to 3 s, since it waits on the web server's one task, and a
 GitHub install up to 25 s on its own. Past that the answer is "Still looking for printers". A job
 that finds the lock taken raises a flag: an update still waiting gives way to it, and one under
 way aborts at its next chunk and lets the job print. `/update` answers 409 to all of these. Not
@@ -1433,6 +1433,20 @@ read back is a list made again). At most 8 records.
   while a Something else record is listed no port record gets it. `POST /api/test {"id":N}`
   names one; for a port record that isn't on the port, or any port record while a Something
   else record is listed, it answers 409 "Connect <name> to the printer port first."
+- **Busy only when it is.** A tap of the test button and the page's Print Test Page, Clean Print
+  Head, Test Cable… and Flash TashTalk take the job lock through `job_gate` (pure, host-tested;
+  main's `k_ask_gate`), as an update does (3.12). With a job, test page or cleaning on they are
+  refused at once. Held with none on (3.12), they wait up to 3 s (`ASK_WAIT_MS`): past the port
+  task's usual questions, not its 18.5 s reset or the gap after a vintage Mac's StyleWriter job.
+  - The page's actions wait on the web server's one task, look again at what they read before
+    the wait, and past it answer "Still looking for printers. Try again in half a minute.", or
+    "AirWriter is updating. Try again when it’s done." while an update has the lock.
+  - The button's task never waits, so it goes on timing a hold. The tap is remembered
+    (`job_tap_t`) and looked at again at each 10 ms poll; the page starts, or the cable is
+    tested, when the lock comes free, and the panel shows Busy at 3 s. A second tap meanwhile is
+    the same wish, a job that starts first ends it in Busy, and a hold drops it. Waiting, it
+    raises the flag an update gives way to, so the page prints once the update has let go.
+  - AirPrint and vintage Macs never wait: they are told busy and ask again (3.4, 3.13).
 - **Setup.** In setup mode the port is asked and the cable looked on at once, and the page is
   three steps, sized for a phone: the printers found, Wi-Fi, then "You're All Set" (how to print
   from a phone, and the test button for a test page; the settings' address for later, nothing
@@ -1906,9 +1920,10 @@ SE/30 has printed to board 1's 2500 through it.
   cleaning ends; a printer that reads busy in none of the first 5 s has cleaned. The original has
   none. `POST /api/printers {"id":N,"clean":true}` answers 409 "Connect <name> to the printer port
   first." when this StyleWriter is not the printer on the port -- another port record's printer is
-  (`pr_port_absent`, W-1116) -- 409 when a job holds the lock, 502 when the model has no cleaning
-  or the printer is off or holds a fault (it is asked `1` and `2` first, as a cleaning would wait
-  on a fault with the lock held), and otherwise starts it on a task of its own under the job lock.
+  (`pr_port_absent`, W-1116) -- 409 when the printer can't be had now (3.15), 502 when the model
+  has no cleaning or the printer is off or holds a fault (it is asked `1` and `2` first, as a
+  cleaning would wait on a fault with the lock held), and otherwise starts it on a task of its own
+  under the job lock.
   Nothing cleans on its own.
 - **Web.** The settings page draws a StyleWriter's row and detail (Cartridge, Black or Color;
   Print Head with Clean and the line "Cleaning uses ink."; the Halftone list with Apple, and
@@ -2537,7 +2552,9 @@ board exists.
     A test cable from port 1 to port 2 shows each socket the other's handshake, so both may
     be on the printer job by the time the page's **Test Cable…** runs: the socket that isn't
     the printer line's then takes LocalTalk for the test, unless it is set to the printer job.
-    The test button's cable test does not (it runs with the job lock already held).
+    The test button's cable test does not (it runs with the job lock already held). Giving a
+    port its job takes the lock too, for up to 3 s: a refusal then says why (3.15), never "no
+    LocalTalk port".
   - With no socket on LocalTalk every node is parked: `/api/lt` gives `"parked":true`, `port` 0
     and `on` as its setting, so the LocalTalk card's switch keeps its place.
 - **Port sense** (`W-1185 Rev 2026.11: sense each port's receive pair, so a switched-on printer

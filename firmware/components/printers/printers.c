@@ -1222,18 +1222,21 @@ static int start_page(int id, int on, char *err, size_t cap)
 
 // W-1103: one cleaning of a StyleWriter's print head, run by the board. Its
 // answer is the status: 0; 409 when this StyleWriter is not the printer on the
-// port (another port record's printer is, W-1116) or while a job holds the
-// printer; or 502 for a printer that is off or has something to see to (no
-// paper, a jam, the cover): the one sentence is true of both.
+// port (another port record's printer is, W-1116) or the printer can't be had now
+// (a job, or the port still being looked at: the callback's sentence); or 502 for
+// a printer that is off or has something to see to (no paper, a jam, the cover):
+// the one sentence is true of both.
 static int clean_head(int id, char *err, size_t cap)
 {
     if (!s_cfg.clean) {
         snprintf(err, cap, "AirWriter can’t clean a print head.");
         return 501;
     }
+    int rc = printers_port_absent(id) ? 409 : s_cfg.clean(id, err, cap);
+    if (!rc || err[0]) return rc;
     // W-1116: this StyleWriter is not the printer on the port -- another port record's printer
     // is. Its cleaning would go to that printer, so it waits until it is plugged in again.
-    if (printers_port_absent(id)) {
+    if (rc == 409) {
         char name[PR_NAME_MAX] = "";
         lock();
         const pr_rec_t *r = pr_get(s_l, id);
@@ -1242,11 +1245,9 @@ static int clean_head(int id, char *err, size_t cap)
         // W-1179: with two ports, either takes it.
         snprintf(err, cap, n_socks() > 1 || s_l->port_names ? "Connect %s first."
                                                             : "Connect %s to the printer port first.", name);
-        return 409;
+    } else {
+        snprintf(err, cap, "Couldn’t clean the print head. Check that the printer is on and ready.");
     }
-    int rc = s_cfg.clean(id);
-    if (rc == 409) snprintf(err, cap, "The printer is busy. Try again when it’s done.");
-    else if (rc) snprintf(err, cap, "Couldn’t clean the print head. Check that the printer is on and ready.");
     return rc;
 }
 

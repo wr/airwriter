@@ -165,22 +165,6 @@ int fwu_asset_url(char *out, size_t cap, const char *repo, const char *tag, cons
     return n > 0 && (size_t)n < cap;
 }
 
-fwu_gate_res_t fwu_gate_take(const fwu_gate_t *g, uint32_t wait_ms)
-{
-    g->job_waiting_clear();
-    for (uint32_t waited = 0;; waited += FWU_GATE_REST_MS) {
-        if (g->try_lock()) {
-            if (!g->job_waiting()) return FWU_GATE_TAKEN;
-            g->unlock();
-            return FWU_GATE_JOB_CAME;
-        }
-        if (g->job_on()) return FWU_GATE_JOB;
-        if (g->job_waiting()) return FWU_GATE_JOB_CAME;
-        if (waited >= wait_ms) return FWU_GATE_HELD;
-        g->rest(FWU_GATE_REST_MS);
-    }
-}
-
 static fwu_action_t update_action(const fwu_inputs_t *in, const fwu_timing_t *tm)
 {
     if (!in->auto_on || in->setup_mode || !in->key_ok || in->joined_s < 0) return FWU_WAIT;

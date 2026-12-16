@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The firmware-update core (W-1048), pure C: release versions, the manifest
 // a release carries, the URLs built from it, and when auto-update acts. No
-// ESP-IDF here; fw_update.c does the fetching, the flashing and the clock. And
-// how an update takes the job lock.
+// ESP-IDF here; fw_update.c does the fetching, the flashing and the clock.
 //
 // Nothing read from the network goes into a URL unchecked, and nothing here
 // is trusted for safety: the image's signature, checked by esp_ota_end, is
@@ -52,33 +51,6 @@ fwu_manifest_t fwu_parse_manifest(const char *json, const char *target,
 // URL does not fit.
 int fwu_manifest_url(char *out, size_t cap, const char *repo);
 int fwu_asset_url(char *out, size_t cap, const char *repo, const char *tag, const char *file);
-
-// The job lock, as an update takes it (main.c's). It is held by jobs, test pages and
-// cleanings, and for moments with nothing printing: the port task's questions to the
-// printer port, 0.25 s every 5 s or so while a listed StyleWriter doesn't answer, and 18.5 s
-// for the one that resets it.
-typedef struct {
-    int  (*try_lock)(void);             // without waiting: 1 if taken
-    void (*unlock)(void);
-    int  (*job_on)(void);               // a job, test page or cleaning is under way
-    int  (*job_waiting)(void);          // a job found the lock taken since the last clear
-    void (*job_waiting_clear)(void);
-    void (*rest)(uint32_t ms);
-} fwu_gate_t;
-
-typedef enum {
-    FWU_GATE_TAKEN,         // the lock is the update's
-    FWU_GATE_JOB,           // a job is on
-    FWU_GATE_JOB_CAME,      // a job was turned away meanwhile and will ask again: it goes first
-    FWU_GATE_HELD,          // no job, but the lock stayed taken for wait_ms
-} fwu_gate_res_t;
-
-// Takes the job lock for an update. A real job refuses it at once; a lock held with none on
-// is waited for, up to wait_ms, with a look every FWU_GATE_REST_MS. It looks rather than
-// queues on the lock, so a job that asks as the lock comes free is never behind the update.
-// The lock is held on return only for FWU_GATE_TAKEN.
-enum { FWU_GATE_REST_MS = 50 };
-fwu_gate_res_t fwu_gate_take(const fwu_gate_t *g, uint32_t wait_ms);
 
 typedef struct {
     int64_t first_s;        // after the first Wi-Fi join, the first check

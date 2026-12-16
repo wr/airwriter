@@ -17,6 +17,11 @@ it waits plays Printer back. Row 6 below reads "a job
 starts" for the ImageWriter, whose line is its answer; its row 4 (a line down at the start,
 Needs attention after 3 s) is unchanged. Approved on board 1 with the Color StyleWriter 2500.
 
+**Amended 2026-12-15**: Busy is for a tap with something on, not for every tap that finds the
+job lock taken. The port task holds that lock for its own questions to the printer (about 6% of
+an idle board's time with a StyleWriter listed and switched off), and a tap then showed Busy and
+printed nothing. It now waits up to 3 s, with nothing new on the panel (SPEC 3.15).
+
 **Amended 2026-11-16** (`W-1165 A tap of the test button stops any print job`): a tap stops
 whatever prints, anyone's job and not only the test page, and the panel shows Cancelled at the
 tap, though a sheet already in the printer still comes out; Busy is for a tap the board can't act
@@ -307,7 +312,7 @@ holds until the restart. The update's own flow decides when; W-1048 drives it.
 |---|---|---|---|
 | LocalTalk on | the node has its node ID (at boot in DIP mode 2, or when mode 2 is switched on) | the stripes come out of the LocalTalk socket, down from the top as seen from the front: a front runs from row −1.5 to 8.5 in 0.7 s, rows above it at 72% with a crest to 100%; holds; fades out 1.0–1.6 s. All dots. | 1.6 s |
 | A Mac heard | an NBP LkUp answered (a Chooser looking), or a frame from a node not heard since boot; at most once every 6 s | an arc of stripes out of the LocalTalk socket, crossing the panel in 0.9 s (100% at the crest, ±0.7 rows), fading out 0.8–1.1 s. All dots. On rev 2026.11 with LocalTalk on both ports (W-1186, 2026-11-23) the arc comes out of the socket that heard it, J2's for port 1 with its own 6 s, J4's for port 2 and for EtherTalk's Macs (`led_grid_blip_at`). | 1.1 s |
-| Busy | the test button tapped while the board is busy with something a tap doesn't stop (an update, a cable test, a head cleaning), or while a stopped job's last sheet finishes | two orange pulses (hue 30° ±4°, 300 ms each, peak 100%) on the dots around the test button (distance 0.5–1.6) | 0.6 s |
+| Busy | the test button tapped during a head cleaning or while a stopped job's last sheet finishes; or 3 s after a tap, when AirWriter is still doing something else (looking for printers, an update that hasn't let go) | two orange pulses (hue 30° ±4°, 300 ms each, peak 100%) on the dots around the test button (distance 0.5–1.6) | 0.6 s |
 | Saved | settings saved on the web page; for Wi-Fi, just before its restart | a white ring closes into the test button in 0.6 s (100% at the ring), then the dots around the button glow 75% and fade out by 0.9 s. FR4 only: under the mask white turns mint. | 0.9 s |
 
 **The test button.** A tap while anything prints stops it (W-1165), and the panel shows
@@ -322,11 +327,12 @@ Cancelled at once:
   and the Mac's ends with it (`pap_relay_stop`).
 
 What is already in the printer comes out: a laser's sheet once it has started, the few lines in
-an ImageWriter's buffer. A tap while that finishes, or during a firmware update, a cable test, a
-head cleaning or a TashTalk flash, shows Busy and does nothing else. Otherwise a tap tests the
-cable when the printer is not ready (W-1055) and prints the test page when it is. Each kind of
-job takes a tap and its own end under one lock, so a tap as a job finishes never lands on the
-next one. A hold is the factory reset (unchanged).
+an ImageWriter's buffer. A tap while that finishes, or during a head cleaning, shows Busy and
+does nothing else. During a firmware update (which gives way to it), a cable test, a TashTalk
+flash or the board's own questions to the printer, a tap waits up to 3 s for its turn, then shows
+Busy. Otherwise a tap tests the cable when the printer is not ready (W-1055) and prints the test
+page when it is. Each kind of job takes a tap and its own end under one lock, so a tap as a job
+finishes never lands on the next one. A hold is the factory reset (unchanged).
 
 **Held back** (Wells, 2026-10-16), not built: update kept (the trial passed), update refused,
 update rolled back, and DIP switch flipped. Their `lg_act_t` values stay, because W-1048 calls
