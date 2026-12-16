@@ -16,6 +16,9 @@
 //     a printer gone silent, a cancel the printer never asks past), that printer's next one is a
 //     resync, a form feed and then the page, and prints no text;
 //   - a job after a whole one is the page alone, and a LaserWriter's never changes;
+//   - so is the next one after a page whose end never got there, its cable pulled under the last
+//     answer, though the job counts as printed; and a page the printer has whole leaves nothing
+//     owed, its EOF heard or not;
 //   - what is owed is each printer's own, and is kept through a job that sent nothing, through
 //     the printer list being given again, and until a resync has gone whole;
 //   - a printer switched off and on owes no form feed, and still gets the resync; a Mac asking
@@ -59,6 +62,7 @@ typedef struct {
     size_t    hold_at;              // asks for nothing more once the job has brought this much (0: never)
     iw_scan_t paper;                // an ImageWriter, reading every job's as one stream
     int       text;                 // characters it printed as text
+    int       line;                 // those of its current line, which CTRL-X erases
     int       opens;
 } prn_t;
 static prn_t prn[NODES];            // ABLE, BAKER and OFFICE
@@ -69,7 +73,11 @@ static void p_data(void *ctx, const uint8_t *d, size_t n)
 {
     prn_t *p = &prn[(int)(intptr_t)ctx];
     for (size_t k = 0; k < n; k++) {
-        if (iw_scan_between(&p->paper) && (d[k] & 0x7F) >= 0x20) p->text++;
+        if (iw_scan_between(&p->paper)) {
+            if ((d[k] & 0x7F) >= 0x20) { p->text++; p->line++; }
+            if (d[k] == 0x18) p->text -= p->line;
+            if (d[k] == 0x18 || d[k] == '\r' || d[k] == '\n' || d[k] == 0x0C) p->line = 0;
+        }
         iw_scan(&p->paper, d + k, 1);
         if (p->n < GOT) p->got[p->n++] = d[k];
     }
@@ -105,11 +113,34 @@ static size_t lw_output(void *ctx, int reg, uint8_t *b, size_t max, int *eof, in
 static uint8_t q[2][QMAX][LLAP_MAX];
 static size_t  q_len[2][QMAX];
 static int     q_from[2][QMAX], q_n[2];
+static int     lose_end;                // Able's cable comes out as the board's last answer goes
+static int     no_eof;                  // Able never answers the board's reads, so never says EOF
+static int     eof_again;               // 1: Able says EOF, then (2) again at the read after it
+static int     its_reads(const uint8_t *f, int to)      // a Data answer, in a short datagram
+{
+    return f[2] == 1 && f[0] == HINT[to] && f[7] == DDP_ATP && (f[8] & ATP_FN_MASK) == ATP_TRESP &&
+           f[13] == PAP_DATA;
+}
 
 static void w_send(void *ctx, const uint8_t *f, size_t n)
 {
     int who = (int)(intptr_t)ctx, w = SOCK_OF[who];
     if (off[who]) return;
+    if (lose_end && who == BOARD2 && its_reads(f, ABLE) && f[14]) {
+        lose_end = 0;
+        off[ABLE] = 1;
+        return;
+    }
+    if (no_eof && who == ABLE && its_reads(f, BOARD2)) return;
+    if (eof_again == 1 && who == ABLE && its_reads(f, BOARD2) && f[14]) eof_again = 2;
+    else if (eof_again == 2 && who == BOARD2 && f[2] == 1 && f[0] == HINT[ABLE] && f[7] == DDP_ATP &&
+             (f[8] & ATP_FN_MASK) == ATP_TREQ && f[13] == PAP_SEND_DATA) {
+        eof_again = 0;
+        lt_route_t to = { { 0, HINT[BOARD2], f[6] }, HINT[BOARD2], 0 };
+        uint8_t user[4] = { f[12], PAP_DATA, 1, 0 };
+        lt_node_send_atp(&node[ABLE], &to, f[5], ATP_TRESP | ATP_EOM, 0, (uint16_t)(f[10] << 8 | f[11]),
+                         user, NULL, 0);
+    }
     CHECK(q_n[w] < QMAX);
     uint8_t *o = q[w][q_n[w]];
     memcpy(o, f, n);
@@ -340,10 +371,11 @@ static void check_stream(int id, int lead, int line)
     const uint8_t *b = p->got;
     size_t n = p->n;
     want_n = 0;
-    if (lead & RESYNC) {                          // 1280 NULs and CTRL-X, spelled out
+    if (lead & RESYNC) {                          // 1280 NULs, a period and CTRL-X, spelled out
         memset(want, 0, 1280);
-        want[1280] = 0x18;
-        want_n = 1281;
+        want[1280] = '.';
+        want[1281] = 0x18;
+        want_n = 1282;
     }
     if (lead & FEED) want_put(NULL, (const uint8_t *)"\x0C", 1);
     int ok = n == want_n + page_n && !memcmp(b, want, want_n) && !memcmp(b + want_n, page, page_n);
@@ -442,12 +474,13 @@ static void pull_cable(int i, int out)
 
 static pap_client_t *mc;
 static size_t m_len, m_pos;             // what it sends of the page, and how far it is
+static const uint8_t *m_src = page;
 static int    m_eof, m_ended;           // it ends with EOF; how its connection ended, -1 not yet
 static size_t m_read(void *ctx, uint8_t *b, size_t max, int *eof)
 {
     (void)ctx;
     size_t n = m_len - m_pos < max ? m_len - m_pos : max;
-    memcpy(b, page + m_pos, n);
+    memcpy(b, m_src + m_pos, n);
     m_pos += n;
     *eof = m_eof && m_pos == m_len;
     return n;
@@ -547,6 +580,30 @@ static void test_connection_dies(void)
     heard(ID_ABLE, 1);
     wait_ms(130000);                              // its own side of the dead connection goes
     WHOLE(TP, ID_ABLE, BOTH);
+    WHOLE(TP, ID_ABLE, NOTHING);
+}
+
+// The cable comes out under the page's last bytes. The board hears nothing more, and 30 s on the
+// job counts as printed, as it must for a printer that never says EOF; but this one is short of
+// its end. And that other printer, which has it all, is owed nothing.
+static void test_end_lost(void)
+{
+    lose_end = 1;
+    start(PHONE, ID_ABLE);
+    finish();
+    CHECK_EQ_INT(J.printed, 1);
+    CHECK(!lose_end && prn[ABLE].n < page_n);
+    pull_cable(ABLE, 0);
+    heard(ID_ABLE, 1);
+    wait_ms(130000);                              // its own side of the dead connection goes
+    WHOLE(TP, ID_ABLE, BOTH);
+
+    no_eof = 1;
+    uint64_t t = rt_ms();
+    WHOLE(PHONE, ID_ABLE, NOTHING);
+    CHECK(rt_ms() - t > PAPC_EOF_WAIT_MS);
+    WHOLE(TP, ID_ABLE, NOTHING);
+    no_eof = 0;
     WHOLE(TP, ID_ABLE, NOTHING);
 }
 
@@ -659,15 +716,19 @@ static void test_laserwriter(void)
     WHOLE(TP, ID_ABLE, BOTH);
 }
 
-// The job the relay carried last, as main.c counts it: one, and whether the printer answered it.
-static void counted(int answered, int line)
+// The job the relay carried last, as main.c counts it: one, whether the printer answered it, and
+// whether its Mac vanished.
+static void counted_gone(int answered, int gone, int line)
 {
-    int id = -1, ok = -1, jobs = laser_relay_last(&id, &ok);
-    if (jobs != 1 || ok != answered) fprintf(stderr, "line %d: %d jobs, %d answered\n", line, jobs, ok);
+    int id = -1, ok = -1, went = -1, jobs = laser_relay_last(&id, &ok, &went);
+    if (jobs != 1 || ok != answered || went != gone)
+        fprintf(stderr, "line %d: %d jobs, %d answered, gone %d\n", line, jobs, ok, went);
     CHECK_EQ_INT(jobs, 1);
     CHECK_EQ_INT(ok, answered);
+    CHECK_EQ_INT(went, gone);
     CHECK_EQ_INT(id, ID_ABLE);
 }
+static void counted(int answered, int line) { counted_gone(answered, 0, line); }
 
 // The Mac has given up every byte it had.
 static void mac_sent(void)
@@ -683,6 +744,17 @@ static void test_relayed(void)
     prn_t *p = &prn[ABLE];
     mac_open(page_n, 1);                          // a whole one, with nothing owed: as it came
     mac_done();
+    check_stream(ID_ABLE, NOTHING, __LINE__);
+    counted(1, __LINE__);
+    WHOLE(TP, ID_ABLE, NOTHING);
+
+    // A card that says EOF again, for a next job, before the Mac closes: the job is over all the
+    // same, where the board once waited for that next job and called itself busy for good.
+    eof_again = 1;
+    mac_open(page_n, 1);
+    mac_done();
+    wait_ms(1000);
+    CHECK_EQ_INT(eof_again, 0);
     check_stream(ID_ABLE, NOTHING, __LINE__);
     counted(1, __LINE__);
     WHOLE(TP, ID_ABLE, NOTHING);
@@ -704,6 +776,7 @@ static void test_relayed(void)
     CHECK(came(ID_ABLE, 2048));
     CHECK_EQ_INT(laser_relay_stop(), 1);
     mac_done();
+    counted(0, __LINE__);
     MID_STRIP(ABLE);
     mac_open(page_n, 1);                          // and the Mac prints again
     mac_done();
@@ -765,11 +838,42 @@ static void test_relayed(void)
         p->hold_at = 0;
         wait_ms(20000);
         CHECK(p->n < took);
+        counted_gone(0, 1, __LINE__);
         MID_STRIP(ABLE);
         WHOLE(TP, ID_ABLE, BOTH);
         pull_cable(MAC1, 0);
         mac_done();
     }
+
+    // The Mac stops inside a list of tab stops, which takes everything up to a period: the resync
+    // has one, and it doesn't print.
+    static const uint8_t tabs[] = "\x1B" "c\x1B(010,020,0";
+    m_src = tabs;
+    mac_open(sizeof tabs - 1, 0);
+    CHECK(came(ID_ABLE, sizeof tabs - 1));
+    mac_close();
+    mac_done();
+    m_src = page;
+    CHECK_EQ_INT(p->n, sizeof tabs - 1);
+    MID_STRIP(ABLE);
+    WHOLE(TP, ID_ABLE, BOTH);
+    WHOLE(TP, ID_ABLE, NOTHING);
+
+    // The cable pulled under a Mac's last bytes, as under a phone's.
+    lose_end = 1;
+    mac_open(page_n, 1);
+    for (int k = 0; lose_end && k < 30000; k++) wait_ms(10);
+    CHECK(!lose_end);
+    wait_ms(PAPC_EOF_WAIT_MS + 130000);
+    CHECK(p->n < page_n);
+    xSemaphoreTake(link_mx[0], portMAX_DELAY);
+    papc_close(mc, rt_ms());
+    xSemaphoreGive(link_mx[0]);
+    mac_done();
+    pull_cable(ABLE, 0);
+    heard(ID_ABLE, 1);
+    wait_ms(130000);
+    WHOLE(TP, ID_ABLE, BOTH);
 
     // A connection that brings nothing settles nothing.
     cut(BUTTON, ID_ABLE, 1024);
@@ -842,6 +946,7 @@ int main(void)
         test_cut_then_page(ID_ABLE);
         test_never_asks_again(ID_BAKER);
         test_connection_dies();
+        test_end_lost();
         test_each_its_own();
         test_list_given_again();
         test_switched_off_and_on();

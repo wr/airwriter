@@ -102,8 +102,12 @@ void iwc_end_page(iwc_t *w);
 // ESC T16, ESC G ...) as dots. The fix is the Technical Reference's own
 // (Cancel Current Line, p. 85): 1280 NULs, which run out any graphics count
 // and are ignored as text, then CTRL-X, which erases the half-received line.
+// A Mac's stream can also stop inside a list of tab stops (ESC ( or ESC )),
+// which ends only at a period and would take the next job's start for more of
+// itself: so a period goes ahead of CTRL-X. Read as text, it is in the line
+// CTRL-X erases, and doesn't print.
 #define IW_RESYNC_NULS  1280
-#define IW_RESYNC_BYTES (IW_RESYNC_NULS + 1)
+#define IW_RESYNC_BYTES (IW_RESYNC_NULS + 2)
 void iw_resync(iw_out_fn out, void *ctx);
 
 // Whether the printer may be left mid-command. One per printer, zeroed at

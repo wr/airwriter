@@ -723,6 +723,7 @@ function go(id){
   if(id==='printers'&&wantSel!==null&&PR) prOpen(wantSel);
   if(id==='about'&&U.state) fwGot(U);
   if(log) logOpen();
+  tabIcon();                                // a printer that was open no longer is
 }
 for(const b of $$('[data-go]')) b.onclick=()=>go(b.dataset.go);
 document.querySelector('.back').onclick=()=>{
@@ -857,28 +858,32 @@ function upFor(u){
    the AppleTalk links and the update, every 4 s, every 1.5 s while an update
    is under way, and every 30 s behind another tab, where the tab's dot still
    shows. Two in a row with no answer, and the page says so rather than
-   show what it last heard as if it were now. */
-let misses=0, lost=false, nextT=0, askedAt=0;
+   show what it last heard as if it were now. stale: what it last heard is
+   old, whether the page says so, a dialog is already waiting for AirWriter,
+   or it wants the password. */
+let misses=0, lost=false, stale=false, nextT=0, askedAt=0;
 function setLost(on){ lost=on; $('lost').classList.toggle('hide',!on); tabIcon(); }
 async function refresh(){
   clearTimeout(nextT); nextT=0; askedAt=Date.now();
   const s=await getJSON('/api/state',6000);
   if(s&&s.status){
-    misses=0; if(lost) setLost(false);
+    misses=0; stale=false; if(lost) setLost(false);
     if(s.printers) PR=s.printers;
     if(s.lt||s.et){ LT=s.lt; ET=s.et; }       // neither: keep what they last said
     draw(s.status);
     if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
-    if(sel!==null) lwtPoll();
+    if(sel!==null&&!document.hidden) lwtPoll();
     if(!ETS&&!setup) etsLoad();
     if(s.update) fwGot(s.update);
   }
-  else if(++misses>=2&&!$('d-wait').open) setLost(true);
+  else if(++misses>=2){ stale=true; if($('d-wait').open) tabIcon(); else setLost(true); }
   if(!nextT) nextT=setTimeout(function tick(){
     if(document.hidden&&Date.now()-askedAt<30000) nextT=setTimeout(tick,4000); else refresh();
   },FW_BUSY.includes(U.state)?1500:4000);
 }
 refresh();
+// in front again: what is open is up to 30 s old, and its status line wasn't asked for
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-askedAt>1000) refresh(); });
 setTimeout(()=>document.body.classList.add('ready'),1500);
 
 /* ── printers ──────────────────────────────────────────────────────── */
@@ -970,14 +975,14 @@ function icHTML(p){ const u=ICONS[p.icon]; return u?'<img class="ic pr" src="'+u
 const URGENT=[['failed','Failed'],['attention','Needs attention'],['printing','Printing'],['cleaning','Cleaning']];
 const mostUrgent=()=>URGENT.map(([st])=>PR.printers.find(p=>p.shared&&p.state===st)).find(Boolean);
 /* The tab's icon: a printer's own, its lamp a dot in the corner, gray when AirWriter can't be
-   reached. The printer is the one that's open, else the most urgent, else the first
-   that's on, else the first. */
+   reached or wants the password. The printer is the one that's open, else the most urgent, else
+   the first that's on, else the first, a shared one ahead of one that isn't. */
 let tabKey='';
 function tabIcon(){
   if(!PR) return;
-  const ps=PR.printers, sh=ps.filter(p=>p.shared);
-  const p=pane==='printers'&&prById(sel)||mostUrgent()||sh.find(p=>p.state!=='offline')||sh[0]||ps[0];
-  const name=p&&ICONS[p.icon]?p.icon:'', cls=lost||!p?'':stWords(p)[0], key=[!!p,name,cls].join();
+  const ps=PR.printers, sh=ps.filter(p=>p.shared), on=p=>p.state!=='offline';
+  const p=pane==='printers'&&prById(sel)||mostUrgent()||sh.find(on)||ps.find(on)||sh[0]||ps[0];
+  const name=p&&ICONS[p.icon]?p.icon:'', cls=stale||!p?'':stWords(p)[0], key=[!!p,name,cls].join();
   if(key===tabKey) return;
   tabKey=key;
   try{ localStorage.setItem('tab',name); }catch(e){}
@@ -1867,7 +1872,7 @@ function needSignin(label){
   SIGNIN=true;
   for(const d of $$('dialog')) if(d.open) d.close();
   SIGNIN_LABEL=label;
-  setLost(false);
+  stale=true; setLost(false);
   $('d-signin').showModal();
 }
 $('d-signin').addEventListener('cancel',e=>e.preventDefault());   // Escape doesn't close it

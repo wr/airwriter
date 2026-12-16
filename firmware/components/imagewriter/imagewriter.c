@@ -237,7 +237,7 @@ void iw_resync(iw_out_fn out, void *ctx)
         out(ctx, nuls, n);
         left -= n;
     }
-    static const uint8_t can[] = { 0x18 };   // CTRL-X: cancel current line
+    static const uint8_t can[] = { '.', 0x18 };   // end a tab list; CTRL-X: cancel current line
     out(ctx, can, sizeof can);
 }
 

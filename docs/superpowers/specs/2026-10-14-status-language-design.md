@@ -21,6 +21,7 @@ Needs attention after 3 s) is unchanged. Approved on board 1 with the Color Styl
 job lock taken. The port task holds that lock for its own questions to the printer (about 6% of
 an idle board's time with a StyleWriter listed and switched off), and a tap then showed Busy and
 printed nothing. It now waits up to 3 s, with nothing new on the panel (SPEC 3.15).
+A tap meant to stop a job that ends by itself first says Busy too, and prints no test page.
 
 **Amended 2026-11-16** (`W-1165 A tap of the test button stops any print job`): a tap stops
 whatever prints, anyone's job and not only the test page, and the panel shows Cancelled at the

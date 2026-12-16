@@ -72,6 +72,8 @@ void papc_set_dead_ms(pap_client_t *c, uint32_t ms) { c->dead_ms = ms; }
 
 int papc_idle(const pap_client_t *c) { return c->phase == PAPC_IDLE; }
 
+int papc_taken(const pap_client_t *c) { return !c->untaken; }
+
 // ------------------------------------------------------------- opening
 
 static void send_open(pap_client_t *c, uint64_t now)
@@ -241,6 +243,10 @@ static int answer_one(pap_client_t *c, papc_pend_t *p, uint64_t now)
     c->staged -= take;
     c->sent_bytes += (uint32_t)take;
     c->wait_ms += (uint32_t)since(now, p->since);
+    c->untaken = 1;
+    c->ans_seq = p->seq;
+    c->ans_tid = p->tid;
+    c->ans_at = now;
     send_reply(c, r, p->tid, &p->from);
     p->used = 0;
     if (r->eof && !c->eof_sent) {
@@ -276,9 +282,11 @@ static void printer_reads(pap_client_t *c, const atp_t *a, const lt_route_t *fro
     papc_reply_t *r = cached(c, seq);
     if (r) {                                     // a retransmit: the same packets
         c->n_resends++;
+        if (seq == c->ans_seq) c->ans_tid = a->tid;
         send_reply(c, r, a->tid, from);
         return;
     }
+    if (a->tid != c->ans_tid) c->untaken = 0;    // it asks for the next: it has the last
     papc_pend_t *slot = NULL;
     for (int i = 0; i < PAPC_CACHE; i++)
         if (c->pend[i].used && seq && c->pend[i].seq == seq) slot = &c->pend[i];
@@ -350,6 +358,7 @@ static void read_done(pap_client_t *c, uint64_t now)
     c->rd_seq = c->rd_seq == 0xFFFF ? 1 : (uint16_t)(c->rd_seq + 1);
     if (c->rd_eof) {
         c->eof_got = 1;
+        if (c->eof_sent) c->untaken = 0;         // its answer to ours
         say(c, "PAP %u: the printer's EOF after %lu bytes of output", c->connid,
             (unsigned long)c->out_bytes);
         if (c->multi && c->ops.job_eof) c->ops.job_eof(c->ops.ctx);
@@ -370,6 +379,24 @@ static void next_job(pap_client_t *c, uint64_t now)
     c->src_eof = c->eof_sent = c->eof_got = 0;
     c->phase = PAPC_OPEN;
     start_read(c, now);
+}
+
+// Nothing of a job of ours is under way: none begun, or the last one ended both ways.
+static int between(const pap_client_t *c)
+{
+    return !c->staged && !c->src_eof && !c->eof_sent && c->sent_bytes == c->job_at;
+}
+
+// Finishing, with nothing left to send and no EOF to wait for: between jobs, whatever the printer
+// has said since (the LocalTalk Option Card answers the read for a next job with an EOF at once),
+// or in a last job whose EOF from the printer came before ours. The connection is over once the
+// printer has our last bytes, its SendData for an empty EOF come or not.
+static void settle(pap_client_t *c, uint64_t now)
+{
+    if (!c->finishing) return;
+    if (!between(c) && !(c->eof_got && (c->eof_sent || (c->src_eof && !c->staged)))) return;
+    if (c->untaken && since(now, c->ans_at) < PAPC_EOF_WAIT_MS) return;
+    close_conn(c, c->cancel ? PAPC_END_CANCELED : PAPC_END_OK, now);
 }
 
 static void printer_data(pap_client_t *c, const atp_t *a, uint64_t now)
@@ -403,6 +430,10 @@ void papc_rx(pap_client_t *c, const ddp_t *d, const atp_t *a, const lt_route_t *
     if (d->src.node != c->sls.addr.node) return;
     if (c->phase == PAPC_OPENING) {
         if (fn == ATP_TRESP && a->user[1] == PAP_OPEN_CONN_REPLY) open_reply(c, a, now);
+        return;
+    }
+    if (fn == ATP_TREL) {                        // its user bytes are nothing's
+        if (a->tid == c->ans_tid) c->untaken = 0;
         return;
     }
     if (a->user[0] != c->connid) return;
@@ -486,6 +517,7 @@ void papc_tick(pap_client_t *c, uint64_t now)
         close_conn(c, PAPC_END_CANCELED, now);
         return;
     }
+    settle(c, now);
     if (c->phase != PAPC_OPEN && c->phase != PAPC_DRAINING) return;
     if (c->rd_want && since(now, c->rd_sent) >= PAPC_READ_RETRY_MS) send_read(c, now);
     start_read(c, now);
@@ -493,8 +525,8 @@ void papc_tick(pap_client_t *c, uint64_t now)
     // cancelled, it ends as a one-job one does.
     if (c->phase == PAPC_DRAINING && (!c->multi || c->cancel) &&
         since(now, c->eof_at) >= PAPC_EOF_WAIT_MS) {
-        say(c, "PAP %u: no EOF from the printer %u s after ours; closing", c->connid,
-            PAPC_EOF_WAIT_MS / 1000);
+        say(c, "PAP %u: no EOF from the printer %u s after ours%s; closing", c->connid,
+            PAPC_EOF_WAIT_MS / 1000, c->untaken ? ", nor a word that it has it" : "");
         close_conn(c, c->cancel ? PAPC_END_CANCELED : PAPC_END_OK, now);
     }
 }
@@ -535,18 +567,16 @@ void papc_finish(pap_client_t *c, uint64_t now)
         return;
     }
     // Its last job may have ended both ways since the caller looked: with none
-    // begun after it, no EOF is to come and none is owed.
+    // begun after it, no EOF is to come and none is owed (settle).
     top_up(c);
-    if (c->multi && !c->staged && !c->src_eof && !c->eof_got && c->sent_bytes == c->job_at) {
-        papc_close(c, now);
-        return;
-    }
+    if (between(c)) say(c, "PAP %u: closing after %u jobs", c->connid, c->jobs);
+    else say(c, "PAP %u: the last job, then closing", c->connid);
     // One job from here: answer_one sends the rest with its EOF, read_done
     // closes on the printer's, and the tick's wait bounds it.
-    say(c, "PAP %u: the last job, then closing", c->connid);
     c->multi = 0;
-    if (c->eof_sent && c->eof_got) close_conn(c, PAPC_END_OK, now);
-    else answer_pending(c, now);
+    c->finishing = 1;
+    answer_pending(c, now);
+    settle(c, now);
 }
 
 void papc_status(pap_client_t *c, const lt_route_t *to, uint64_t now)

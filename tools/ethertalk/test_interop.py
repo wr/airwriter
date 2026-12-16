@@ -277,7 +277,7 @@ async def imagewriter(tmp):
     # The next job after one: the card gives the printer one stream, so a strip the first
     # left unfinished would take the second's start for its dots and print the rest as text.
     page = FIXTURES / "colour.expected.bin"
-    lead = bytes(1280) + b"\x18\x0c"
+    lead = bytes(1280) + b".\x18\x0c"
     async def two(args, out, kw=None, during=None):
         code, lines, fake = await scenario(["print", IW_NAME, str(page), "--then", str(page)] + args,
                                            {"out": out, **(kw or {})}, during=during, iw=True)

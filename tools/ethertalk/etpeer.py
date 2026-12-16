@@ -1988,14 +1988,15 @@ class LaserWriter(Mac):
 class Paper:
     """What an ImageWriter makes of its bytes, whichever connection brings them: the card keeps
     no jobs apart, so a strip cut partway takes the next job's bytes for its dots. `owed` is how
-    many it still counts, `text` the characters it has printed as text. Argument lengths as the
-    firmware's scanner has them (imagewriter.h iw_scan_t); custom characters are not read."""
+    many it still counts, `text` the characters it has printed as text, less those CTRL-X erased
+    from the current line. Argument lengths as the firmware's scanner has them (imagewriter.h
+    iw_scan_t); custom characters are not read."""
     DIGITS = {**dict.fromkeys(b"GSVHF", 4), **dict.fromkeys(b"gLuR", 3), **dict.fromkeys(b"T", 2)}
     BYTES = {**dict.fromkeys(b"ZD", 2), **dict.fromkeys(b"aslK", 1)}
     GRAPHICS = {ord("G"): 1, ord("S"): 1, ord("g"): 8}
 
     def __init__(self):
-        self.text = self.owed = self.digits = self.num = 0
+        self.text = self.line = self.owed = self.digits = self.num = 0
         self.state, self.cmd = "text", 0
 
     def feed(self, data):
@@ -2018,6 +2019,11 @@ class Paper:
                 self.state = "esc"
             elif b & 0x7F >= 0x20:
                 self.text += 1
+                self.line += 1
+            elif b in b"\r\n\x0c\x18":
+                if b == 0x18:
+                    self.text -= self.line
+                self.line = 0
 
 
 class ImageWriter(LaserWriter):

@@ -580,12 +580,16 @@ static const char *page_refusal(int job)
 // The job lock for one of the settings page's actions, on the web server's task. NULL once it
 // is taken, else the refusal: at once for a job, test page or cleaning, and after ASK_WAIT_MS
 // for a lock held with none on. What the caller read before this may have changed by the end
-// of a wait, so it looks again under the lock.
-static const char *page_job_lock(void)
+// of a wait, so it looks again under the lock. An action that takes it twice says since when it
+// has been at it, and waits no longer in all.
+static uint32_t uptime_ms(void);
+static const char *page_job_lock_since(uint32_t t0)
 {
-    job_gate_res_t r = job_gate_take(&k_ask_gate, ASK_WAIT_MS);
+    uint32_t spent = uptime_ms() - t0;
+    job_gate_res_t r = job_gate_take(&k_ask_gate, spent < ASK_WAIT_MS ? ASK_WAIT_MS - spent : 0);
     return r == JOB_GATE_TAKEN ? NULL : page_refusal(r == JOB_GATE_JOB);
 }
+static const char *page_job_lock(void) { return page_job_lock_since(uptime_ms()); }
 
 // W-1102: the line (HSKo) speaks for an ImageWriter, and for a port with no family yet; a
 // StyleWriter's or a QuickDraw LaserWriter's own answers are its state.
@@ -683,7 +687,6 @@ static uint32_t            s_job_deadline_ms;
 // The upload was cut short (doc_end with ok 0): the job is ending, and its wait for the
 // printer must stop now, as a cancel does.
 static volatile int        s_job_dropped;
-static uint32_t uptime_ms(void);
 static void port_push(ps_state_t box);
 
 static char s_suffix[8];            // the MAC's last two bytes, the default hostname's
@@ -699,7 +702,7 @@ typedef enum { LT_CHIP_UNKNOWN, LT_CHIP_OK, LT_CHIP_NONE, LT_CHIP_NO_TASHTALK,
 static volatile lt_chip_t s_lt_chip[PORTS_MAX];
 static lt_chip_t lt_chip_shown(void);
 // One start or probe at a time: page, boot. W-1186: and no start while a socket's job changes
-// hands (sock_job_set takes it after the job lock, never the other way round): a socket's
+// hands (sock_job_move takes it under the job lock, never the other way round): a socket's
 // UART has one driver, and a node started between its park and the printer line's unpark, or
 // before its socket is told to listen, would take the UART or send into a printer. On every
 // build, a board with no PIC pins included.
@@ -1637,15 +1640,16 @@ static int laser_relay(int take)
     printer_state_post(s_relay_stopped ? PS_EV_JOB_CANCELLED : PS_EV_JOB_DONE);
     // W-1161: a Mac's jobs to a LaserWriter, carried here: one connection, any number of
     // jobs. Each the printer answered is done; of the rest, the one the test button stopped
-    // is canceled and the others failed. Their pages are the Mac's own PostScript and are not
-    // counted; a connection that carried no job is no job.
-    int relay_id = -1, relay_ok = 0;
-    int relay_jobs = laser_relay_last(&relay_id, &relay_ok);
+    // is canceled and the others failed, cut short if their Mac vanished. Their pages are the
+    // Mac's own PostScript and are not counted; a connection that carried no job is no job.
+    int relay_id = -1, relay_ok = 0, relay_gone = 0;
+    int relay_jobs = laser_relay_last(&relay_id, &relay_ok, &relay_gone);
     if (relay_jobs > 20) relay_jobs = 20;
     for (int i = 0; i < relay_jobs; i++)
         stats_laser(relay_id, 0, i < relay_ok ? STATS_DONE
                                  : s_relay_stopped && i == relay_ok ? STATS_CANCELED
-                                                                    : STATS_FAILED, 0);
+                                                                    : STATS_FAILED,
+                    relay_gone && i == relay_jobs - 1);
     s_printing = 0;
     s_laser_owns = 0;
     job_touch();
@@ -2304,6 +2308,11 @@ static int sw_clean_web(int id, char *err, size_t cap)
                (ports_either() && !sock_prints(printers_record_sock(id)))) {
         xSemaphoreGive(s_job_lock);
         return 502;
+    } else if (printers_port_absent(id)) {
+        // Asked before the wait too, but the port may have found another record's printer on it
+        // since: the cleaning would go to that one. err stays empty: clean_head names the printer.
+        xSemaphoreGive(s_job_lock);
+        return 409;
     } else {
         // W-1116: the cleaning's family is its record's, a StyleWriter, under the lock, as a
         // job's (doc_begin) and a test page's (test_page_to) are: whose answers are the port's
@@ -2919,7 +2928,8 @@ static const uint8_t *sw_job(void *ctx, size_t *len)
 //              left busy at power-up never answers ESC ?), is ever kicked (W-1088).
 static void sock_jobs_tick(void);
 static int  cable_possible(void);
-static int  sock_job_set(int i, port_job_t job, const char *why, uint32_t wait_ms);
+static void sock_job_move(int i, port_job_t job, const char *why);
+static void sock_job_moved(port_job_t job);
 
 // W-1102: the printer's BREAK on socket k since the last look (serial_out_break_take reads the
 // selected socket's UART, so another socket is selected for it under the job lock; a lock held
@@ -3883,6 +3893,13 @@ static void tap_locked(void)
 // poll (job_gate.h).
 static job_tap_t s_tap;
 
+static void tap_busy(const char *why)
+{
+    s_job_waiting = 1;                  // an update in progress gives way (W-1048)
+    ESP_LOGW(TAG, "test button tapped but %s", why);
+    led_grid_blip(LG_BLIP_BUSY);
+}
+
 static void tap_look(void)
 {
     if (!s_tap.on) return;
@@ -3891,25 +3908,26 @@ static void tap_look(void)
         tap_locked();
         return;
     }
-    s_job_waiting = 1;                  // an update in progress gives way (W-1048)
+    s_job_waiting = 1;                  // as tap_busy
     if (s_tap.on) return;
-    ESP_LOGW(TAG, "test button tapped but %s", r == JOB_GATE_JOB ? "the printer is busy"
-             : "the job lock stayed held with no job on");
-    led_grid_blip(LG_BLIP_BUSY);
+    tap_busy(r == JOB_GATE_JOB ? "the printer is busy" : "the job lock stayed held with no job on");
 }
 
 // A tap of the test button. While anything prints, it stops it (stop_printing), and the
 // panel shows the stop at once: Cancelled, then Ready, though a sheet already in the printer
 // still comes out and the job's own end follows (W-1165; it changes nothing on the panel).
-// A tap after that, while the sheet finishes, or during a head cleaning, says busy at once.
+// A tap after that, while the sheet finishes, or during a head cleaning, says busy at once. So
+// does one that came as the job ended by itself, with nothing left to stop: it was meant for that
+// job, and must not start a test page.
 // With the lock held and no job on (the port task's questions, the cable test, an update, which
 // gives way to the tap) it says so only once ASK_WAIT_MS is up, and else has what it asked for.
 static void test_button(void)
 {
     on_activity();
-    if (uxSemaphoreGetCount(s_job_lock) == 0 && printer_state_job() && stop_printing()) {
-        s_tap = (job_tap_t){ 0 };       // this tap was the stop: none is left to print a page
-        printer_state_post(PS_EV_JOB_CANCELLED);
+    if (uxSemaphoreGetCount(s_job_lock) == 0 && printer_state_job()) {
+        s_tap = (job_tap_t){ 0 };       // this tap is for that job: none is left to print a page
+        if (stop_printing()) printer_state_post(PS_EV_JOB_CANCELLED);
+        else tap_busy("the printer is busy, with nothing to stop");
         return;
     }
     job_tap(&s_tap, uptime_ms());
@@ -4860,21 +4878,28 @@ static void cable_web(void *ctx, int both, char *buf, size_t cap)
     // now both may do the printer job. The socket that isn't the printer line's takes LocalTalk
     // for the test, unless it is set to the printer job (review of #51).
     // W-1186: and with both on LocalTalk, port 1 takes the printer job for the test, unless it
-    // is set to LocalTalk; then port 2, unless it is too. A job on keeps both as they are.
-    int rc = 0;                              // sock_job_set's: -1 when it couldn't have the lock
-    if (!cable_possible() && ports_either() && !real_job_on()) {
+    // is set to LocalTalk; then port 2, unless it is too. A job on keeps both as they are. Which
+    // socket does what is read under the lock, as the port task may be moving one; and the lock is
+    // let go for what follows a move, then had again within the same wait.
+    uint32_t t0 = uptime_ms();
+    const char *why = page_job_lock_since(t0);
+    if (!why && !cable_possible() && ports_either()) {
+        int mv = -1;
+        port_job_t job = s_psock >= 0 ? PORT_JOB_LOCALTALK : PORT_JOB_PRINTER;
         if (s_psock >= 0) {
-            int o = 1 - s_psock;
-            if (s_set.port_set[o] != SET_PORT_PRINTER)
-                rc = sock_job_set(o, PORT_JOB_LOCALTALK, "the cable test", ASK_WAIT_MS);
+            if (s_set.port_set[1 - s_psock] != SET_PORT_PRINTER) mv = 1 - s_psock;
         } else {
-            for (int k = 0; k < ports_count() && s_psock < 0 && !rc; k++)
-                if (s_set.port_set[k] != SET_PORT_LOCALTALK)
-                    rc = sock_job_set(k, PORT_JOB_PRINTER, "the cable test", ASK_WAIT_MS);
+            for (int k = ports_count() - 1; k >= 0; k--)
+                if (s_set.port_set[k] != SET_PORT_LOCALTALK) mv = k;
+        }
+        if (mv >= 0) {
+            sock_job_move(mv, job, "the cable test");
+            xSemaphoreGive(s_job_lock);
+            sock_job_moved(job);
+            why = page_job_lock_since(t0);
         }
     }
-    const char *why = rc ? page_refusal(real_job_on()) : page_job_lock();
-    // Two sockets set to one job leave nothing to test with.
+    // Two sockets set to one job leave nothing to test with, as does one moved again since.
     if (!why && !cable_possible()) {
         xSemaphoreGive(s_job_lock);
         why = "no LocalTalk port";
@@ -4986,14 +5011,12 @@ static int cable_possible(void)
     return s_psock >= 0 && ports_with(PORT_JOB_LOCALTALK) >= 0;
 }
 
-// Socket i takes `job`, and what follows: the printer line kept where it is unless its socket
-// leaves the job (then the other printing socket's, or none), its LocalTalk node parked or
-// started, the cable test's pins, and the job saved so a restart keeps it. The other socket
-// keeps its job. Takes the job lock, waiting up to wait_ms. 0, or -1 when a job held the lock.
-static int sock_job_set(int i, port_job_t job, const char *why, uint32_t wait_ms)
+// Socket i takes `job`, under the job lock: the printer line kept where it is unless its socket
+// leaves the job (then the other printing socket's, or none), its LocalTalk node parked, the
+// cable test's pins, and the job saved so a restart keeps it. The other socket keeps its job.
+// Then sock_job_moved, once the lock is given back.
+static void sock_job_move(int i, port_job_t job, const char *why)
 {
-    if (!ports_either() || i < 0 || i >= ports_count() || ports_job(i) == job) return 0;
-    if (xSemaphoreTake(s_job_lock, pdMS_TO_TICKS(wait_ms)) != pdTRUE) return -1;
     int other = 1 - i;
     ESP_LOGW(TAG, "port %d: %s, was %s (%s)", i + 1, ports_job_name(job),
              ports_job_name(ports_job(i)), why);
@@ -5018,13 +5041,27 @@ static int sock_job_set(int i, port_job_t job, const char *why, uint32_t wait_ms
     settings_save_port_job(i, job);
     cable_cfg_apply();
     lt_socks_tell();
-    xSemaphoreGive(s_job_lock);
+}
+
+// What follows a socket's move to `job`, without the job lock, which printers_changed takes.
+static void sock_job_moved(port_job_t job)
+{
     printers_changed();                      // each socket's family, the panel, what Macs see
     // Its node starts on its socket now, or comes back to it, if it is wanted; else its PIC is
     // only asked, for the card.
     if (job == PORT_JOB_LOCALTALK) lt_roles_apply();
     lt_go("its port changed", 1);
     port_push(printer_state_view().state);
+}
+
+// Both, for the port task: 0, or -1 when something held the job lock, which it never waits for.
+static int sock_job_set(int i, port_job_t job, const char *why)
+{
+    if (!ports_either() || i < 0 || i >= ports_count() || ports_job(i) == job) return 0;
+    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) return -1;
+    sock_job_move(i, job, why);
+    xSemaphoreGive(s_job_lock);
+    sock_job_moved(job);
     return 0;
 }
 
@@ -5115,7 +5152,7 @@ static void sock_detect(void)
     pd_act_t a;
     int moved = 0;
     if (pd_tick(&s_pd, in, now, idle, &a) && sock_job_set(a.sock, (port_job_t)a.job,
-                                                          pd_why_name(a.why), 0) == 0) {
+                                                          pd_why_name(a.why)) == 0) {
         pd_applied(&s_pd, &a, uptime_ms());
         moved = 1;                           // sock_job_set left LocalTalk listening
     }
@@ -5138,7 +5175,7 @@ static void sock_jobs_tick(void)
         uint8_t set = s_set.port_set[i];
         port_job_t want = set == SET_PORT_PRINTER ? PORT_JOB_PRINTER
                         : set == SET_PORT_LOCALTALK ? PORT_JOB_LOCALTALK : PORT_JOB_NONE;
-        if (want != PORT_JOB_NONE && ports_job(i) != want) sock_job_set(i, want, "its setting", 0);
+        if (want != PORT_JOB_NONE && ports_job(i) != want) sock_job_set(i, want, "its setting");
     }
     sock_detect();
 }

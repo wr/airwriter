@@ -117,8 +117,9 @@ static volatile int s_iw_fresh;                     // none of its stream's byte
 // The relay (W-1088): whose printer, the Mac's link and node, the job lock.
 static SemaphoreHandle_t s_relay_mx;
 static volatile int s_relay_id = -1, s_relay_mac_link = -1;
-static volatile int s_relay_jobs, s_relay_answered;  // the jobs the relay's last connection
-                                        // carried, and those the printer answered (W-1161)
+static volatile int s_relay_jobs, s_relay_answered, s_relay_gone;  // the jobs the relay's last
+                                        // connection carried, those the printer answered, and
+                                        // the last one's Mac vanished (W-1161)
 static const lt_node_t *volatile s_relay_node;
 static volatile int s_relay_iw;         // it is for an ImageWriter
 static volatile int s_relay_end;        // papc_end_t of its printer's connection
@@ -805,12 +806,12 @@ static void relay_act(uint64_t now)
                  (unsigned long)r->to_mac);
         lock();
         if (s_relay_iw) {
-            // Whole: every byte the Mac sent went out in an answer, however the connection
-            // ended: its CloseConn finishes the job, and a Mac that vanished or the test button
-            // cancels it, perhaps with nothing left to drop. Where its stream stopped is read
-            // off the stream.
+            // Whole: every byte the Mac sent went out in an answer and the printer has the last
+            // of them, however the connection ended: its CloseConn finishes the job, and a Mac
+            // that vanished or the test button cancels it, perhaps with nothing left to drop.
+            // Where its stream stopped is read off the stream.
             int whole = (s_relay_end == PAPC_END_OK || s_relay_end == PAPC_END_CANCELED) &&
-                        s_pc->sent_bytes == r->to_printer;
+                        s_pc->sent_bytes == r->to_printer && papc_taken(s_pc);
             s_relay_iw = 0;
             iw_give(whole && iw_scan_between(&s_big->iw_scan), iw_scan_at_tof(&s_big->iw_scan));
         }
@@ -818,11 +819,14 @@ static void relay_act(uint64_t now)
         snprintf(s_last, sizeof s_last, "relayed, %lu job%s, %lu bytes", (unsigned long)r->jobs,
                  r->jobs == 1 ? "" : "s", (unsigned long)r->to_printer);
         unlock();
-        if (s_use == USE_RELAY) s_use = USE_NONE;  // the next job, or Mac, may have the client
+        // The next job may have the client. The next Mac may not until the relay's next tick
+        // (PR_RELAY_OVER), so the counts here and s_relay_id are still this one's.
+        if (s_use == USE_RELAY) s_use = USE_NONE;
         if (s_relay_locked) {
             s_relay_locked = 0;
             s_relay_jobs = (int)r->jobs;
             s_relay_answered = (int)r->answered;
+            s_relay_gone = r->gone;
             if (s_cfg.relay) s_cfg.relay(0);
         }
     }
@@ -1363,7 +1367,10 @@ int laser_job_end(int ok)
     snprintf(s_last, sizeof s_last, "%s, %lu bytes",
              printed ? "printed" : err[0] ? "PostScript error" : s_ended == PAPC_END_CANCELED
              ? "canceled" : "not printed", (unsigned long)s_sent);
-    if (s_iw_id >= 0) iw_give(printed, printed);   // ours ends with its form feed
+    // Ours ends with its form feed, if the printer has the end of it: one whose cable was
+    // pulled under our last answer counts as printed 30 s later, its EOF being no sure thing.
+    int whole = printed && papc_taken(s_pc);
+    if (s_iw_id >= 0) iw_give(whole, whole);
     lwc_job(&s_core, ti_of(s_job_id), 0);
     int slot = s_job_slot;
     s_job_id = s_job_slot = -1;
@@ -1525,9 +1532,10 @@ int laser_saved(laser_saved_t *out)
     return share ? 0 : -1;
 }
 
-int laser_relay_last(int *id, int *answered)
+int laser_relay_last(int *id, int *answered, int *gone)
 {
     if (id) *id = s_relay_id;
     if (answered) *answered = s_relay_answered;
+    if (gone) *gone = s_relay_gone;
     return s_relay_jobs;
 }

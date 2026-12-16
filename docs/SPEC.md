@@ -1096,7 +1096,10 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   one socket that is also the responding socket, busy retried every 2 s up to the stall limit
   (600 s), the printer pulls 8 Data packets of at most 512 bytes per SendData, the last 8 answers
   kept for retransmits, the printer's output read back from the start, tickles every 30 s,
-  dead after 120 s silent, CloseConn after the printer's EOF (or 30 s without it).
+  dead after 120 s silent, CloseConn after the printer's EOF (or 30 s without it). It keeps
+  whether the printer has our last answer (`papc_taken`): the printer released it (ATP's TRel),
+  asked for the next, or answered our EOF with its own. A connection that ends 30 s after our
+  EOF with none of those may have lost its end, a pulled cable's included.
 - **Status.** `PrinterError:` texts map to `media-empty-error`, `media-jam-error`,
   `door-open-error`, `toner-empty-error`, `other-error` (stopped, the printer's words as the
   message); `toner-low-warning` does not stop it; busy and warming up are `processing`. A
@@ -1152,8 +1155,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   A job works on a copy (`iw_take`), put back when it ends (`iw_give`), only if any of its bytes
   went out in an answer to the card (the client's `sent_bytes`). Anything but a job sent to its
   end and closed after our EOF is a cut: the test button, a phone's cancel, a dropped upload, an
-  aborted rip, a connection gone silent, and a cancel the printer never asks past, which closes
-  after 10 s with no EOF. The next job's first write is then led by `iw_resync` and a form feed
+  aborted rip, a connection gone silent, a cancel the printer never asks past, which closes
+  after 10 s with no EOF, and an end the printer never showed it had (`papc_taken`,
+  above). The next job's first write is then led by `iw_resync` and a form feed
   (`iw_link_lead`, `iw_lead`), and the log says so. A job after a whole one, and every
   LaserWriter's, is the same bytes as before.
   - A printer switched off and on has forgotten the strip and takes where its paper is for top
@@ -1162,9 +1166,11 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
     answering there. No form feed is owed after it; the resync still goes, which a fresh printer
     ignores. A check that is missed costs a blank sheet at most.
   - A vintage Mac's job relayed to the card (3.15) is led the same way. It was whole if every
-    byte the Mac sent went out in an answer and the stream stops between commands (`iw_scan`),
-    with an EOF or not, since the ImageWriter driver closes without one. Where it left the paper
-    is read off the stream too.
+    byte the Mac sent went out in an answer, the printer has the last of them, and the stream
+    stops between commands (`iw_scan`), with an EOF or not, since the ImageWriter driver closes
+    without one. Where it left the paper is read off the stream too. A Mac's stream can also
+    stop inside a list of tab stops (`ESC (`), which only a period ends, so `iw_resync` sends
+    one ahead of its CTRL-X, which erases it unprinted.
   - Not covered: a Mac on the card's own cable that prints straight to it after AirWriter's job
     was cut, and a board restarted mid-strip.
   - `test/test_laser_board.c` runs `laser.c` itself on the host, task, PAP client and relay,
@@ -1400,23 +1406,31 @@ read back is a list made again). At most 8 records.
   OpenConn (`pap_relay_mac_open`) until its connection closes (`pap_relay_mac_end`).
   - The Mac closes: CloseConn ends the job it was sending as an EOF would, since Apple's
     ImageWriter driver sends no EOF. The 16 KB the relay may hold and the client's 4 KB still go
-    to the printer, then an EOF, and the printer's connection closes after its own EOF or 30 s
-    (`papc_finish`; with every job already answered, `papc_close`). A printer out of paper is
-    waited for as long as it answers, with the job lock held, as for any of the Mac's jobs; the
-    test button ends it. A Mac silent mid-job for 5 minutes but still there counts as closed
-    (`LT_PAP_QUIET_MS`).
+    to the printer, then an EOF, and the printer's connection closes after its own EOF or 30 s.
+    Always by `papc_finish`: only the client knows whether any of the job is left, since a
+    printer may send its EOF before the job's end has reached it. With nothing left, or that EOF
+    already in, the connection closes once the printer has our last answer, or 30 s after it,
+    whatever the printer has said since: the Option Card often says EOF twice. A printer out of
+    paper is waited for as long as it answers, with the job lock held, as for any of the Mac's
+    jobs; the test button ends it. A Mac silent mid-job for 5 minutes but still there counts as
+    closed (`LT_PAP_QUIET_MS`).
   - The Mac vanishes mid-job: nothing from it for 120 s, its link dropped or switched off, or a
     new connection of its own opened over this one. The printer's connection is cancelled
     (an EOF with its next read, or CloseConn after 10 s) and what the board holds is dropped: no
-    one can say where the job would have ended. After an EOF it is as if the Mac had closed.
+    one can say where the job would have ended. It counts as a job cut short (3.21). After an
+    EOF it is as if the Mac had closed.
   - The printer's connection ends first: the Mac's is closed.
   - Host-tested (`test_pap_relay.c`, `test_laser_board.c`), and on board 1 (2026-12-15) from
     a copy of `etpeer.py` on the tunnel, changed to close with no EOF as Apple's driver does, to
     an ImageWriter II on the cable. An SE/30's page (`fixtures/pap-iw701-page.bin`) closed 0.5 s after it opened
     printed whole, 32 s more of it, twice running. A Mac cut off partway had its job cancelled
     120 s after its last answer, and the page after it printed clean; that once the printer never
-    sent its own EOF, and the connection closed 30 s after ours. Host tests only: a printer out
-    of paper after the close, a LaserWriter. Not tried: a real Mac.
+    sent its own EOF, and the connection closed 30 s after ours.
+  - A real Mac, on board 1 (2026-12-16): an SE/30 on Wi-Fi with Apple's driver, to the same
+    printer. Two prints were stopped with the test button, the second holding the job lock for
+    30 s more with no EOF from the printer. A third, led by the resync and form feed, ran to its
+    end and came out whole, the printer's EOF twice. Host tests only: a printer out of paper
+    after the close, a LaserWriter.
 - **Panel.** Idle, the box: ready while the printer on the port is, if its record is shared
   (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared AppleTalk printer is; while
   the port prints, its own
@@ -1452,7 +1466,8 @@ read back is a list made again). At most 8 records.
     (`job_tap_t`) and looked at again at each 10 ms poll; the page starts, or the cable is
     tested, when the lock comes free, and the panel shows Busy at 3 s. A second tap meanwhile is
     the same wish, a job that starts first ends it in Busy, and a hold drops it. Waiting, it
-    raises the flag an update gives way to, so the page prints once the update has let go.
+    raises the flag an update gives way to, so the page prints once the update has let go. A tap
+    meant to stop a job that ends by itself first says Busy, and starts no page.
   - AirPrint and vintage Macs never wait: they are told busy and ask again (3.4, 3.13).
 - **Setup.** In setup mode the port is asked and the cable looked on at once, and the page is
   three steps, sized for a phone: the printers found, Wi-Fi, then "You're All Set" (how to print
@@ -2477,7 +2492,7 @@ board exists.
     refused, a vintage Mac's ImageWriter job is told busy and the nodes' status word says
     offline, the port task asks nothing, and the panel follows the LaserWriters, or with none
     shared reads the line as not ready (`box_ready`). A node starts only between job changes
-    (`s_lt_mx`, taken by `sock_job_set` after the job lock), so a socket's UART never has two
+    (`s_lt_mx`, taken by `sock_job_move` after the job lock), so a socket's UART never has two
     drivers asked for at once and a node never starts before its socket is told to listen.
     Rev A and the LC keep one job per socket, set up as before.
   - **What's plugged in** (`port_detect_core.c`, pure and host-tested; `sock_detect` in main,
@@ -2559,9 +2574,9 @@ board exists.
     A test cable from port 1 to port 2 shows each socket the other's handshake, so both may
     be on the printer job by the time the page's **Test Cable…** runs: the socket that isn't
     the printer line's then takes LocalTalk for the test, unless it is set to the printer job.
-    The test button's cable test does not (it runs with the job lock already held). Giving a
-    port its job takes the lock too, for up to 3 s: a refusal then says why (3.15), never "no
-    LocalTalk port".
+    The test button's cable test does not (it runs with the job lock already held). Which port
+    takes which job is settled under the lock, and giving it out and the test share one wait of
+    up to 3 s: a refusal then says why (3.15), never "no LocalTalk port".
   - With no socket on LocalTalk every node is parked: `/api/lt` gives `"parked":true`, `port` 0
     and `on` as its setting, so the LocalTalk card's switch keeps its place.
 - **Port sense** (`W-1185 Rev 2026.11: sense each port's receive pair, so a switched-on printer
@@ -2615,11 +2630,13 @@ board exists.
   its Mac ran: Mac OS 9 for Platinum, System 7 for `snow` and `yellow`, Aqua for `bondi`
   (settings-redesign design, 2026-12-15).
 - **The tab's icon.** The page draws it: the icon of the printer that's open, else of the most
-  urgent shared one, else of the first that's on, else of the first, with its lamp's colour as a
-  dot in the corner (gray for offline, or when the board doesn't answer). The browser keeps the
+  urgent shared one, else of the first that's on, else of the first, a shared printer ahead of
+  one that isn't, with its lamp's colour as a dot in the corner (gray for offline, when the board
+  doesn't answer, or when the page wants the password). The browser keeps the
   last printer's icon in `localStorage`, so a reload starts with it, with no dot until the first
   answer. The dot shows while the page is behind another tab, so a hidden page asks
-  `/api/state` every 30 s, against every 4 s in front and 1.5 s while an update runs.
+  `/api/state` every 30 s, against every 4 s in front and 1.5 s while an update runs. It asks
+  for nothing else while hidden, and asks at once when it is in front again.
 - **Cable test.** After both data legs pass, rev 2026.11 checks each handshake wire: it drives
   J4's handshake out high then low and reads J2's in (IO8, J4.1 to J2.2), then J2's out against
   J4's in (IO21, J2.1 to J4.2). A level comes back as itself through U3; an open wire leaves the
@@ -2764,8 +2781,9 @@ core takes a model string and numbers and nothing else, and a host test holds it
   board's life per model and connection (16 remembered; a seventeenth is never first). It is how the server counts AirWriters
   per model.
 - **A relayed connection** carries any number of a Mac's jobs, each ended by its EOF or by the
-  Mac closing: each the printer answered is a job finished, and the rest failed, but for one the
-  test button stopped. The last one is answered when its connection ends normally.
+  Mac closing, or cut: each the printer answered is a job finished, and the rest failed, but for
+  one the test button stopped. The last one is answered when its connection ends normally, never
+  by the EOF that answers a cancel. A job whose Mac vanished is `cut_short`.
 - Six models at most between reports, each count stopping at 65535. An empty job (a Mac that
   opened and closed) and a "Something else" record count nothing.
 

@@ -550,6 +550,55 @@ static void test_cancel_paused(void)
 // printer's EOF, then the document as the next job on the same connection.
 // On a multi-job connection (the relay's) each EOF ends a job, not the
 // connection, and the printer's SendData for the next job waits for its data.
+// The printer has our answer to its SendData `tid`.
+static void release(uint16_t tid, uint64_t now)
+{
+    from_printer(&node, PR_SESS, LT_SOCK_PAPC, ATP_TREL, 0, tid, 0, 0, 0, 0, NULL, 0, now);
+}
+
+// Whether the printer has our last answer: a connection whose printer never says EOF ends OK 30 s
+// after ours whether it does or not.
+static void test_taken(void)
+{
+    enum { LOST, RELEASED, ASKED_AGAIN, ASKS_ON, ENDS, HOWS };
+    for (int how = 0; how < HOWS; how++) {
+        uint64_t t = fresh();
+        uint8_t cid = open_ok(t);
+        CHECK(papc_taken(pc));                            // nothing sent, nothing lost
+        src_len = 5000;
+        ask(cid, 1, 0x700, t + 10);
+        lt_node_tick(&node, t + 10);
+        CHECK_EQ_INT(pc->sent_bytes, 4096);
+        CHECK(!papc_taken(pc));
+        src_eof = 1;
+        ask(cid, 2, 0x701, t + 20);                       // it asks for more: it has that
+        lt_node_tick(&node, t + 20);
+        CHECK_EQ_INT(pc->sent_bytes, 5000);
+        release(0x700, t + 30);                           // late, and the one before
+        CHECK(!papc_taken(pc));
+        switch (how) {
+        case RELEASED:    release(0x701, t + 40); break;
+        case ASKED_AGAIN:                                 // the answer was lost, and sent again
+            ask(cid, 2, 0x702, t + 40);
+            CHECK(!papc_taken(pc));
+            release(0x702, t + 50);
+            break;
+        case ASKS_ON:
+            ask(cid, 3, 0x702, t + 40);
+            lt_node_tick(&node, t + 40);                  // an empty EOF, which it releases
+            release(0x702, t + 50);
+            break;
+        case ENDS:        printer_says(cid, "", 1, t + 40); break;
+        default:          break;
+        }
+        CHECK_EQ_INT(papc_taken(pc), how != LOST);
+        for (uint64_t k = 1000; k < 40000 && !nended; k += 500) lt_node_tick(&node, t + 20 + k);
+        CHECK_EQ_INT(ended, PAPC_END_OK);
+        CHECK_EQ_INT(papc_taken(pc), how != LOST);        // and still once it is over
+        if (how == LOST) CHECK(strstr(lastlog, "printed") != NULL);
+    }
+}
+
 static void test_multi_jobs(void)
 {
     uint64_t t = fresh();
@@ -720,6 +769,108 @@ static void test_multi_finish(void)
     CHECK_EQ_INT(eof, 1);
 }
 
+// Finishing, with the printer's EOF in before ours: it has no other to send, so the connection
+// closes once it has our last bytes, and not before.
+static void test_finish_printer_first(void)
+{
+    for (int asks = 0; asks < 2; asks++) {
+        uint64_t t = fresh();
+        uint8_t cid = open_multi(t);
+        src_len = 5000;
+        ask(cid, 1, 0xB00, t + 10);
+        lt_node_tick(&node, t + 10);
+        printer_says(cid, "", 1, t + 20);
+        src_eof = 1;
+        papc_finish(pc, t + 30);
+        int from = nsent;
+        for (uint64_t k = 40; k < 20000; k += 500) lt_node_tick(&node, t + k);
+        CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);   // 904 bytes to go
+        from = ask(cid, 2, 0xB01, t + 20010);
+        size_t bytes; int eof, eom;
+        CHECK_EQ_INT(answers(from, 0xB01, &bytes, &eof, &eom), 2);
+        CHECK_EQ_INT(bytes, 5000 - 4096);
+        CHECK_EQ_INT(eof, 1);
+        lt_node_tick(&node, t + 20020);
+        CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);   // it may ask for them again
+        if (asks) release(0xB01, t + 20030);
+        lt_node_tick(&node, t + 20040);
+        CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), asks);
+        lt_node_tick(&node, t + 20010 + PAPC_EOF_WAIT_MS);           // and no longer than this
+        CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ) > 0, 1);
+        CHECK(close_reply(from, cid, t + 20020 + PAPC_EOF_WAIT_MS));
+        CHECK_EQ_INT(ended, PAPC_END_OK);
+        CHECK_EQ_INT(papc_taken(pc), asks);
+    }
+
+    // With every byte there already and only an EOF to give, a printer that asks for no more
+    // isn't waited for.
+    uint64_t t = fresh();
+    uint8_t cid = open_multi(t);
+    src_len = 4096;
+    ask(cid, 1, 0xB10, t + 10);
+    lt_node_tick(&node, t + 10);
+    printer_says(cid, "", 1, t + 20);
+    release(0xB10, t + 25);
+    src_eof = 1;
+    int from = nsent;
+    papc_finish(pc, t + 30);
+    CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);
+}
+
+// Finishing with every job done both ways and the printer's EOF in again, for a next job nobody
+// began: the LocalTalk Option Card answers each read that way. Nothing is owed, so it closes,
+// where it once waited for good. But the printer's first EOF came before our last bytes, so it
+// closes once the printer has those.
+static void test_finish_eof_again(void)
+{
+    for (int first = 0; first < 2; first++) {        // the printer's EOF after ours, or before
+        uint64_t t = fresh();
+        uint8_t cid = open_multi(t);
+        src_len = 700;
+        src_eof = 1;
+        if (first) printer_says(cid, "", 1, t + 5);
+        ask(cid, 1, 0xB20, t + 10);
+        lt_node_tick(&node, t + 10);
+        if (!first) printer_says(cid, "", 1, t + 20);
+        CHECK_EQ_INT(job_eofs, 1);
+        src_eof = 0;
+        printer_says(cid, "", 1, t + 30);             // the read for the next job: EOF again
+        CHECK_EQ_INT(job_eofs, 2);
+        CHECK_EQ_INT(papc_taken(pc), !first);
+        int from = nsent;
+        papc_finish(pc, t + 40);
+        lt_node_tick(&node, t + 50);
+        CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), !first);
+        if (first) {
+            lt_node_tick(&node, t + 5000);
+            CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);
+            ask(cid, 2, 0xB21, t + 5010);             // its next read: it has them
+            lt_node_tick(&node, t + 5020);
+            CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);
+        }
+        CHECK(close_reply(from, cid, t + 5030));
+        CHECK_EQ_INT(ended, PAPC_END_OK);
+        CHECK_EQ_INT(papc_taken(pc), 1);
+    }
+
+    // Nor does one that never says so hold the board: 30 s from our last answer.
+    uint64_t t = fresh();
+    uint8_t cid = open_multi(t);
+    src_len = 700;
+    src_eof = 1;
+    printer_says(cid, "", 1, t + 5);
+    ask(cid, 1, 0xB30, t + 10);
+    src_eof = 0;
+    papc_finish(pc, t + 40);
+    int from = nsent;
+    lt_node_tick(&node, t + PAPC_EOF_WAIT_MS);
+    CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);
+    lt_node_tick(&node, t + 10 + PAPC_EOF_WAIT_MS);
+    CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);
+    CHECK(close_reply(from, cid, t + 20 + PAPC_EOF_WAIT_MS));
+    CHECK_EQ_INT(papc_taken(pc), 0);
+}
+
 // W-1095: cancelled, a multi-job connection ends as a one-job one does: EOF
 // at once, CloseConn after the printer's.
 static void test_multi_cancel(void)
@@ -788,6 +939,9 @@ int main(void)
     test_multi_printer_first();
     test_multi_cancel();
     test_multi_finish();
+    test_finish_printer_first();
+    test_finish_eof_again();
+    test_taken();
     free(pc);
     TEST_END;
 }
