@@ -18,6 +18,8 @@
 typedef struct {
     int     (*try_lock)(void);          // the job lock, without waiting: 1 if taken
     void    (*unlock)(void);
+    int     (*job_on)(void);            // a job, test page or cleaning is under way: the lock is
+                                        // held for moments without one (fw_update_core.h)
     int     (*job_waiting)(void);       // a job found the lock taken since the last clear
     void    (*job_waiting_clear)(void);
     int64_t (*last_job_s)(void);        // uptime seconds of the last job begin or end, -1 never
@@ -38,14 +40,16 @@ void      fw_update_net_up(void);
 void      fw_update_json(char *buf, size_t cap);
 // Look for a newer release now. Returns at once; the result shows in the JSON.
 esp_err_t fw_update_check(const char **why);
-// Install the newest release known (tag NULL), or a release by its tag.
+// Install the newest release known (tag NULL), or a release by its tag. Never waits: the
+// task takes the job lock.
 // Refusals that can be known now come back at once with a sentence in `why`.
 esp_err_t fw_update_install(const char *tag, const char **why);
 esp_err_t fw_update_set_auto(int on);
 
-// /update: a raw image in the request body. One at a time. Errors:
-// ESP_ERR_INVALID_STATE for "not now" (a job, the last update on trial, an
-// update already running), ESP_ERR_OTA_VALIDATE_FAILED for a refused image,
+// /update: a raw image in the request body. One at a time. fw_update_stream_begin
+// waits up to 3 s for a job lock held with no job on. Errors:
+// ESP_ERR_INVALID_STATE for "not now" (a job, the lock still held, the last update
+// on trial, an update already running), ESP_ERR_OTA_VALIDATE_FAILED for a refused image,
 // anything else for a failure; `why` is the page's sentence. After any error
 // the update is over and the job lock is free again.
 esp_err_t fw_update_stream_begin(size_t len, const char **why);

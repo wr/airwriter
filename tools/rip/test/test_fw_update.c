@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host test for the firmware-update core (fw_update_core, W-1048): versions,
-// the release manifest, the URLs built from it, and when auto-update acts.
+// the release manifest, the URLs built from it, when auto-update acts, and how an
+// update takes the job lock.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -187,6 +188,77 @@ static void stats(int64_t base)
     g = in; g.known_newer = 1;         assert(fwu_policy(&g, &TM) == FWU_INSTALL);
 }
 
+// The job lock on a made-up clock: who holds it from when to when, and whether that is a job.
+// A job that asks while the lock is taken is turned away and raises `waiting`, as doc_claim
+// does.
+static struct {
+    uint32_t now, from, until;          // held [from, until)
+    uint32_t job_from;                  // the holder is a job from here on (its flags go up)
+    uint32_t asks_at;                   // a job asks here, 0 never
+    int waiting, mine, gives;
+} L;
+
+static int l_held(void) { return L.now >= L.from && L.now < L.until; }
+static int l_try(void) { assert(!L.mine); return L.mine = !l_held(); }
+static void l_unlock(void) { assert(L.mine); L.mine = 0; L.gives++; }
+static int l_job_on(void) { return l_held() && L.now >= L.job_from; }
+static int l_waiting(void) { return L.waiting; }
+static void l_clear(void) { L.waiting = 0; }
+static void l_rest(uint32_t ms)
+{
+    assert(ms == FWU_GATE_REST_MS && !L.mine);      // it never rests with the lock
+    for (; ms; ms--) {
+        L.now++;
+        if (L.asks_at && L.now == L.asks_at && l_held()) L.waiting = 1;
+    }
+}
+
+static const fwu_gate_t GATE = { l_try, l_unlock, l_job_on, l_waiting, l_clear, l_rest };
+#define NO_JOB UINT32_MAX
+
+// The lock held for `until` ms, by a job from `job_from`; a job asks at `asks_at`.
+static fwu_gate_res_t take(uint32_t until, uint32_t job_from, uint32_t asks_at, uint32_t wait_ms)
+{
+    memset(&L, 0, sizeof L);
+    L.until = until;
+    L.job_from = job_from;
+    L.asks_at = asks_at;
+    L.waiting = 1;                      // left from an old refusal: not this update's
+    return fwu_gate_take(&GATE, wait_ms);
+}
+
+static void gate(void)
+{
+    // Free: taken at once, whatever job was turned away before.
+    assert(take(0, NO_JOB, 0, 3000) == FWU_GATE_TAKEN && L.mine && L.now == 0);
+    assert(take(0, NO_JOB, 0, 0) == FWU_GATE_TAKEN && L.mine);
+
+    // A job, test page or cleaning: refused at once, the lock left alone.
+    assert(take(60000, 0, 0, 3000) == FWU_GATE_JOB && !L.mine && L.now == 0 && !L.gives);
+
+    // The port task's 0.25 s question, and a StyleWriter's status that gets nothing: waited out.
+    assert(take(250, NO_JOB, 0, 3000) == FWU_GATE_TAKEN && L.mine && L.now == 250);
+    assert(take(2300, NO_JOB, 0, 3000) == FWU_GATE_TAKEN && L.mine && L.now == 2300);
+    assert(take(3000, NO_JOB, 0, 3000) == FWU_GATE_TAKEN && L.mine && L.now == 3000);
+
+    // Its 18.5 s reset: too long for an upload, never called a job, and the wait is bounded.
+    assert(take(18500, NO_JOB, 0, 3000) == FWU_GATE_HELD && !L.mine && L.now == 3000);
+    assert(take(18500, NO_JOB, 0, 25000) == FWU_GATE_TAKEN && L.mine && L.now == 18500);
+    assert(take(100, NO_JOB, 0, 0) == FWU_GATE_HELD && !L.mine && L.now == 0);
+
+    // A job that has the lock with its flags not up yet is a job by the next look.
+    assert(take(60000, 10, 0, 3000) == FWU_GATE_JOB && !L.mine && L.now == FWU_GATE_REST_MS);
+
+    // A job that takes the lock as the question ends.
+    assert(take(60000, 250, 0, 3000) == FWU_GATE_JOB && !L.mine && L.now == 250);
+
+    // A job turned away during the question goes first: the update stops waiting, or gives
+    // back the lock it got as the job asked.
+    assert(take(2300, NO_JOB, 120, 3000) == FWU_GATE_JOB_CAME && !L.mine && L.now == 150);
+    assert(take(240, NO_JOB, 230, 3000) == FWU_GATE_JOB_CAME && !L.mine && L.now == 250 &&
+           L.gives == 1);
+}
+
 int main(void)
 {
     ver("v1.2.3", 1, 1, 2, 3);
@@ -252,6 +324,7 @@ int main(void)
     policy(60LL * 86400);           // past the 49.7 days a 32-bit ms clock lasts
     stats(0);
     stats(60LL * 86400);
+    gate();
 
     printf("fw_update: ok\n");
     return 0;

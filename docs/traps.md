@@ -200,7 +200,11 @@ Traps already explained in a code comment are listed only when the comment is ea
   joins them per task.
 - **The job lock is held for moments with nothing printing** (the port task's checks on the
   printer). Reading it twice in one operation can give two answers, so decide once. A request for
-  the newest log lines that asked twice came back nearly empty about one time in ten.
+  the newest log lines that asked twice came back nearly empty about one time in ten. And a failed
+  take is not a job: an update was refused with "a job is printing" on an idle board (2026-12-15).
+  `real_job_on` in main.c says whether one is. To watch the lock on an idle board, read
+  `/api/log?after=S` with S a little older than the oldest line in RAM: while it is held the
+  answer starts later, because flash is left out.
 - **PSRAM keeps its contents through a panic and a software restart** on rev A's N8R2, in the
   noinit segment (`CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY`). A power cut loses it.
 
