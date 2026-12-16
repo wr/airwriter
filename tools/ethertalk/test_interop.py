@@ -8,8 +8,10 @@ paper out, a PostScript error, cancel, a printer that goes silent. Then
 etpeer's print-ps sends the fake a query and a page over one connection, as a
 Mac's LaserWriter driver does (W-1095). Last, the fake ImageWriter with the
 LocalTalk Option Card (W-1090): its status word, an ImageWriter stream arriving
-byte for byte, busy, paper out, cancel, and a card that never answers the
-client's reads. And etpeer's tunnel print to that fake over a wire that loses
+byte for byte, busy, paper out, cancel, a card that never answers the
+client's reads, and a page after a job that was cut, however the cut one's
+connection ended: led by a resync and a form feed, none of it printed as text,
+and after a whole one the page alone. And etpeer's tunnel print to that fake over a wire that loses
 packets (W-1275): every byte once, and an end never released is an error.
 
     make -C tools/rip interop
@@ -271,6 +273,39 @@ async def imagewriter(tmp):
     job = out / "job-1.iw"
     check(code == 0 and has(lines, "ended canceled") and job.exists()
           and len(job.read_bytes()) < len(big.read_bytes()), "ImageWriter: cancel ends it short")
+
+    # The next job after one: the card gives the printer one stream, so a strip the first
+    # left unfinished would take the second's start for its dots and print the rest as text.
+    page = FIXTURES / "colour.expected.bin"
+    lead = bytes(1280) + b"\x18\x0c"
+    async def two(args, out, kw=None, during=None):
+        code, lines, fake = await scenario(["print", IW_NAME, str(page), "--then", str(page)] + args,
+                                           {"out": out, **(kw or {})}, during=during, iw=True)
+        job = out / "job-2.iw"
+        return (code, lines, fake, (out / "job-1.iw").read_bytes() if job.exists() else b"",
+                job.read_bytes() if job.exists() else b"")
+
+    async def again(fake, lines):                  # ready once more when the first job is over
+        await wait_for(lines, "ended canceled")
+        fake.command("ok")
+
+    def mid_strip(job):
+        p = etpeer.Paper()
+        p.feed(job)
+        return 0 < len(job) < page.stat().st_size and p.owed > 0
+
+    code, lines, fake, first, second = await two([], tmp / "iwtwo")
+    check(code == 0 and first == second == page.read_bytes() and not fake.paper.text,
+          "ImageWriter: a page after a whole one is the page alone")
+    code, lines, fake, first, second = await two(["--cancel-after", "4096"], tmp / "iwcut")
+    check(code == 0 and has(lines, "ended canceled") and has(lines, "ended ok") and mid_strip(first)
+          and second == lead + page.read_bytes() and not fake.paper.text,
+          "ImageWriter: a page after a canceled one is a resync, a form feed and the page")
+    code, lines, fake, first, second = await two(["--cancel-after", "4096"], tmp / "iwheld",
+                                                 {"hold": 4096}, again)
+    check(code == 0 and any("asked for nothing in 10 s" in l for l in lines) and has(lines, "ended ok")
+          and mid_strip(first) and second == lead + page.read_bytes() and not fake.paper.text,
+          "ImageWriter: and after one canceled while the printer asked for nothing")
 
     # A card that never answers the client's reads: the job still ends, 30 s after its EOF.
     out = tmp / "iwmute"

@@ -30,6 +30,10 @@
 // old name is gone there at once, since its status (which names nothing)
 // would come from the printer under its new name.
 //
+// A check of a printer's own name from the address it answers at is that printer
+// switched on (lwc_powered_up): a Mac about to print looks the name up from its
+// own address, and a printer whose cable was pulled and put back checks nothing.
+//
 // An ImageWriter that comes back (an NBP answer after it went quiet, or a new
 // target already heard) is asked its status at the next tick, not a round
 // later: its word says its ribbon.
@@ -104,6 +108,10 @@ typedef struct {
     uint64_t   iw_ribbon_since;
     uint8_t    ask_now;                           // an ImageWriter back: its status at once
     uint8_t    missed;                            // asks since its last answer of any kind
+    // The last check of its name: from where, until it is told apart from a Mac's lookup by
+    // the printer answering there; and then that it was switched on (lwc_powered_up).
+    uint8_t    checked, check_link, check_node, powered_up;
+    uint16_t   check_net;
 } lwc_target_t;
 
 typedef struct {
@@ -152,6 +160,9 @@ int        lwc_target(const lwc_t *c, int id);   // t[] index, or -1
 void       lwc_found(lwc_t *c, const nbp_tuple_t *t, uint8_t link, const lt_route_t *r, uint64_t now);
 // A node on `link` looked up one name (lt_ops_t's name_check).
 void       lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now);
+// 1 once each time target ti is seen switched on: its own check of its name, before or after
+// it answers from there. Asked after lwc_found and lwc_name_check.
+int        lwc_powered_up(lwc_t *c, int ti);
 // A SendStatus answer (Pascal). A LaserWriter's is a string. W-1090: an ImageWriter's
 // LocalTalk Option Card's is a two-byte word, low byte first (lt_node.h LT_IW_*): its faults
 // stop it in the StyleWriter's words, deselected reads "press SELECT", busy or active is

@@ -68,6 +68,7 @@ typedef struct {
     lw_info_t   info;
     lw_caps_t   caps;
     uint8_t     raw_status[256];    // its last status as it sent it (Pascal, MacRoman)
+    iw_link_t   iw;                 // an ImageWriter's: what its last stream left it owed
     // What its slot was last told (the laser task's). W-1090: an ImageWriter's ribbon, -1
     // unknown, 0 black, 1 colour.
     int8_t      pushed_slot, pushed_state, pushed_busy, pushed_ribbon;
@@ -88,6 +89,8 @@ typedef struct {
     pap_relay_t relay;                              // W-1088: a Mac's job for another link's printer
     lw_parse_t parse;                               // the query's answers (link task, then ours)
     uint8_t    query[4096];                         // the query job, probe and padding
+    iw_link_t  iw;                                  // under s_mu: the job's copy (iw_take)
+    iw_scan_t  iw_scan;                             // a relayed Mac's stream (its link's task)
 } big_t;
 static big_t *s_big;
 #define s_core  (s_big->core)
@@ -108,6 +111,8 @@ static int       s_status_id = -1;                  // whose status was asked la
 static int       s_open_id = -1;                    // whom an OpenConn is for
 static int       s_job_id = -1, s_job_slot = -1;    // the job's target and slot
 static int       s_look_now;
+static volatile int s_iw_id = -1;                   // whose s_big->iw is, -1 for none
+static volatile int s_iw_fresh;                     // none of its stream's bytes yet
 
 // The relay (W-1088): whose printer, the Mac's link and node, the job lock.
 static SemaphoreHandle_t s_relay_mx;
@@ -115,6 +120,8 @@ static volatile int s_relay_id = -1, s_relay_mac_link = -1;
 static volatile int s_relay_jobs, s_relay_answered;  // the jobs the relay's last connection
                                         // carried, and those the printer answered (W-1161)
 static const lt_node_t *volatile s_relay_node;
+static volatile int s_relay_iw;         // it is for an ImageWriter
+static volatile int s_relay_end;        // papc_end_t of its printer's connection
 static int       s_relay_locked;
 
 // W-1099: the start page, asked for from the web server's task (under
@@ -173,6 +180,59 @@ static void unlock(void) { xSemaphoreGive(s_mu); }
 
 // The t[] index of target id, or -1. Under s_mu.
 static int ti_of(int id) { return id < 0 ? -1 : lwc_target(&s_core, id); }
+
+// ------------------------------------------------------------- an ImageWriter's stream
+// A stream cut short leaves an ImageWriter counting the rest of a strip, and its Option Card
+// passes the next connection's bytes on into it: without a resync the next job's start is
+// taken as dots and its strips print as text. So each ImageWriter of the list's keeps what
+// the printer port's does (iw_link_t, main.c's printer_out). A job, a test page or a relayed
+// Mac's connection works on a copy, put back once it is over and only if any of its bytes
+// went to the printer: one that never opened, or was stopped first, leaves things as they were.
+
+// Under s_mu.
+static void iw_take(int ti)
+{
+    s_big->iw = s_tg[ti].iw;
+    iw_link_job_start(&s_big->iw);
+    iw_scan_init(&s_big->iw_scan);
+    s_iw_fresh = 1;
+    s_iw_id = s_tg[ti].id;
+}
+
+// Before each write of the stream: what goes ahead of its first byte. out takes the bytes.
+static void iw_first(iw_out_fn out, void *ctx)
+{
+    if (!s_iw_fresh) return;
+    s_iw_fresh = 0;
+    lock();
+    int lead = iw_link_lead(&s_big->iw);
+    unlock();
+    if (lead)
+        ESP_LOGW(TAG, "printer %d: %s first, for where its last job stopped", s_iw_id,
+                 lead & IW_LEAD_RESYNC ? lead & IW_LEAD_FF ? "a resync and a form feed"
+                                                           : "a resync" : "a form feed");
+    iw_lead(lead, out, ctx);
+}
+
+// The stream is over: clean, all of it went to the printer. Under s_mu.
+static void iw_give(int clean, int at_tof)
+{
+    int ti = ti_of(s_iw_id);
+    s_iw_id = -1;
+    iw_link_job_end_at(&s_big->iw, clean, at_tof);
+    if (ti >= 0 && s_pc->sent_bytes) s_tg[ti].iw = s_big->iw;
+}
+
+// A printer switched on takes where its paper is for top of form: no form feed is owed
+// (iw_link_power_lost). The resync still goes, which a fresh printer ignores. Under s_mu.
+static void iw_powered_up(void)
+{
+    for (int k = 0; k < s_big->n_tg; k++) {
+        if (!lwc_powered_up(&s_core, k) || s_tg[k].kind != LASER_KIND_IW) continue;
+        iw_link_power_lost(&s_tg[k].iw);
+        if (s_iw_id == s_tg[k].id) iw_link_power_lost(&s_big->iw);
+    }
+}
 
 // ------------------------------------------------------------- the client's links
 
@@ -301,6 +361,7 @@ static void pc_ended(void *ctx, papc_end_t how)
 {
     (void)ctx;
     if (s_use == USE_RELAY) {
+        s_relay_end = (int)how;
         pap_relay_prn_ended(&s_big->relay, how);
         if (s_task) xTaskNotifyGive(s_task);
         return;
@@ -320,6 +381,7 @@ static void found(int link, const nbp_tuple_t *t, const lt_route_t *r)
 {
     lock();
     lwc_found(&s_core, t, (uint8_t)link, r, now_ms());
+    iw_powered_up();
     unlock();
 }
 
@@ -330,6 +392,7 @@ static void name_check(int link, const nbp_tuple_t *t)
     lock();
     uint64_t was = s_core.check_look_at;
     lwc_name_check(&s_core, t, (uint8_t)link, now_ms());
+    iw_powered_up();
     int armed = s_core.check_look_at != was;
     unlock();
     if (!armed) return;
@@ -371,6 +434,8 @@ void laser_set_targets(const laser_target_t *in, int n)
         g->info = in[k].info;
         if (g->have_info) lw_caps_fill(&g->caps, &g->info);
         g->pushed_slot = -1;                       // its slot hears the whole state again
+        for (int j = 0; j < old_n; j++)            // a cut stream is owed its resync, shared or not
+            if (old[j].id == g->id) g->iw = old[j].iw;
         for (int j = 0; j < old_n; j++)
             if (old[j].id == g->id && old[j].slot == g->slot && g->slot > 0) {
                 g->pushed_slot = old[j].pushed_slot;
@@ -629,8 +694,28 @@ static int r_open(int link, const lt_node_t *node, int reg, uint64_t now)
     return busy;
 }
 
-static void r_data(const uint8_t *d, size_t n) { pap_relay_mac_data(&s_big->relay, d, n); }
-static size_t r_room(void) { return pap_relay_mac_room(&s_big->relay); }
+static void relay_put(void *ctx, const uint8_t *d, size_t n)
+{
+    (void)ctx;
+    pap_relay_mac_data(&s_big->relay, d, n);
+}
+
+static void r_data(const uint8_t *d, size_t n)
+{
+    if (s_relay_iw && n) {
+        iw_first(relay_put, NULL);
+        iw_scan(&s_big->iw_scan, d, n);
+    }
+    relay_put(NULL, d, n);
+}
+
+static size_t r_room(void)
+{
+    size_t n = pap_relay_mac_room(&s_big->relay);
+    if (!s_relay_iw || !s_iw_fresh) return n;
+    return n > IW_LEAD_BYTES ? n - IW_LEAD_BYTES : 0;      // what may go ahead of its first
+}
+
 static void r_end(int normal)
 {
     if (normal == LT_JOB_EOF) pap_relay_mac_eof(&s_big->relay);   // one job's end (W-1095)
@@ -678,7 +763,11 @@ static void relay_act(uint64_t now)
             ride(link);
             lock();
             s_status_id = s_open_id = s_relay_id;
+            k = ti_of(s_relay_id);
             lwc_job(&s_core, k, 1);
+            s_relay_iw = k >= 0 && s_tg[k].kind == LASER_KIND_IW;
+            if (s_relay_iw) iw_take(k);
+            s_relay_end = -1;
             unlock();
             // As many jobs as the Mac sends on its connection (W-1095).
             if (call(OP_OPEN_MULTI, &route, QUERY_BUSY_MS)) pap_relay_prn_ended(r, PAPC_END_DEAD);
@@ -714,12 +803,21 @@ static void relay_act(uint64_t now)
         ESP_LOGI(TAG, "relay: done, %lu job%s, %lu bytes to the printer, %lu back to the Mac",
                  (unsigned long)r->jobs, r->jobs == 1 ? "" : "s", (unsigned long)r->to_printer,
                  (unsigned long)r->to_mac);
-        if (s_use == USE_RELAY) s_use = USE_NONE;
         lock();
+        if (s_relay_iw) {
+            // Whole: every byte the Mac sent went out in an answer, however the connection
+            // ended. Its driver ends a job with CloseConn and no EOF, which cancels the
+            // printer's connection. Where its stream stopped is read off the stream.
+            int whole = (s_relay_end == PAPC_END_OK || s_relay_end == PAPC_END_CANCELED) &&
+                        s_pc->sent_bytes == r->to_printer;
+            s_relay_iw = 0;
+            iw_give(whole && iw_scan_between(&s_big->iw_scan), iw_scan_at_tof(&s_big->iw_scan));
+        }
         lwc_job(&s_core, ti_of(s_relay_id), 0);
         snprintf(s_last, sizeof s_last, "relayed, %lu job%s, %lu bytes", (unsigned long)r->jobs,
                  r->jobs == 1 ? "" : "s", (unsigned long)r->to_printer);
         unlock();
+        if (s_use == USE_RELAY) s_use = USE_NONE;  // the next job, or Mac, may have the client
         if (s_relay_locked) {
             s_relay_locked = 0;
             s_relay_jobs = (int)r->jobs;
@@ -1039,7 +1137,11 @@ static void spool_write(void *ctx, const uint8_t *b, size_t n)
 
 // W-1090: an ImageWriter's printer bytes, from the pipe's printer task or the test page, into
 // the spool, as the PostScript stage's are.
-static void iw_out(void *ctx, const uint8_t *b, size_t n) { spool_write(ctx, b, n); }
+static void iw_out(void *ctx, const uint8_t *b, size_t n)
+{
+    iw_first(spool_write, ctx);
+    spool_write(ctx, b, n);
+}
 
 // A job's connection to target id: the PostScript header from the rip's
 // writer, or nothing (raw: the caller writes the whole job with spool_write).
@@ -1123,7 +1225,9 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
         ps_job_begin(s_ps);                        // the header, into the empty spool
     }
     lock();
+    ti = ti_of(id);
     lwc_job(&s_core, ti, 1);
+    if (iw && ti >= 0) iw_take(ti);
     unlock();
     xSemaphoreGive(s_client_mx);
     // OpenConn on the laser task, which owns the client's sends.
@@ -1141,7 +1245,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
         s_use = USE_NONE;
         lock();
         lwc_job(&s_core, ti_of(id), 0);
-        s_job_id = s_job_slot = -1;
+        s_job_id = s_job_slot = s_iw_id = -1;
         unlock();
         return -1;
     }
@@ -1258,6 +1362,7 @@ int laser_job_end(int ok)
     snprintf(s_last, sizeof s_last, "%s, %lu bytes",
              printed ? "printed" : err[0] ? "PostScript error" : s_ended == PAPC_END_CANCELED
              ? "canceled" : "not printed", (unsigned long)s_sent);
+    if (s_iw_id >= 0) iw_give(printed, printed);   // ours ends with its form feed
     lwc_job(&s_core, ti_of(s_job_id), 0);
     int slot = s_job_slot;
     s_job_id = s_job_slot = -1;

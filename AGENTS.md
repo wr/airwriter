@@ -236,8 +236,9 @@ http://192.168.4.1/.
 
 ## Verification
 - **Host tests:** `make -C tools/rip test` (every pure-C core, from the raster path to the PAP
-  client, the ADSP engine, the StyleWriter adapter and the test page) and `make -C tools/ipp
-  test`.
+  client, the ADSP engine, the StyleWriter adapter and the test page, and `laser.c` itself with
+  its task, on `test/shim_rtos`'s stand-in for FreeRTOS: `VERBOSE=1 build/test_laser_board`
+  prints the board's log) and `make -C tools/ipp test`.
 - **Raster regression:** `make -C tools/rip regress`; `stream.bin` must match the fixtures byte
   for byte (gray, the iOS capture, and a synthetic sRGB page ripped in colour and as gray). No
   ESP32 needed. The checker fixture is pure black and white and must never change; the other
@@ -273,7 +274,8 @@ http://192.168.4.1/.
   to `etpeer.py`'s fake LaserWriter (lookup, query, print, busy, paper out, PostScript error,
   cancel, a silent printer) and its fake ImageWriter with the LocalTalk Option Card (W-1090: the
   status word, a stream byte for byte, busy, paper out, cancel, a card that never answers
-  reads), then `etpeer.py tunnel print` to that fake over a wire that loses packets (W-1275).
+  reads, and a page after a cut one, led by a resync and a form feed, with no text printed),
+  then `etpeer.py tunnel print` to that fake over a wire that loses packets (W-1275).
   `tools/ipp/test/golden/` pins the IPP answers byte for byte.
 - **StyleWriters** (Python 3 with numpy): `make -C tools/rip swcheck` decodes the rip's pages
   with `swfake.py` (a software StyleWriter) and the same dots coded with lpstyl's coder, and

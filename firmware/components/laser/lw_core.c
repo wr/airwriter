@@ -78,6 +78,7 @@ static void reset_target(lwc_target_t *t)
     t->iw_ribbon = -1;
     t->iw_ribbon_since = 0;
     t->ask_now = t->missed = 0;
+    t->checked = t->powered_up = 0;
 }
 
 static void answered(lwc_t *c, int ti, uint64_t now)
@@ -90,6 +91,28 @@ static void answered(lwc_t *c, int ti, uint64_t now)
     if (!t->online && t->kind == LWC_KIND_IW) t->ask_now = 1;
     else if (!t->online) t->asked = t->answered;
     t->online = 1;
+}
+
+// The last check of ti's name came from the address it answers at: the printer itself, as it
+// was switched on. Until it answers the check may be a Mac's, about to print to it.
+static void check_powered_up(lwc_t *c, int ti)
+{
+    lwc_target_t *t = &c->t[ti];
+    int h = t->checked ? heard_of(c, ti) : -1;
+    if (h < 0) return;
+    const lw_heard_t *e = &c->heard[h];
+    if (e->link != t->check_link || e->route.addr.node != t->check_node ||
+        (e->route.addr.net && t->check_net && e->route.addr.net != t->check_net))
+        return;
+    t->checked = 0;
+    t->powered_up = 1;
+}
+
+int lwc_powered_up(lwc_t *c, int ti)
+{
+    if (ti < 0 || ti >= LWC_TARGETS || !c->t[ti].used || !c->t[ti].powered_up) return 0;
+    c->t[ti].powered_up = 0;
+    return 1;
 }
 
 // Whether ti's silence is told in seconds: an idle printer on a cable, with no job of ours
@@ -206,7 +229,10 @@ void lwc_found(lwc_t *c, const nbp_tuple_t *t, uint8_t link, const lt_route_t *r
     h->heard = now ? now : 1;
     h->aw = (uint8_t)aw_node(c, link, r);
     for (int ti = 0; ti < LWC_TARGETS; ti++)
-        if (c->t[ti].used && heard_of(c, ti) == (int)(h - c->heard)) answered(c, ti, now);
+        if (c->t[ti].used && heard_of(c, ti) == (int)(h - c->heard)) {
+            answered(c, ti, now);
+            check_powered_up(c, ti);
+        }
 }
 
 void lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now)
@@ -233,6 +259,15 @@ void lwc_name_check(lwc_t *c, const nbp_tuple_t *t, uint8_t link, uint64_t now)
             }
         h->used = 0;
         c->checks.dropped++;
+    }
+    for (int ti = 0; ti < LWC_TARGETS; ti++) {
+        lwc_target_t *g = &c->t[ti];
+        if (!g->used || g->kind != kind || !same_name(g->name, t->obj)) continue;
+        g->checked = 1;
+        g->check_link = link;
+        g->check_node = t->addr.node;
+        g->check_net = t->addr.net;
+        check_powered_up(c, ti);
     }
     for (int i = 0; i < LW_HEARD_MAX; i++) {
         const lw_heard_t *h = &c->heard[i];

@@ -18,7 +18,10 @@
 //   lwhost lookup
 //   lwhost query NAME
 //   lwhost start-page NAME on|off       (W-1099: the start page job, read back as a query)
-//   lwhost print NAME FILE [--cancel-after BYTES]
+//   lwhost print NAME FILE [--cancel-after BYTES] [--then FILE]
+//                                     (then: a second job, on a connection of its own, once the
+//                                      first has ended. To an ImageWriter it is led as laser.c
+//                                      leads one after a job that was cut: iw_link_t)
 //   lwhost status NAME
 //   ... [--dead-ms MS]                (the client's silence limit, for tests)
 //   ... [--type T]                    (the NBP type looked up: LaserWriter, or ImageWriter)
@@ -35,6 +38,7 @@
 #include "et_link.h"
 #include "pap_client.h"
 #include "lw_query.h"
+#include "imagewriter.h"
 
 static et_link_t    s_link;
 static pap_client_t *s_pc;
@@ -176,6 +180,25 @@ static int run(uint64_t ms, int (*done)(void))
     return done ? done() : 1;
 }
 
+// The job to print: `lead` (iw_lead's), then FILE. 0, or -1 with no such file.
+static uint8_t *s_put;
+static void put(void *ctx, const uint8_t *d, size_t n) { (void)ctx; memcpy(s_put, d, n); s_put += n; }
+static int load(const char *file, int lead)
+{
+    FILE *f = fopen(file, "rb");
+    if (!f) { perror(file); return -1; }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    free(s_job);
+    s_put = s_job = malloc((size_t)n + IW_LEAD_BYTES);
+    iw_lead(lead, put, NULL);
+    s_job_len = (size_t)(s_put - s_job) + fread(s_put, 1, (size_t)n, f);
+    s_job_pos = 0;
+    fclose(f);
+    return 0;
+}
+
 static int is_online(void) { return s_link.node.phase == LT_ONLINE; }
 static int have_found(void) { return s_found.valid; }
 static int is_ended(void) { return s_ended >= 0; }
@@ -192,14 +215,14 @@ static int find(void)
 static void usage(void)
 {
     fputs("usage: lwhost lookup | query NAME | start-page NAME on|off | print NAME FILE"
-          " [--cancel-after N] | status NAME [--dead-ms MS] [--type T]\n", stderr);
+          " [--cancel-after N] [--then FILE] | status NAME [--dead-ms MS] [--type T]\n", stderr);
     exit(2);
 }
 
 int main(int argc, char **argv)
 {
     if (argc < 2) usage();
-    const char *cmd = argv[1], *file = NULL;
+    const char *cmd = argv[1], *file = NULL, *then = NULL;
     uint32_t dead_ms = 0;
     int k = 2;
     if (strcmp(cmd, "lookup")) {
@@ -214,6 +237,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[k], "--cancel-after") && k + 1 < argc) s_cancel_after = strtoul(argv[++k], NULL, 10);
         else if (!strcmp(argv[k], "--dead-ms") && k + 1 < argc) dead_ms = (uint32_t)strtoul(argv[++k], NULL, 10);
         else if (!strcmp(argv[k], "--type") && k + 1 < argc) s_type = argv[++k];
+        else if (!strcmp(argv[k], "--then") && k + 1 < argc) then = argv[++k];
         else usage();
     }
 
@@ -254,19 +278,25 @@ int main(int argc, char **argv)
         s_query = 1;
         lw_parse_init(&s_parse);
     } else if (!strcmp(cmd, "print")) {
-        FILE *f = fopen(file, "rb");
-        if (!f) { perror(file); return 1; }
-        fseek(f, 0, SEEK_END);
-        long n = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        s_job = malloc((size_t)n + 1);
-        s_job_len = fread(s_job, 1, (size_t)n, f);
-        fclose(f);
+        if (load(file, 0)) return 1;
     } else {
         usage();
     }
+    iw_link_t link = { 0 };
+    iw_link_job_start(&link);
+    iw_link_lead(&link);
     if (papc_open(s_pc, &s_found.r, 600000, now_ms())) { fprintf(stderr, "cannot open\n"); return 1; }
     run(300000, is_ended);
     if (s_ended < 0) { fprintf(stderr, "ended timeout\n"); return 1; }
+    if (then) {
+        iw_link_job_end(&link, s_ended == PAPC_END_OK);
+        iw_link_job_start(&link);
+        if (load(then, strcmp(s_type, "ImageWriter") ? 0 : iw_link_lead(&link))) return 1;
+        s_cancel_after = 0;
+        s_ended = -1;
+        if (papc_open(s_pc, &s_found.r, 600000, now_ms())) { fprintf(stderr, "cannot open\n"); return 1; }
+        run(300000, is_ended);
+        if (s_ended < 0) { fprintf(stderr, "ended timeout\n"); return 1; }
+    }
     return s_ended == PAPC_END_OK || (s_ended == PAPC_END_CANCELED && s_cancel_after) ? 0 : 1;
 }

@@ -159,8 +159,9 @@ build/test_lw_core: test/test_lw_core.c $(COMP)/laser/lw_core.c $(COMP)/laser/lw
 
 # The board's LaserWriter side on the host, for test_interop.py (W-1082).
 build/lwhost: lwhost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/pap_client.c \
-              $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c $(COMP)/laser/lw_query.c | build
-	$(CC) $(CFLAGS) -I$(LT)/include -I$(COMP)/laser/include -o $@ $^
+              $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c $(COMP)/laser/lw_query.c \
+              $(COMP)/imagewriter/imagewriter.c | build
+	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -o $@ $^
 
 # The board's StyleWriter adapter on the host, for test_sw_adapter_interop.py (W-1193): the
 # link, the adapter, the pipe and a pump thread, the port swfake.py's pty. sw_reset is the
@@ -185,6 +186,14 @@ build/test_stylewriter_board: test/test_stylewriter_board.c $(COMP)/stylewriter/
 # The board's Personal LaserWriter 300 glue, the real qdlaser.c, the same way (W-1102).
 build/test_qd_board: test/test_qd_board.c $(COMP)/qdlaser/qdlaser.c $(SRCS) | build
 	$(CC) $(CFLAGS) $(INCS) -Itest/shim -Itest -o $@ $^ -lm -lz
+
+# The board's AppleTalk printers, the real laser.c with its task, its PAP client and its relay
+# over two cables of real nodes, on stand-ins for FreeRTOS whose tasks run (test/shim_rtos).
+build/test_laser_board: test/test_laser_board.c test/shim_rtos/rtos.c $(COMP)/laser/laser.c \
+                        $(COMP)/laser/lw_core.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/pap_client.c \
+                        $(LT)/pap_relay.c $(LT)/adsp.c $(LT)/sw_adapter.c $(SRCS) | build
+	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -I$(COMP)/ipp_server/include -I$(COMP)/ipp_attrs/include \
+	      -Itest/shim_rtos -Itest/shim -Itest -o $@ $^ -lm -lz -lpthread
 
 # The page stage's memory, counted through bigmem.h (BIGMEM_COUNT): it holds no page or band.
 build/test_sw_page_mem: CFLAGS += -DBIGMEM_COUNT
