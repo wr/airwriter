@@ -1097,9 +1097,11 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   (600 s), the printer pulls 8 Data packets of at most 512 bytes per SendData, the last 8 answers
   kept for retransmits, the printer's output read back from the start, tickles every 30 s,
   dead after 120 s silent, CloseConn after the printer's EOF (or 30 s without it). It keeps
-  whether the printer has our last answer (`papc_taken`): the printer released it (ATP's TRel),
-  asked for the next, or answered our EOF with its own. A connection that ends 30 s after our
-  EOF with none of those may have lost its end, a pulled cable's included.
+  whether the printer has our last bytes (`papc_taken`): the printer released that answer (ATP's
+  TRel) or asked for the next. Its EOF is no word of it, since that may have been on its way as
+  our last bytes went: with the EOF in and neither of those, the connection stays open for the
+  printer to ask for them again, up to 30 s. One that ends without them may have lost its end, a
+  pulled cable's included.
 - **Status.** `PrinterError:` texts map to `media-empty-error`, `media-jam-error`,
   `door-open-error`, `toner-empty-error`, `other-error` (stopped, the printer's words as the
   message); `toner-low-warning` does not stop it; busy and warming up are `processing`. A
@@ -1403,7 +1405,8 @@ read back is a list made again). At most 8 records.
   (3.14).
 - **How a relayed job ends.** By what the Mac's node tells the relay, never by looking at the
   node, which is on the other core as often as not: the Mac is there from the relay's yes to its
-  OpenConn (`pap_relay_mac_open`) until its connection closes (`pap_relay_mac_end`).
+  OpenConn (`pap_relay_mac_open`) until its connection closes (`pap_relay_mac_end`). The relay
+  keeps which printer and link the connection is for, taken in the same step as a free relay is.
   - The Mac closes: CloseConn ends the job it was sending as an EOF would, since Apple's
     ImageWriter driver sends no EOF. The 16 KB the relay may hold and the client's 4 KB still go
     to the printer, then an EOF, and the printer's connection closes after its own EOF or 30 s.

@@ -243,10 +243,12 @@ static int answer_one(pap_client_t *c, papc_pend_t *p, uint64_t now)
     c->staged -= take;
     c->sent_bytes += (uint32_t)take;
     c->wait_ms += (uint32_t)since(now, p->since);
-    c->untaken = 1;
-    c->ans_seq = p->seq;
-    c->ans_tid = p->tid;
-    c->ans_at = now;
+    if (take) {                                  // an empty EOF has nothing in it to lose
+        c->untaken = 1;
+        c->ans_seq = p->seq;
+        c->ans_tid = p->tid;
+        c->ans_at = now;
+    }
     send_reply(c, r, p->tid, &p->from);
     p->used = 0;
     if (r->eof && !c->eof_sent) {
@@ -346,6 +348,8 @@ static void close_conn(pap_client_t *c, papc_end_t how, uint64_t now)
     send_close(c, now);
 }
 
+static void settle(pap_client_t *c, uint64_t now);
+
 static void read_done(pap_client_t *c, uint64_t now)
 {
     release(c, &c->sess, c->rd_tid);
@@ -358,12 +362,14 @@ static void read_done(pap_client_t *c, uint64_t now)
     c->rd_seq = c->rd_seq == 0xFFFF ? 1 : (uint16_t)(c->rd_seq + 1);
     if (c->rd_eof) {
         c->eof_got = 1;
-        if (c->eof_sent) c->untaken = 0;         // its answer to ours
         say(c, "PAP %u: the printer's EOF after %lu bytes of output", c->connid,
             (unsigned long)c->out_bytes);
         if (c->multi && c->ops.job_eof) c->ops.job_eof(c->ops.ctx);
         if (c->multi && c->eof_sent && !c->cancel) next_job(c, now);
-        else if (c->eof_sent) close_conn(c, c->cancel ? PAPC_END_CANCELED : PAPC_END_OK, now);
+        else if (c->eof_sent) {                  // over, once it has our last bytes: its EOF may
+            c->finishing = 1;                    // have been on its way as they went
+            settle(c, now);
+        }
         return;
     }
     start_read(c, now);
@@ -389,11 +395,12 @@ static int between(const pap_client_t *c)
 
 // Finishing, with nothing left to send and no EOF to wait for: between jobs, whatever the printer
 // has said since (the LocalTalk Option Card answers the read for a next job with an EOF at once),
-// or in a last job whose EOF from the printer came before ours. The connection is over once the
-// printer has our last bytes, its SendData for an empty EOF come or not.
+// or in a last job whose EOF from the printer is in, before ours or after. The connection is over
+// once the printer has our last bytes, its SendData for an empty EOF come or not. Until then it
+// may ask for them again, which a closed connection wouldn't answer.
 static void settle(pap_client_t *c, uint64_t now)
 {
-    if (!c->finishing) return;
+    if (!c->finishing || (c->phase != PAPC_OPEN && c->phase != PAPC_DRAINING)) return;
     if (!between(c) && !(c->eof_got && (c->eof_sent || (c->src_eof && !c->staged)))) return;
     if (c->untaken && since(now, c->ans_at) < PAPC_EOF_WAIT_MS) return;
     close_conn(c, c->cancel ? PAPC_END_CANCELED : PAPC_END_OK, now);
@@ -433,7 +440,10 @@ void papc_rx(pap_client_t *c, const ddp_t *d, const atp_t *a, const lt_route_t *
         return;
     }
     if (fn == ATP_TREL) {                        // its user bytes are nothing's
-        if (a->tid == c->ans_tid) c->untaken = 0;
+        if (c->untaken && a->tid == c->ans_tid) {
+            c->untaken = 0;
+            settle(c, now);
+        }
         return;
     }
     if (a->user[0] != c->connid) return;

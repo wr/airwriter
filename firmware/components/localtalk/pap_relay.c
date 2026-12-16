@@ -34,7 +34,7 @@ static void empty(pap_relay_t *r)
     r->m2p.head = r->m2p.tail = r->p2m.head = r->p2m.tail = 0;
     r->asked = r->mac_on = r->mac_eof = r->mac_had = r->prn_open = 0;
     r->prn_ended = r->cancelled = r->aborted = r->stop = 0;
-    r->prn_eof = r->mac_mid = r->told = r->closed = 0;
+    r->prn_eof = r->mac_mid = r->told = r->closed = r->cut = 0;
     r->prn_end = -1;
     r->last_n = 0;
     r->last_eof = 0;
@@ -45,21 +45,26 @@ void pap_relay_init(pap_relay_t *r, uint8_t *m2p, uint8_t *p2m, size_t cap)
     memset(r, 0, sizeof *r);
     r->m2p = (pr_ring_t){ m2p, cap, 0, 0 };
     r->p2m = (pr_ring_t){ p2m, cap, 0, 0 };
+    r->link = r->to = -1;
     empty(r);
 }
 
-int pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t now)
+int pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, int link, int to,
+                       uint64_t now)
 {
     int busy = 1;
     L(r);
     switch (r->state) {
     case PR_RELAY_IDLE:                           // ask the printer; the Mac hears busy until then
+        if (to < 0) break;
         empty(r);
         r->to_printer = r->to_mac = r->jobs = r->answered = 0;   // kept once over, for the board
         r->gone = 0;
         r->state = PR_RELAY_ASKING;
         r->mac = mac;
         r->reg = (uint8_t)reg;
+        r->link = link;
+        r->to = to;
         r->since = now;
         break;
     case PR_RELAY_OPEN:                           // the printer is ready: the Mac's job begins
@@ -76,8 +81,6 @@ int pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t n
     U(r);
     return busy;
 }
-
-int pap_relay_active(const pap_relay_t *r) { return r->state != PR_RELAY_IDLE; }
 
 int pap_relay_stop(pap_relay_t *r)
 {
@@ -195,6 +198,7 @@ void pap_relay_mac_end(pap_relay_t *r, int normal)
     } else if (r->mac_mid) {                      // cut: an EOF of the printer's so far was no
         if (r->answered > r->jobs) r->answered = r->jobs;   // answer to it
         r->jobs++;
+        r->cut = 1;
         r->gone = !r->prn_ended && !r->stop;      // not ended from here: by the Mac itself
     }
     U(r);
@@ -286,7 +290,9 @@ void pap_relay_prn_opened(pap_relay_t *r)
 void pap_relay_prn_eof(pap_relay_t *r)
 {
     L(r);
-    if (!r->cancelled) {                          // else it answers the cancel, not the job
+    // Once cancelled it answers that, not the job. A cut job is never answered, the cancel on
+    // its way yet or not, but the one before it may still be.
+    if (!r->cancelled && (!r->cut || r->answered + 1 < r->jobs)) {
         r->prn_eof = 1;
         r->answered++;
     }
@@ -298,6 +304,6 @@ void pap_relay_prn_ended(pap_relay_t *r, papc_end_t how)
     L(r);
     r->prn_ended = 1;
     r->prn_end = (int8_t)how;
-    if (how == PAPC_END_OK) r->answered = r->jobs;   // the last one's EOF came with the end
+    if (how == PAPC_END_OK) r->answered = r->jobs - r->cut;   // the last one's EOF came with the end
     U(r);
 }

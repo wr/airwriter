@@ -114,13 +114,11 @@ static int       s_look_now;
 static volatile int s_iw_id = -1;                   // whose s_big->iw is, -1 for none
 static volatile int s_iw_fresh;                     // none of its stream's bytes yet
 
-// The relay (W-1088): whose printer, the Mac's link and node, the job lock.
+// The relay (W-1088); whose printer, the Mac's link and its node are the relay's own.
 static SemaphoreHandle_t s_relay_mx;
-static volatile int s_relay_id = -1, s_relay_mac_link = -1;
 static volatile int s_relay_jobs, s_relay_answered, s_relay_gone;  // the jobs the relay's last
                                         // connection carried, those the printer answered, and
                                         // the last one's Mac vanished (W-1161)
-static const lt_node_t *volatile s_relay_node;
 static volatile int s_relay_iw;         // it is for an ImageWriter
 static volatile int s_relay_end;        // papc_end_t of its printer's connection
 static int       s_relay_locked;
@@ -342,7 +340,7 @@ static void pc_status(void *ctx, const uint8_t *pstr)
     lwc_status(&s_core, ti, pstr, now_ms());
     if (ti >= 0) memcpy(s_tg[ti].raw_status, pstr, 1 + (size_t)pstr[0]);
     unlock();
-    if (s_use == USE_RELAY && id == s_relay_id) pap_relay_prn_status(&s_big->relay, pstr);
+    if (s_use == USE_RELAY && id == s_big->relay.to) pap_relay_prn_status(&s_big->relay, pstr);
 }
 
 static void pc_opened(void *ctx)
@@ -680,18 +678,18 @@ static int target_of_reg(int link, const lt_node_t *node, int reg)
 static int r_open(int link, const lt_node_t *node, int reg, uint64_t now)
 {
     if (!s_started) return 1;
-    if (pap_relay_active(&s_big->relay)) return pap_relay_mac_open(&s_big->relay, node, reg, now);
-    if (s_use != USE_NONE) return 1;                // a LaserWriter job or a query has the client
-    lock();
-    int k = target_of_reg(link, node, reg);
-    int id = k >= 0 && lwc_view(&s_core, k, now_ms()).idx >= 0 ? s_tg[k].id : -1;
-    unlock();
-    if (id < 0) return 1;                           // not in the list, or not heard
-    s_relay_id = id;
-    s_relay_mac_link = link;
-    s_relay_node = node;
-    int busy = pap_relay_mac_open(&s_big->relay, node, reg, now);
-    if (s_task) xTaskNotifyGive(s_task);
+    // Which printer it is for, should the relay be free. The relay alone knows whether it is,
+    // and keeps that and the link as it takes the Mac: looked at here first, it could come free
+    // in between, and the Mac go to the last one's printer.
+    int id = -1;
+    if (s_use == USE_NONE) {                        // else the relay, a job or a query has the client
+        lock();
+        int k = target_of_reg(link, node, reg);     // -1: not in the list; nor is it any use unheard
+        if (k >= 0 && lwc_view(&s_core, k, now_ms()).idx >= 0) id = s_tg[k].id;
+        unlock();
+    }
+    int busy = pap_relay_mac_open(&s_big->relay, node, reg, link, id, now);
+    if (id >= 0 && s_task) xTaskNotifyGive(s_task);
     return busy;
 }
 
@@ -751,7 +749,7 @@ static void relay_act(uint64_t now)
     int act = pap_relay_tick(r, now);
     if (act & PR_RELAY_DO_OPEN) {
         lock();
-        int k = ti_of(s_relay_id);
+        int k = ti_of(r->to);
         lwc_view_t v = lwc_view(&s_core, k, now);
         lt_route_t route = v.idx >= 0 ? s_core.heard[v.idx].route : (lt_route_t){ 0 };
         int link = v.idx >= 0 ? s_core.heard[v.idx].link : -1;
@@ -763,8 +761,8 @@ static void relay_act(uint64_t now)
             s_use = USE_RELAY;
             ride(link);
             lock();
-            s_status_id = s_open_id = s_relay_id;
-            k = ti_of(s_relay_id);
+            s_status_id = s_open_id = r->to;
+            k = ti_of(r->to);
             lwc_job(&s_core, k, 1);
             s_relay_iw = k >= 0 && s_tg[k].kind == LASER_KIND_IW;
             if (s_relay_iw) iw_take(k);
@@ -773,7 +771,7 @@ static void relay_act(uint64_t now)
             // As many jobs as the Mac sends on its connection (W-1095).
             if (call(OP_OPEN_MULTI, &route, QUERY_BUSY_MS)) pap_relay_prn_ended(r, PAPC_END_DEAD);
             else ESP_LOGI(TAG, "relay: a Mac's job on the %s for printer %d on the %s",
-                          link_name(s_relay_mac_link), s_relay_id, link_name(link));
+                          link_name(r->link), r->to, link_name(link));
         } else {
             pap_relay_prn_ended(r, PAPC_END_BUSY);  // the Mac hears busy and asks again
         }
@@ -795,8 +793,8 @@ static void relay_act(uint64_t now)
         xSemaphoreGive(s_client_mx);
     }
     if (act & PR_RELAY_DO_ABORT_MAC) {
-        lt_node_t *node = (lt_node_t *)s_relay_node;
-        int sock = at_link_cable_sock(s_relay_mac_link);
+        lt_node_t *node = (lt_node_t *)r->mac;
+        int sock = at_link_cable_sock(r->link);
         if (sock >= 0) localtalk_locked(sock, abort_mac, node);
         else ethertalk_locked(abort_mac, node);
     }
@@ -815,12 +813,12 @@ static void relay_act(uint64_t now)
             s_relay_iw = 0;
             iw_give(whole && iw_scan_between(&s_big->iw_scan), iw_scan_at_tof(&s_big->iw_scan));
         }
-        lwc_job(&s_core, ti_of(s_relay_id), 0);
+        lwc_job(&s_core, ti_of(r->to), 0);
         snprintf(s_last, sizeof s_last, "relayed, %lu job%s, %lu bytes", (unsigned long)r->jobs,
                  r->jobs == 1 ? "" : "s", (unsigned long)r->to_printer);
         unlock();
         // The next job may have the client. The next Mac may not until the relay's next tick
-        // (PR_RELAY_OVER), so the counts here and s_relay_id are still this one's.
+        // (PR_RELAY_OVER), so the counts here and r->to are still this one's.
         if (s_use == USE_RELAY) s_use = USE_NONE;
         if (s_relay_locked) {
             s_relay_locked = 0;
@@ -1534,7 +1532,7 @@ int laser_saved(laser_saved_t *out)
 
 int laser_relay_last(int *id, int *answered, int *gone)
 {
-    if (id) *id = s_relay_id;
+    if (id) *id = s_big->relay.to;
     if (answered) *answered = s_relay_answered;
     if (gone) *gone = s_relay_gone;
     return s_relay_jobs;

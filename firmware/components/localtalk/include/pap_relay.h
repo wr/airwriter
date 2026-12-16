@@ -63,6 +63,7 @@ typedef struct pap_relay {
     // W-1095, per job: the printer's EOF not yet given to the Mac, the Mac's
     // bytes since its last EOF; and the connection's own end given to it.
     uint8_t          prn_eof, mac_mid, told, closed;
+    uint8_t          cut;            // the Mac's last job was cut: no EOF answers it
     int8_t           prn_end;        // papc_end_t once ended
     uint8_t          last[LT_RELAY_PKT];
     uint16_t         last_n;
@@ -74,6 +75,8 @@ typedef struct pap_relay {
     uint32_t         to_printer, to_mac;
     uint32_t         jobs, answered;
     uint8_t          gone;           // the last of them was cut by its Mac vanishing
+    int              link, to;       // the board's: the Mac's link, the printer it asked for
+                                     // (-1 before the first)
     void           (*lock)(void *ctx);
     void           (*unlock)(void *ctx);
     void            *lock_ctx;
@@ -83,9 +86,13 @@ typedef struct pap_relay {
 void   pap_relay_init(pap_relay_t *r, uint8_t *m2p, uint8_t *p2m, size_t cap);
 // A Mac's OpenConn on registration reg of node mac: 0 to accept (the printer's
 // connection is open for it), 1 for busy (asked of the printer now, the
-// printer busy, or another Mac's job in the relay).
-int    pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t now);
-int    pap_relay_active(const pap_relay_t *r);
+// printer busy, or another Mac's job in the relay). link and to are the
+// board's own note of the Mac's link and the printer the registration is for,
+// kept in r->link and r->to in the step that takes a free relay, so they are
+// always this connection's. to is -1 when the Mac can't have that printer now:
+// the relay takes no new connection then.
+int    pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, int link, int to,
+                          uint64_t now);
 int    pap_relay_tick(pap_relay_t *r, uint64_t now);     // PR_RELAY_DO_* bits
 // W-1165: the test button. A Mac's job in the relay is stopped: the next tick cancels the
 // printer's connection, and the Mac's ends with it. 1 while there is such a job to stop (a

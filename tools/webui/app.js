@@ -861,19 +861,20 @@ function upFor(u){
    show what it last heard as if it were now. stale: what it last heard is
    old, whether the page says so, a dialog is already waiting for AirWriter,
    or it wants the password. */
-let misses=0, lost=false, stale=false, nextT=0, askedAt=0;
+let misses=0, lost=false, stale=false, nextT=0, askedAt=0, asks=0;
 function setLost(on){ lost=on; $('lost').classList.toggle('hide',!on); tabIcon(); }
 async function refresh(){
   clearTimeout(nextT); nextT=0; askedAt=Date.now();
-  const s=await getJSON('/api/state',6000);
+  const n=++asks, s=await getJSON('/api/state',6000);
+  if(n!==asks) return;                      // asked again since: that answer is the newer
   if(s&&s.status){
     misses=0; stale=false; if(lost) setLost(false);
     if(s.printers) PR=s.printers;
     if(s.lt||s.et){ LT=s.lt; ET=s.et; }       // neither: keep what they last said
     draw(s.status);
     if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
-    if(sel!==null&&!document.hidden) lwtPoll();
-    if(!ETS&&!setup) etsLoad();
+    if(sel!==null) lwtPoll();
+    if(!ETS&&!setup&&!document.hidden) etsLoad();
     if(s.update) fwGot(s.update);
   }
   else if(++misses>=2){ stale=true; if($('d-wait').open) tabIcon(); else setLost(true); }
@@ -1187,7 +1188,7 @@ function pdDraw(){
 }
 /* An AppleTalk printer's own words (its status line), from laser.c's view. */
 async function lwtPoll(){
-  const p=prById(sel); if(!p||p.where==='port') return;
+  const p=prById(sel); if(!p||p.where==='port'||document.hidden) return;
   const r=await getJSON('/api/laser'); if(r&&r.targets){ LWT=r.targets; pdDraw(); }
 }
 async function prPost(body,okText,sayId,ms){

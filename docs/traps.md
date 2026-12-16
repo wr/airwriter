@@ -731,7 +731,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   A close that waits for "no EOF since the last job" waits for good, the job lock held and every
   Mac told busy (board 1, 2026-12-16): `papc_finish` goes by what we have sent and whether the
   printer has it, not by what it has said. After a stopped job it may say none, and the 30 s wait
-  ends the connection.
+  ends the connection. What it has is told by its TRel, which it sends for each answer, ahead of
+  its EOF (read off the cable, 2026-12-16).
 - **The Option Card goes on saying busy after a connection that died.** Its status word reads
   0x8080 for about 2 minutes, and it refuses an OpenConn with 8080 as the result rather than a
   PAP busy. It clears by itself.

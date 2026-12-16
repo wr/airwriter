@@ -546,21 +546,19 @@ static void test_cancel_paused(void)
     CHECK_EQ_INT(ended, PAPC_END_CANCELED);
 }
 
-// W-1095: a Mac's LaserWriter driver sends a query, reads the answer to the
-// printer's EOF, then the document as the next job on the same connection.
-// On a multi-job connection (the relay's) each EOF ends a job, not the
-// connection, and the printer's SendData for the next job waits for its data.
 // The printer has our answer to its SendData `tid`.
 static void release(uint16_t tid, uint64_t now)
 {
     from_printer(&node, PR_SESS, LT_SOCK_PAPC, ATP_TREL, 0, tid, 0, 0, 0, 0, NULL, 0, now);
 }
 
-// Whether the printer has our last answer: a connection whose printer never says EOF ends OK 30 s
-// after ours whether it does or not.
+// Whether the printer has our last bytes: a connection whose printer never says EOF ends OK 30 s
+// after ours whether it does or not. Its EOF is no word of it either way: it may have been on its
+// way as they went, and lost they are asked for again, so the connection stays up for that. An
+// empty EOF after them is nothing to lose.
 static void test_taken(void)
 {
-    enum { LOST, RELEASED, ASKED_AGAIN, ASKS_ON, ENDS, HOWS };
+    enum { LOST, RELEASED, ASKED_AGAIN, ASKS_ON, EMPTY_LOST, ENDS, ENDS_ASKS_AGAIN, HOWS };
     for (int how = 0; how < HOWS; how++) {
         uint64_t t = fresh();
         uint8_t cid = open_ok(t);
@@ -588,17 +586,41 @@ static void test_taken(void)
             lt_node_tick(&node, t + 40);                  // an empty EOF, which it releases
             release(0x702, t + 50);
             break;
-        case ENDS:        printer_says(cid, "", 1, t + 40); break;
+        case EMPTY_LOST:                                  // the same, never released
+            ask(cid, 3, 0x702, t + 40);
+            lt_node_tick(&node, t + 40);
+            break;
+        case ENDS:
+        case ENDS_ASKS_AGAIN: {
+            int from = nsent;
+            printer_says(cid, "", 1, t + 40);
+            for (uint64_t k = 50; k < 8000; k += 500) lt_node_tick(&node, t + k);
+            CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);
+            if (how == ENDS) break;
+            from = ask(cid, 2, 0x703, t + 8000);
+            size_t bytes; int eof, eom;
+            CHECK_EQ_INT(answers(from, 0x703, &bytes, &eof, &eom), 2);
+            CHECK_EQ_INT(bytes, 5000 - 4096);
+            CHECK(!papc_taken(pc));
+            release(0x703, t + 8010);
+            CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);   // at once
+            break;
+        }
         default:          break;
         }
-        CHECK_EQ_INT(papc_taken(pc), how != LOST);
-        for (uint64_t k = 1000; k < 40000 && !nended; k += 500) lt_node_tick(&node, t + 20 + k);
+        int has = how != LOST && how != ENDS;
+        CHECK_EQ_INT(papc_taken(pc), has);
+        for (uint64_t k = 8500; k < 48000 && !nended; k += 500) lt_node_tick(&node, t + 20 + k);
         CHECK_EQ_INT(ended, PAPC_END_OK);
-        CHECK_EQ_INT(papc_taken(pc), how != LOST);        // and still once it is over
+        CHECK_EQ_INT(papc_taken(pc), has);                // and still once it is over
         if (how == LOST) CHECK(strstr(lastlog, "printed") != NULL);
     }
 }
 
+// W-1095: a Mac's LaserWriter driver sends a query, reads the answer to the
+// printer's EOF, then the document as the next job on the same connection.
+// On a multi-job connection (the relay's) each EOF ends a job, not the
+// connection, and the printer's SendData for the next job waits for its data.
 static void test_multi_jobs(void)
 {
     uint64_t t = fresh();
@@ -711,6 +733,7 @@ static void test_multi_finish(void)
     CHECK_EQ_INT(eof, 1);
     CHECK_EQ_INT(pc->sent_bytes, 6000);
     CHECK_EQ_INT(nended, 0);
+    release(0xA31, t + 30);
     from = nsent;
     printer_says(cid, "", 1, t + 30000);                  // a page takes a while
     CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);
@@ -831,7 +854,10 @@ static void test_finish_eof_again(void)
         if (first) printer_says(cid, "", 1, t + 5);
         ask(cid, 1, 0xB20, t + 10);
         lt_node_tick(&node, t + 10);
-        if (!first) printer_says(cid, "", 1, t + 20);
+        if (!first) {
+            release(0xB20, t + 15);
+            printer_says(cid, "", 1, t + 20);
+        }
         CHECK_EQ_INT(job_eofs, 1);
         src_eof = 0;
         printer_says(cid, "", 1, t + 30);             // the read for the next job: EOF again
