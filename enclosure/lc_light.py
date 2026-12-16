@@ -37,10 +37,10 @@ def dot() -> tuple[float, float]:
 
 def light_rects() -> tuple[list[float], list[float]]:
     """(interior, outer) of D26's chamber as [x0, x1, y0, y1]: round D26's and
-    C46's courtyards, LC_LIGHT_CLEAR clear, with LATTICE_WALL walls."""
+    C46's courtyards, LC_LIGHT_CLEAR clear, with LC_TUBE_WALL walls."""
     env = components.envelopes()
     boxes = env["D26"] + env["C46"]
-    c, w = p.LC_LIGHT_CLEAR, p.LATTICE_WALL
+    c, w = p.LC_LIGHT_CLEAR, p.LC_TUBE_WALL
     inner = [min(b[0] for b in boxes) - c, max(b[1] for b in boxes) + c,
              min(b[2] for b in boxes) - c, max(b[3] for b in boxes) + c]
     return inner, [inner[0] - w, inner[1] + w, inner[2] - w, inner[3] + w]
@@ -72,10 +72,10 @@ def sleeve() -> Part:
 
 
 def outer() -> list[float]:
-    """The block round both chambers, LATTICE_WALL outside each, [x0, x1, y0, y1]."""
+    """The block round both chambers, LC_TUBE_WALL outside each, [x0, x1, y0, y1]."""
     (ix0, ix1, iy0, iy1), _ = light_rects()
     sb = sleeve().bounding_box()
-    w = p.LATTICE_WALL
+    w = p.LC_TUBE_WALL
     return [min(ix0, sb.min.X) - w, max(ix1, sb.max.X) + w,
             min(iy0, sb.min.Y) - w, max(iy1, sb.max.Y) + w]
 

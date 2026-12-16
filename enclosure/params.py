@@ -479,9 +479,13 @@ corner, and a better printed part than a sharp vertical arris."""
 # docs/superpowers/specs/2026-10-14-light-guide-lattice-design.md. Its height
 # is CAVITY: the panel rests on lattice and mini-DIN shells together.
 
-LATTICE_WALL = 0.80
-"""Cell walls: two 0.4mm perimeters, opaque in black (Wells, 2026-10-14; his
-earlier hand-drawn lattice used 0.60)."""
+LATTICE_WALL = 0.70
+"""Cell walls: two 0.35 lines, so each cell still prints as a closed loop and
+the nozzle stays off the open cells. 0.80 until 2026-12-16; a wall one line
+wide (0.45 to 0.60) saved no more time and strung across them."""
+
+LC_TUBE_WALL = 0.80
+"""The walls of the LC's light tubes (lc_frame.py, lc_light.py)."""
 
 LATTICE_INSET = 0.25
 """Lattice outline inside the board outline; with POCKET_CLEAR that is 0.55
@@ -508,11 +512,13 @@ D3_LIP_WALL = 0.50
 little over. It was 0.10 at the case's corner until 2026-12-15, which no
 nozzle prints, and the slicer left a gap there (Wells)."""
 
-WEST_RAIL_X1 = 7.00
-EAST_RAIL_X0 = 50.00
-EAST_RAIL_X1 = 55.75
-"""Rails forward to the H3 / H4 posts. East: over U1's shield, west of the
-antenna keepout (56.00) by KEEPOUT_CLEAR."""
+RAIL_W = 2.40
+"""Rails forward to the H3 and H4 posts, centred on them. The east one passes
+over U1's shield, west of its antenna keepout (56.00)."""
+
+SKIN_H = 0.76
+"""The skin under the panel in front of the grid: three layers at 0.28 with a
+0.20 first one. It was RIDGE_H deep until 2026-12-16."""
 
 KEEPOUT_CLEAR = 0.25
 

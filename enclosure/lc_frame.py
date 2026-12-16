@@ -53,13 +53,13 @@ def slash_box() -> tuple[float, float, float, float]:
 def tube_rects() -> tuple[list[float], list[float]]:
     """(interior, outer) of D3's tube as [x0, x1, y0, y1]: round the slash and
     D3's envelope (rev 2026.11: a 3 mm LED on a 4 mm spacer), D3_TUBE_CLEAR
-    clear, with LATTICE_WALL walls. A side within 1 mm of the board edge runs
+    clear, with LC_TUBE_WALL walls. A side within 1 mm of the board edge runs
     on to the rim's outer line instead, and keeps FRAME_TUBE_MIN_WALL of wall,
     closing in on D3 to do so if it must."""
     x0, x1, y0, y1 = slash_box()
     for bx0, bx1, by0, by1, _ in components.envelopes()["D3"]:
         x0, x1, y0, y1 = min(x0, bx0), max(x1, bx1), min(y0, by0), max(y1, by1)
-    c, w, o = p.D3_TUBE_CLEAR, p.LATTICE_WALL, p.POCKET_CLEAR - p.RIDGE_CLEAR
+    c, w, o = p.D3_TUBE_CLEAR, p.LC_TUBE_WALL, p.POCKET_CLEAR - p.RIDGE_CLEAR
     inner = [x0 - c, x1 + c, y0 - c, y1 + c]
     outer = [inner[0] - w, inner[1] + w, inner[2] - w, inner[3] + w]
     for k, edge, out in ((0, -o, -1), (1, p.BOARD_W + o, 1),

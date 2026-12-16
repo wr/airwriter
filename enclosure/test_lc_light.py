@@ -88,7 +88,7 @@ class TestLCLight(unittest.TestCase):
         self.assertLess(abs(sx - t["x"]) + abs(sy - t["y"]), 0.15, "collar off the acrylic's hole")
 
     def test_light_leaves_only_through_the_aperture(self):
-        # Walls LATTICE_WALL all round from the board to the cap; the cap
+        # Walls LC_TUBE_WALL all round from the board to the cap; the cap
         # solid but for a round opening centred on the dot.
         (ix0, ix1, iy0, iy1), (ox0, ox1, oy0, oy1) = lc_light.light_rects()
         z1 = lc_light.TOP - p.FRAME_CAP

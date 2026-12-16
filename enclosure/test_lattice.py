@@ -220,13 +220,24 @@ class TestLattice(unittest.TestCase):
             self.assertTrue(self.L.is_inside(Vector(x1 + d * math.cos(a), iy0 + d * math.sin(a), z)))
             self.assertTrue(self.L.is_inside(Vector(x1 + d, (iy0 + iy1) / 2, H - 0.2)))
 
-    def test_no_slivers_left_of_the_east_rail(self):
+    def test_back_corners_are_a_full_wall_thick(self):
+        # Wells, 2026-12-15: square cell corners inside the case's rounded
+        # ones pinched the wall to 0.41, and the slicer left a seam there.
+        i, w, r = p.LATTICE_INSET, p.LATTICE_WALL, p.CORNER_R
+        for sx, cx in ((-1, r), (1, p.BOARD_W - r)):
+            for deg in (5, 25, 45, 65, 85):
+                a = math.radians(deg)
+                for d in (0.02, w / 2, w - 0.02):
+                    k = r - i - d
+                    v = Vector(cx + sx * k * math.cos(a), p.BOARD_L - r + k * math.sin(a), 6)
+                    self.assertTrue(self.L.is_inside(v), (sx, deg, d))
+
+    def test_no_sliver_left_of_the_east_rail(self):
         """U1's shadow and the small parts under the grid's front wall left a
-        strip 0.39 thick and one 0.20 thick, too thin to print."""
-        for x0, x1, y0, y1, z1 in ((p.EAST_RAIL_X0, p.EAST_RAIL_X1, 33.9, 34.8, 1.2),
-                                   (55.5, p.EAST_RAIL_X1, 17.0, 32.0, 3.5)):
-            got = self.L & lattice._box(x0, x1, y0, y1, 0.01, z1)
-            self.assertLess(0.0 if got is None else got.volume, 1e-3)
+        strip 0.39 thick, too thin to print."""
+        x = bg.mount_holes()["H4"][0]
+        got = self.L & lattice._box(x - 3, x + 2, 33.9, 34.8, 0.01, 1.2)
+        self.assertLess(0.0 if got is None else got.volume, 1e-3)
 
     def test_screws_pass_the_posts_without_biting(self):
         # A printed bore comes out at least 0.30 under its drawn size, and
