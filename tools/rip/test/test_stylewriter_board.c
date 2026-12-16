@@ -721,7 +721,7 @@ int main(void)
     CHECK_EQ_INT(F.wn, 0);
 
     // ---------------------------------------------------------- Clean Print Head, the answers
-    // POST /api/printers {"id":N,"clean":true}: main.c takes the job lock without waiting and asks
+    // POST /api/printers {"id":N,"clean":true}: main.c takes the job lock (job_gate.h) and asks
     // whether a cleaning may begin; 0 starts it on its own task, which calls stylewriter_clean.
     reset_all(SW_II);
     start(1);

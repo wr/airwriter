@@ -388,8 +388,8 @@ constant below is to be checked against TailTalk's `pap.rs` before use):
 ### Settings, web and API (sketch for whoever owns `tools/webui` and `settings`)
 
 `GET /api/laser`: the LaserWriters heard (NBP name, link, status), the shared one and its query
-answers, its job and status. `POST /api/laser {"share":"<NBP name>"}` or `{"share":null}`;
-`{"dither":…, "gain":…}` for its screen. `/api/status` gains a `laser` member. The page's
+answers, its job and status. Sharing one and its screen are `/api/printers`' (W-1088); this
+sketch's `POST /api/laser` is gone. `/api/status` gains a `laser` member. The page's
 AppleTalk section gets the LaserWriters card; the design follows the settings redesign spec.
 The panel shows a LaserWriter job as any AirPrint job: no new light effect.
 

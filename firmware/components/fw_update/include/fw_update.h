@@ -19,7 +19,7 @@ typedef struct {
     int     (*try_lock)(void);          // the job lock, without waiting: 1 if taken
     void    (*unlock)(void);
     int     (*job_on)(void);            // a job, test page or cleaning is under way: the lock is
-                                        // held for moments without one (fw_update_core.h)
+                                        // held for moments without one (job_gate.h)
     int     (*job_waiting)(void);       // a job found the lock taken since the last clear
     void    (*job_waiting_clear)(void);
     int64_t (*last_job_s)(void);        // uptime seconds of the last job begin or end, -1 never
@@ -38,6 +38,8 @@ void      fw_update_net_up(void);
 
 // GET /api/update's body.
 void      fw_update_json(char *buf, size_t cap);
+// 1 while an update runs, from its wait for the job lock to the restart or the failure.
+int       fw_update_running(void);
 // Look for a newer release now. Returns at once; the result shows in the JSON.
 esp_err_t fw_update_check(const char **why);
 // Install the newest release known (tag NULL), or a release by its tag. Never waits: the
