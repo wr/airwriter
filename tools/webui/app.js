@@ -11,6 +11,10 @@ function setTheme(t){
   try{ localStorage.setItem('theme',t); }catch(e){}
 }
 try{ setTheme(localStorage.getItem('theme')); }catch(e){ setTheme(''); }
+/* The tab's icon (tabIcon) starts as the last printer it showed, as the theme does, with no
+   dot until the board says how that printer is. */
+const TAB=document.querySelector('link[rel=icon]'), TAB_NONE=TAB.href;
+try{ TAB.href=ICONS[localStorage.getItem('tab')]||TAB_NONE; }catch(e){}
 
 /* ── helpers ───────────────────────────────────────────────────────── */
 let SIGNIN=false;
@@ -851,12 +855,13 @@ function upFor(u){
 }
 /* One ask for what every pane shows (/api/state): the status, the printers,
    the AppleTalk links and the update, every 4 s, every 1.5 s while an update
-   is under way. Two in a row with no answer, and the page says so rather than
+   is under way, and every 30 s behind another tab, where the tab's dot still
+   shows. Two in a row with no answer, and the page says so rather than
    show what it last heard as if it were now. */
-let misses=0, lost=false, nextT=0;
-function setLost(on){ lost=on; $('lost').classList.toggle('hide',!on); }
+let misses=0, lost=false, nextT=0, askedAt=0;
+function setLost(on){ lost=on; $('lost').classList.toggle('hide',!on); tabIcon(); }
 async function refresh(){
-  clearTimeout(nextT); nextT=0;
+  clearTimeout(nextT); nextT=0; askedAt=Date.now();
   const s=await getJSON('/api/state',6000);
   if(s&&s.status){
     misses=0; if(lost) setLost(false);
@@ -870,7 +875,7 @@ async function refresh(){
   }
   else if(++misses>=2&&!$('d-wait').open) setLost(true);
   if(!nextT) nextT=setTimeout(function tick(){
-    if(document.hidden) nextT=setTimeout(tick,4000); else refresh();
+    if(document.hidden&&Date.now()-askedAt<30000) nextT=setTimeout(tick,4000); else refresh();
   },FW_BUSY.includes(U.state)?1500:4000);
 }
 refresh();
@@ -961,12 +966,41 @@ screenList(false);
 const prById=id=>PR&&PR.printers.find(p=>p.id===id);
 /* A printer's own icon, Apple's, the one AirPrint shows; a printer of no known kind has none. */
 function icHTML(p){ const u=ICONS[p.icon]; return u?'<img class="ic pr" src="'+u+'" alt="">':'<span class="ic unk"><svg><use href="#g-printer"/></svg></span>'; }
+/* A shared printer that's doing something or wants someone, the most urgent first. */
+const URGENT=[['failed','Failed'],['attention','Needs attention'],['printing','Printing'],['cleaning','Cleaning']];
+const mostUrgent=()=>URGENT.map(([st])=>PR.printers.find(p=>p.shared&&p.state===st)).find(Boolean);
+/* The tab's icon: a printer's own, its lamp a dot in the corner, gray when AirWriter can't be
+   reached. The printer is the one that's open, else the most urgent, else the first
+   that's on, else the first. */
+let tabKey='';
+function tabIcon(){
+  if(!PR) return;
+  const ps=PR.printers, sh=ps.filter(p=>p.shared);
+  const p=pane==='printers'&&prById(sel)||mostUrgent()||sh.find(p=>p.state!=='offline')||sh[0]||ps[0];
+  const name=p&&ICONS[p.icon]?p.icon:'', cls=lost||!p?'':stWords(p)[0], key=[!!p,name,cls].join();
+  if(key===tabKey) return;
+  tabKey=key;
+  try{ localStorage.setItem('tab',name); }catch(e){}
+  const im=new Image();
+  im.onload=()=>{
+    if(tabKey!==key) return;
+    const c=document.createElement('canvas'), g=c.getContext('2d'); c.width=c.height=64;
+    g.imageSmoothingEnabled=false; g.drawImage(im,0,0,64,64);
+    if(p){
+      const dot=r=>{ g.beginPath(); g.arc(51,51,r,0,7); g.fill(); };
+      g.globalCompositeOperation='destination-out'; dot(16);      // a clear ring, for any tab colour
+      g.globalCompositeOperation='source-over';
+      g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue(cls?'--lamp-'+cls:'--fg3'); dot(12);
+    }
+    TAB.href=c.toDataURL();
+  };
+  im.src=ICONS[name]||TAB_NONE;
+}
 /* What the box is: the most urgent of its shared printers, else how many. */
 function sideWord(){
   if(!PR) return '';
-  const ps=PR.printers, sh=ps.filter(p=>p.shared);
-  for(const [st,w] of [['failed','Failed'],['attention','Needs attention'],['printing','Printing'],['cleaning','Cleaning']])
-    if(sh.some(p=>p.state===st)) return w;
+  const ps=PR.printers, u=mostUrgent();
+  if(u) return URGENT.find(([st])=>st===u.state)[1];
   if(!ps.length) return 'None';
   if(ps.length===1) return ps[0].kind==='unknown'?'Unrecognized':ST[ps[0].state]?ST[ps[0].state][1]:'';
   return plural(ps.length,'printer','printers');
@@ -1005,6 +1039,7 @@ const q=p=>nb(esc(p?p.name:'A printer'));
 function prDraw(){
   $('v-printers').textContent=sideWord();
   if(!PR) return;
+  tabIcon();
   // a notice waiting: the caution mark beside the word, seen from any pane
   const notes=PR.notes;
   if(notes.some(n=>NOTE[n.kind])) $('v-printers').insertAdjacentHTML('afterbegin','<svg class=warn><use href="#g-caution"/></svg>');
@@ -1047,6 +1082,7 @@ function prOpen(id){
   document.querySelector('.back').textContent=id!==null?'‹ Printers':'‹ Settings';
   say('prn-say',''); say('pd-clean-say','');
   if(id!==null){ document.querySelector('.detail').scrollTop=0; pdDraw(); requestAnimationFrame(render); lwtPoll(); }
+  tabIcon();
 }
 /* W-1154: a printer the wiki's Supported Printers page marks Yes*, one AirWriter prints to that
    nobody has confirmed on a real one yet, gets one line under its status. Every other printer

@@ -77,8 +77,8 @@ accent (links carry an underline since they are no longer blue). Upright system 
 everything people read; Apple Garamond Light, the face on the printer's badge, for pane titles
 and the name. Icon tiles in the colour ribbon's inks and the colours the printer mixes from
 them; red is left for failures, as on the panel, and Wi-Fi and updates keep the panel's sky
-blue and pink. Buttons are low, platinum keys with a moulded edge that travel a pixel when
-pressed: a nod to the old keys, not the whole mechanism. The halftone sample stays on tractor
+blue and pink. Each colour theme's buttons, menus and checkbox carry a hint of the system its
+Mac ran (the 2026-12-15 amendment). The halftone sample stays on tractor
 paper, one screen pixel per printer dot, with its sprocket holes. Light and dark.
 
 ## What the firmware gives the page
@@ -155,12 +155,38 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 ## Amendments
 
+- **2026-12-15, a hint of each Mac's system, and the tab's icon** (Wells). Each colour theme's
+  controls nod to the software of its day, kept to about a tenth so the page stays flat and
+  airy. This replaces W-1198's rule that no theme changes a control's shape. Shapes are drawn
+  from screenshots of System 7.0 and Mac OS 9.0 and from Mac OS X's early Aqua, and Platinum's
+  lamps from a photo of a Performa 630CD.
+  - **Platinum, Mac OS 9:** flat gray buttons, menus and checkbox with a lit top left and a
+    shaded foot. The main button has the double ring in place of a dark fill. Its lamps are the
+    Performa's power light, a square window of smoked plastic set into the case; the photo has
+    it off, so how it lights is a guess.
+  - **Snow White, System 7:** a pen line around a plain face, a thick ring with a gap around the
+    main button, square fields, a square menu with a hard shadow, and an X in the checkbox.
+    **Brittle and Yellow** is the same with the ink gone brown. Both keep the lit-bar lamps.
+  - **Bondi, Aqua:** pill buttons with a faint sheen, aqua for what is on or chosen (the
+    main button, switches, the checkbox, the sidebar's selection), double arrows on menus, and
+    round gel beads for lamps.
+  - In all but Bondi a press goes dark at once and the button stays put; System 7 and Mac OS 9 had
+    no lift to travel. Erase and Remove stay red in every theme, ringed as the main button is.
+    Switches stay switches: none of these systems had one.
+  - Tried and dropped: the whole Aqua look in Bondi (striped, glossy, its checkboxes in place of
+    switches), and flush keys like the Performa's own for Platinum.
+  - **The tab's icon** is a printer's own icon with its lamp as a dot in the corner, where every
+    tab had the ImageWriter's. The printer is the one that's open, else the most urgent, else
+    the first that's on, else the first; the dot is gray when AirWriter can't be reached. With
+    no printer it is the Printers tile. Since a tab's dot shows while the page is hidden, a
+    hidden page asks every 30 s, where it used to stop asking.
+
 - **2026-12-14, a lighter page** (from a review of the page for what could be simpler). The
   board stores the page gzipped (`webui_page.html.gz`, 86 KB of 207) and sends it with an ETag,
   so a reload of the same build is a 304 with no body. The sidebar shows the name alone; the
   panel's picture beside it is gone, and with it the page's `/api/panel` asks, most of its
-  requests. The page asks the board one thing every 4 s, every 1.5 s while an update runs:
-  `/api/state`, the status, printers, LocalTalk, EtherTalk and update in one reply, in place of
+  requests. The page asks the board one thing every 4 s, every 1.5 s while an update runs (and,
+  since 2026-12-15, every 30 s while it is hidden): `/api/state`, the status, printers, LocalTalk, EtherTalk and update in one reply, in place of
   four timers; two with no answer still show the note. A printer's **Print Test Page** sits
   under its Status box, and the keys under the sample end with **Remove Printer…**. About runs
   software, Password (with **Sign Out** beside **Change…**), Appearance, Rainbow status lights,
@@ -234,9 +260,10 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   IIc's groove vents there for Snow White and for the yellowed theme, which also yellows the
   sidebar more than the rest and has a hairline crack in the window's corner; for Bondi a Bondi
   blue gradient behind the window, the front bezel's faint stripes on the sidebar and a frosted
-  selection. No theme changes a control's shape. Tried and dropped: Mac OS 8 window chrome for
-  Platinum (the themes are cases, not system software), grooves around the window, a sticker's
-  ghost on the yellowed sidebar, pill-shaped buttons, and the iMac port panel's ripple pattern.
+  selection. The themes are cases first: their controls carry only a hint of each Mac's system
+  (2026-12-15, above). Tried and dropped: Mac OS 8 window chrome for Platinum, grooves around
+  the window, a sticker's ghost on the yellowed sidebar, and the iMac port panel's ripple
+  pattern.
   The choice is the board's, so every browser shows the same one; the browser keeps the last
   theme it was told, so a reload starts in it.
 
