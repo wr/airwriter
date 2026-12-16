@@ -293,7 +293,9 @@ and passes everything through both ways: the Mac's data to the printer, the prin
 (PostScript query answers, errors) back to the Mac, and SendStatus answered with the printer's
 own status. Busy at either end is busy to the Mac. The Mac's LaserWriter driver talks to the
 printer itself (its queries, its Laser Prep), so AirWriter does not rip or rewrite anything.
-One relayed job at a time, and it takes the box's job lock like any job.
+One relayed job at a time, and it takes the box's job lock like any job. When the Mac closes,
+what it has handed over still goes to the printer, with an EOF or not; a Mac that vanishes
+mid-job has its job cancelled (SPEC 3.15, "How a relayed job ends").
 
 **AppleTalk ImageWriters** (the LocalTalk Option Card) are kept minimal: AirPrint pages go
 through the ImageWriter rip and out over PAP instead of J2, with an ImageWriter II's caps; the

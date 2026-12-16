@@ -365,6 +365,7 @@ static void read_done(pap_client_t *c, uint64_t now)
 static void next_job(pap_client_t *c, uint64_t now)
 {
     c->jobs++;
+    c->job_at = c->sent_bytes;
     say(c, "PAP %u: job %u done both ways; waiting for the next", c->connid, c->jobs);
     c->src_eof = c->eof_sent = c->eof_got = 0;
     c->phase = PAPC_OPEN;
@@ -531,6 +532,13 @@ void papc_finish(pap_client_t *c, uint64_t now)
     if (c->phase == PAPC_IDLE || c->phase == PAPC_CLOSING) return;
     if (c->phase == PAPC_OPENING) {
         finish(c, PAPC_END_CANCELED);
+        return;
+    }
+    // Its last job may have ended both ways since the caller looked: with none
+    // begun after it, no EOF is to come and none is owed.
+    top_up(c);
+    if (c->multi && !c->staged && !c->src_eof && !c->eof_got && c->sent_bytes == c->job_at) {
+        papc_close(c, now);
         return;
     }
     // One job from here: answer_one sends the rest with its EOF, read_done

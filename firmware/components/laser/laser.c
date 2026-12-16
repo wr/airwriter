@@ -806,8 +806,9 @@ static void relay_act(uint64_t now)
         lock();
         if (s_relay_iw) {
             // Whole: every byte the Mac sent went out in an answer, however the connection
-            // ended. Its driver ends a job with CloseConn and no EOF, which cancels the
-            // printer's connection. Where its stream stopped is read off the stream.
+            // ended: its CloseConn finishes the job, and a Mac that vanished or the test button
+            // cancels it, perhaps with nothing left to drop. Where its stream stopped is read
+            // off the stream.
             int whole = (s_relay_end == PAPC_END_OK || s_relay_end == PAPC_END_CANCELED) &&
                         s_pc->sent_bytes == r->to_printer;
             s_relay_iw = 0;

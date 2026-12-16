@@ -686,6 +686,38 @@ static void test_multi_finish(void)
     for (uint64_t k = PAPC_EOF_WAIT_MS; k < PAPC_EOF_WAIT_MS + 10000 && !nended; k += 500)
         lt_node_tick(&node, t + 10 + k);
     CHECK_EQ_INT(ended, PAPC_END_OK);
+
+    // Both EOFs through before it came (the laser task asks for it a moment after the Mac
+    // closed): no job is under way, so the connection closes there and then, with no wait for
+    // an EOF that has been.
+    t = fresh();
+    cid = open_multi(t);
+    src_len = 100; src_eof = 1;
+    from = ask(cid, 1, 0xA50, t + 10);
+    lt_node_tick(&node, t + 10);
+    CHECK_EQ_INT(answers(from, 0xA50, &bytes, &eof, &eom), 1);
+    CHECK_EQ_INT(eof, 1);
+    src_eof = 0;                                          // taken: the source has nothing more
+    printer_says(cid, "", 1, t + 50);
+    CHECK_EQ_INT(job_eofs, 1);
+    from = ask(cid, 2, 0xA51, t + 60);
+    papc_finish(pc, t + 70);
+    CHECK_EQ_INT(answers(from, 0xA51, &bytes, &eof, &eom), 0);   // and no empty job
+    CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 1);
+    CHECK(close_reply(from, cid, t + 80));
+    CHECK_EQ_INT(ended, PAPC_END_OK);
+
+    // But a job whose first byte is yet to go is one.
+    t = fresh();
+    cid = open_multi(t);
+    src_len = 100; src_eof = 1;
+    from = nsent;
+    papc_finish(pc, t + 5);
+    CHECK_EQ_INT(count_fn(from, PAP_CLOSE_CONN, ATP_TREQ), 0);
+    from = ask(cid, 1, 0xA60, t + 10);
+    CHECK_EQ_INT(answers(from, 0xA60, &bytes, &eof, &eom), 1);
+    CHECK_EQ_INT(bytes, 100);
+    CHECK_EQ_INT(eof, 1);
 }
 
 // W-1095: cancelled, a multi-job connection ends as a one-job one does: EOF

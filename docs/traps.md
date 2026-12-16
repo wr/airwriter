@@ -446,6 +446,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   ImageWriter 7.0.1 opened PAP, read 0x8008 (busy + off line) and sent nothing until the
   connection timed out. Busy is only for the board printing someone else's job.
 - **AppleTalk ImageWriter 7.0.1 ends a job with CloseConn, never PAP EOF**, after its last Data.
+  So a CloseConn is the job's end and everything before it prints, on the port and through the
+  relay alike; only a connection that times out or drops is a job cut short.
   It never reads back (no SendData to us), polls SendStatus about twice per chunk, writes ~88
   bytes per read with a flow quantum of 1, and sends the same native ImageWriter stream as serial
   (one short page: 11968 bytes, identical across prints). Once, the Mac sent a whole page and
@@ -719,6 +721,17 @@ Traps already explained in a code comment are listed only when the comment is ea
   four jobs (query, Laser Prep by `exitserver`, query, document) and closes as soon as the
   last EOF is out, before the printer's: a LaserWriter has every byte by then, so the relay
   finishes that job (`papc_finish`) rather than cancelling it and dropping what it still holds.
+  A close with no EOF is finished the same way (the ImageWriter driver's, under LocalTalk): the
+  relay cancelled those once, and the last 16 KB of a Mac's page could go missing.
+- **Don't judge a Mac's connection by its node's `pap.open` from another task.** The node sets it
+  a moment after its `pap_open` op says yes and clears it a moment after `job_end`, on its link's
+  task. The laser task's tick could read it in between, take the Mac for gone and close the
+  printer's connection as the job opened (seen on the host). `pap_relay.c` goes by the two calls
+  alone; `pap_close` makes the second on every way out.
+- **What the laser task decides about the client may be old by the time it is done.** The call
+  waits for the client's link, and the last EOFs can pass both ways meanwhile. `papc_finish`
+  looks again: waiting for an EOF that had already come would hold the job lock until the printer
+  was switched off or the test button pressed.
 - **`lt_node_init` resets a node's roles and its PAP client.** Every re-init (the AppleTalk
   port waking from quiet) re-applies `lt_node_set_serve` and `lt_node_attach`.
 - **`laser.c`'s lock order is `s_client_mx`, a link's lock, `s_mu`.** The client's callbacks

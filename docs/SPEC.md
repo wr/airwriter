@@ -1390,6 +1390,22 @@ read back is a list made again). At most 8 records.
   printer's connection is open; then both ways as they are, the printer's output 256 bytes a
   read. To an AppleTalk ImageWriter whose last job was cut, a resync and a form feed go first
   (3.14).
+- **How a relayed job ends.** By what the Mac's node tells the relay, never by looking at the
+  node, which is on the other core as often as not: the Mac is there from the relay's yes to its
+  OpenConn (`pap_relay_mac_open`) until its connection closes (`pap_relay_mac_end`).
+  - The Mac closes: CloseConn ends the job it was sending as an EOF would, since Apple's
+    ImageWriter driver sends no EOF. The 16 KB the relay may hold and the client's 4 KB still go
+    to the printer, then an EOF, and the printer's connection closes after its own EOF or 30 s
+    (`papc_finish`; with every job already answered, `papc_close`). A printer out of paper is
+    waited for as long as it answers, with the job lock held, as for any of the Mac's jobs; the
+    test button ends it. A Mac silent mid-job for 5 minutes but still there counts as closed
+    (`LT_PAP_QUIET_MS`).
+  - The Mac vanishes mid-job: nothing from it for 120 s, its link dropped or switched off, or a
+    new connection of its own opened over this one. The printer's connection is cancelled
+    (an EOF with its next read, or CloseConn after 10 s) and what the board holds is dropped: no
+    one can say where the job would have ended. After an EOF it is as if the Mac had closed.
+  - The printer's connection ends first: the Mac's is closed.
+  - Host-tested (`test_pap_relay.c`, `test_laser_board.c`); not yet tried on a board.
 - **Panel.** Idle, the box: ready while the printer on the port is, if its record is shared
   (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared AppleTalk printer is; while
   the port prints, its own
@@ -2693,8 +2709,8 @@ report says which AirWriter it came from, and nothing a person typed is in it.
 `stats.c`): for each printer model and connection, pages, jobs finished, jobs canceled, and
 failed jobs by reason. A count is made once where each job path ends in main.c (an AirPrint job
 to an ImageWriter, a StyleWriter, a QuickDraw LaserWriter or an AppleTalk LaserWriter; a vintage
-Mac's job to the port's ImageWriter, through the StyleWriter adapter, or relayed to a
-LaserWriter; each printer's test page). A port printer's model is the board's own name for it
+Mac's job to the port's ImageWriter, through the StyleWriter adapter, or relayed to an
+AppleTalk printer; each printer's test page). A port printer's model is the board's own name for it
 (`pr_model_name`); an AppleTalk printer's is the product name it answered with, cut to 32
 characters with anything that isn't plain printable ASCII replaced. A record's name, its NBP
 name, the host name, the network's name, addresses, the serial and the log have no way in: the
@@ -2710,8 +2726,9 @@ core takes a model string and numbers and nothing else, and a host test holds it
 - **First.** A model's entry carries `first` until a report with it is accepted, once in the
   board's life per model and connection (16 remembered; a seventeenth is never first). It is how the server counts AirWriters
   per model.
-- **A relayed connection** carries any number of a Mac's jobs: each the printer answered is a
-  job finished, and the rest failed, but for one the test button stopped.
+- **A relayed connection** carries any number of a Mac's jobs, each ended by its EOF or by the
+  Mac closing: each the printer answered is a job finished, and the rest failed, but for one the
+  test button stopped. The last one is answered when its connection ends normally.
 - Six models at most between reports, each count stopping at 65535. An empty job (a Mac that
   opened and closed) and a "Something else" record count nothing.
 
