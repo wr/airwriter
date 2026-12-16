@@ -42,6 +42,12 @@ static const char *TAG = "fw_update";
 // progress"). An upload gets the same, in timeouts of the web server's 20 s.
 #define STALL_S  60
 #define UPLOAD_STALL_TIMEOUTS 3
+// How long an update waits for a job lock held with no job on (fwu_gate_take). An upload
+// waits on the web server's one task, so only past the port task's usual questions (0.25 s
+// for the one it sends most, about 2.3 s for a status a StyleWriter doesn't answer). An
+// install from GitHub waits on this file's own task, past the 18.5 s reset question too.
+#define GATE_UPLOAD_MS  3000
+#define GATE_INSTALL_MS 25000
 #define WHY_MAX  112
 
 typedef enum { ST_IDLE, ST_CHECKING, ST_DOWNLOADING, ST_INSTALLING, ST_RESTARTING, ST_FAILED } st_t;
@@ -114,7 +120,13 @@ static void progress(size_t done, size_t total)
 // page or CTRL-X kick can begin meanwhile. A job that finds it taken raises
 // job_waiting, and the update gives way to it.
 
-static esp_err_t claim(const char **why)
+static const char *const WHY_PRINTING = "a job is printing. Try again when it’s done";
+static const char *const WHY_JOB = "a job started printing. Try again when it’s done";
+static const char *const WHY_HELD = "still looking for printers. Try again in half a minute";
+
+static void gate_rest(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+
+static esp_err_t claim(uint32_t wait_ms, const char **why)
 {
     LOCK();
     int was = s_updating;
@@ -125,9 +137,20 @@ static esp_err_t claim(const char **why)
         *why = "the last update is still finishing. Try again in a couple of minutes";
         goto busy;
     }
-    if (!s_cfg.try_lock()) { *why = "a job is printing. Try again when it’s done"; goto busy; }
-    s_cfg.job_waiting_clear();
-    return ESP_OK;
+    const fwu_gate_t gate = {
+        .try_lock = s_cfg.try_lock, .unlock = s_cfg.unlock, .job_on = s_cfg.job_on,
+        .job_waiting = s_cfg.job_waiting, .job_waiting_clear = s_cfg.job_waiting_clear,
+        .rest = gate_rest,
+    };
+    switch (fwu_gate_take(&gate, wait_ms)) {
+    case FWU_GATE_TAKEN:    return ESP_OK;
+    case FWU_GATE_JOB:      *why = WHY_PRINTING; break;
+    case FWU_GATE_JOB_CAME: *why = WHY_JOB; break;
+    case FWU_GATE_HELD:
+        ESP_LOGW(TAG, "not now: the job lock stayed held for %u ms with no job on", (unsigned)wait_ms);
+        *why = WHY_HELD;
+        break;
+    }
 busy:
     LOCK(); s_updating = 0; UNLOCK();
     return ESP_ERR_INVALID_STATE;
@@ -139,7 +162,6 @@ static void release(void)
     LOCK(); s_updating = 0; UNLOCK();
 }
 
-static const char *const WHY_JOB = "a job started printing. Try again when it’s done";
 static const char *const WHY_NOT_OURS = "the download isn’t AirWriter firmware";
 
 // W-1109: each board's build has its own project name (airwriter on rev A,
@@ -169,7 +191,7 @@ static int below_floor(const esp_app_desc_t *d)
 
 esp_err_t fw_update_stream_begin(size_t len, const char **why)
 {
-    esp_err_t err = claim(why);
+    esp_err_t err = claim(GATE_UPLOAD_MS, why);
     if (err != ESP_OK) return err;
     // Never the running slot or the known-good one (W-1059).
     const esp_partition_t *part = s_part = ota_health_update_target();
@@ -409,7 +431,8 @@ static void do_install(const char *tag, int automatic)
         return;
     }
     const char *why = NULL;
-    if (claim(&why) != ESP_OK) {
+    if (!automatic) set_state(ST_DOWNLOADING, NULL);    // what the page shows while claim waits
+    if (claim(GATE_INSTALL_MS, &why) != ESP_OK) {
         // Not now is not a failed install. A long job reads as idle ten
         // minutes after it began, so auto-update asks every tick until it
         // ends; it says nothing, and tries again once the board is idle.
@@ -666,12 +689,12 @@ esp_err_t fw_update_install(const char *tag, const char **why)
         *why = "the last update is still finishing. Try again in a couple of minutes";
         return ESP_ERR_INVALID_STATE;
     }
-    // A look at the job lock, for an answer now; the install takes it for real.
-    if (!s_cfg.try_lock()) {
-        *why = "a job is printing. Try again when it’s done";
+    // An answer now for a job that is on; the task takes the lock, and waits for one held
+    // with no job.
+    if (s_cfg.job_on()) {
+        *why = WHY_PRINTING;
         return ESP_ERR_INVALID_STATE;
     }
-    s_cfg.unlock();
     LOCK();
     const char *no = s_updating || s_req_install ? "an update is already running"
                    : (!tag || !tag[0]) && !s_newer ? "no newer version. Check for updates first"

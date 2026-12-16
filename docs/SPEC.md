@@ -828,9 +828,16 @@ limited. The release that first ships sign-in sets the floor to its own tag; `re
 earlier tag without sign-in. A sold board is flashed only with a release at or past the floor,
 never a dev build (a dev build below it would leave the board without one).
 
-**When.** An update takes the job lock without waiting and holds it to the restart. A job that
-finds the lock taken raises a flag, and the update aborts at its next chunk and lets the job
-print; `/update` answers 409. Not while the last update is on trial, never in setup mode
+**When.** An update takes the job lock and holds it to the restart. A job, test page or cleaning
+under way refuses it at once ("A job is printing"). The lock is also held with nothing printing:
+for the port task's questions, 0.25 s about every 5 s while a listed StyleWriter doesn't answer
+(6% of looks at board 1, 2026-12-15) and 18.5 s for the one that resets it, after start-up and
+Look for Printers; and up to 10 s after a vintage Mac's own StyleWriter job. An update waits for
+those (`fwu_gate_take`): `/update` up to 3 s, since it waits on the web server's one task, and a
+GitHub install up to 25 s on its own. Past that the answer is "Still looking for printers". A job
+that finds the lock taken raises a flag: an update still waiting gives way to it, and one under
+way aborts at its next chunk and lets the job print. `/update` answers 409 to all of these. Not
+while the last update is on trial, never in setup mode
 (GitHub path), never into the running or the known-good slot (§3.11; `esp_https_ota` gets the
 slot as `partition.staging`).
 

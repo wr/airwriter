@@ -547,6 +547,14 @@ static volatile int        s_laser_owns;       // the job in the pipeline is the
 
 static volatile pr_family_t s_job_fam;         // the family whose own job is in the pipeline, PR_FAM_NONE otherwise
 
+// A job, test page or cleaning is under way. s_job_lock alone doesn't say so: the port task
+// holds it for its own questions to the printer port, and a Mac's finished StyleWriter job
+// for the gap after a reset (swa_reset_hold). A job's flags go up just after it takes the lock.
+static int real_job_on(void)
+{
+    return s_printing || s_ipp_owns || s_job_fam != PR_FAM_NONE;
+}
+
 // W-1102: the line (HSKo) speaks for an ImageWriter, and for a port with no family yet; a
 // StyleWriter's or a QuickDraw LaserWriter's own answers are its state.
 static pr_family_t port_fam_norm(pr_family_t f)
@@ -3034,7 +3042,7 @@ static int port_visit(int k)
         // stream answered busy for the sighting itself (lt_print_begin), the list's screen
         // follow -- must not make the port task forget it, or the Mac's next try slips
         // through before the repeat (task 6 round 3).
-        if (s_printing || s_ipp_owns || s_job_fam != PR_FAM_NONE) p->confirm = PA_NONE;
+        if (real_job_on()) p->confirm = PA_NONE;
         return again;
     }
     printer_sock_select(k);                 // W-1179: what follows asks this socket's printer
@@ -5219,7 +5227,7 @@ static int64_t fwu_last_job(void)   { return s_last_job_s; }
 static void fwu_start(int setup_mode)
 {
     fw_update_cfg_t fc = {
-        .try_lock = fwu_try_lock, .unlock = fwu_unlock,
+        .try_lock = fwu_try_lock, .unlock = fwu_unlock, .job_on = real_job_on,
         .job_waiting = fwu_waiting, .job_waiting_clear = fwu_wait_clear,
         .last_job_s = fwu_last_job, .setup_mode = setup_mode, .auto_on = s_set.auto_update,
         .job_busy = job_busy,

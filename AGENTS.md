@@ -208,7 +208,8 @@ http://192.168.4.1/.
   - OTA: `curl -m 180 --data-binary @build/airwriter.bin http://<board>/update` (read "On a real
     board" first). It lands on trial in the slot that is neither running nor known-good:
     `/update` refuses another until `/api/status` shows `"trial":false` (up to 2 min). 409 while
-    a job prints, 400 for an unsigned or tampered image
+    a job prints, or while printers are still being looked for (up to 20 s after start-up or
+    Look for Printers), 400 for an unsigned or tampered image
   - release: `tools/release/release.sh vX.Y.Z [notes]` from a clean `main` level with origin
     (`--dry-run` builds and checks only). It builds both boards from the defaults alone, never a
     local sdkconfig, and publishes `airwriter-esp32s3.bin`, `airwriter-2026.11.bin` and

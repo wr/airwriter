@@ -151,10 +151,11 @@ v0.1.0. A *release build* is one whose version is exactly `vX.Y.Z`.
 
 ## When an update may run (both paths)
 
-- **The job lock is the gate.** An update takes `s_job_lock` without waiting and holds it
+- **The job lock is the gate.** An update takes `s_job_lock` and holds it
   from `esp_ota_begin` to the reboot, so no IPP job, PAP job, test page or CTRL-X kick can
-  start meanwhile. If a job holds it, the update is refused ("printing"); the automatic path
-  tries again later.
+  start meanwhile. If a job holds it, the update is refused at once ("printing"); the automatic
+  path tries again later. Held with no job on (the port task's questions), it is waited for, for
+  a bounded time (SPEC §3.12).
 - **A job that arrives mid-download wins.** Each job path raises a "job waiting" flag when it
   finds the lock taken (IPP `doc_begin` before its blocking take; LocalTalk and the test page
   when their non-blocking take fails). The update checks the flag between chunks, aborts,
