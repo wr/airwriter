@@ -1171,8 +1171,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
     against two cards, for each kind of cut. On board 1 (2026-12-15, an ImageWriter II and its
     card), three test pages were stopped with the test button, after 3.5, 4.6 and 21.5 KB: the
     log has the resync and form feed ahead of the second and third, and both printed clean. So
-    did a fourth, led the same way and run to its end (159,870 bytes). Host tests only: a
-    phone's cancel, the printer switched off and on between, a relayed job.
+    did a fourth, led the same way and run to its end (159,870 bytes). A vintage Mac's page
+    relayed after another's was cut partway (3.15) was led too, and printed clean. Host tests
+    only: a phone's cancel, the printer switched off and on between.
 - **Panel.** A LaserWriter job is an AirPrint job (3.15's box state).
 - **Web.** `GET /api/laser` is diagnostics (heard, targets, the last job's figures); the page
   reads `/api/printers`. `/api/status` `laser`: `{"targets":N,"online":M,"job":bool}`.
@@ -1409,7 +1410,13 @@ read back is a list made again). At most 8 records.
     (an EOF with its next read, or CloseConn after 10 s) and what the board holds is dropped: no
     one can say where the job would have ended. After an EOF it is as if the Mac had closed.
   - The printer's connection ends first: the Mac's is closed.
-  - Host-tested (`test_pap_relay.c`, `test_laser_board.c`); not yet tried on a board.
+  - Host-tested (`test_pap_relay.c`, `test_laser_board.c`), and on board 1 (2026-12-15) from
+    a copy of `etpeer.py` on the tunnel, changed to close with no EOF as Apple's driver does, to
+    an ImageWriter II on the cable. An SE/30's page (`fixtures/pap-iw701-page.bin`) closed 0.5 s after it opened
+    printed whole, 32 s more of it, twice running. A Mac cut off partway had its job cancelled
+    120 s after its last answer, and the page after it printed clean; that once the printer never
+    sent its own EOF, and the connection closed 30 s after ours. Host tests only: a printer out
+    of paper after the close, a LaserWriter. Not tried: a real Mac.
 - **Panel.** Idle, the box: ready while the printer on the port is, if its record is shared
   (`box_ready`: an ImageWriter once `ESC ?` named it), or any shared AppleTalk printer is; while
   the port prints, its own
