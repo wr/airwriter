@@ -1170,9 +1170,9 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
   - `test/test_laser_board.c` runs `laser.c` itself on the host, task, PAP client and relay,
     against two cards, for each kind of cut. On board 1 (2026-12-15, an ImageWriter II and its
     card), three test pages were stopped with the test button, after 3.5, 4.6 and 21.5 KB: the
-    log has the resync and form feed ahead of the second and third, and both printed clean. Host
-    tests only: a page run to its end after a cut one, a phone's cancel, the printer switched
-    off and on between, a relayed job.
+    log has the resync and form feed ahead of the second and third, and both printed clean. So
+    did a fourth, led the same way and run to its end (159,870 bytes). Host tests only: a
+    phone's cancel, the printer switched off and on between, a relayed job.
 - **Panel.** A LaserWriter job is an AirPrint job (3.15's box state).
 - **Web.** `GET /api/laser` is diagnostics (heard, targets, the last job's figures); the page
   reads `/api/printers`. `/api/status` `laser`: `{"targets":N,"online":M,"job":bool}`.
