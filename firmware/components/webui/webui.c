@@ -547,27 +547,6 @@ static esp_err_t laser_get(httpd_req_t *req)
     return httpd_resp_sendstr(req, json);
 }
 
-static esp_err_t laser_post(httpd_req_t *req)
-{
-    if (!s_cfg.laser_set) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no laser");
-    char body[BODY_MAX];
-    if (read_body(req, body, sizeof body) < 0)
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "short body");
-    char share[100], dither[16];
-    int has_share = json_str(body, "share", share, sizeof share);
-    int unshare = !has_share && strstr(body, "\"share\":null") != NULL;
-    int has_dither = json_str(body, "dither", dither, sizeof dither);
-    int rc = s_cfg.laser_set(s_cfg.ctx, unshare, has_share ? share : NULL,
-                             has_dither ? dither : NULL, json_int(body, "gain", -1));
-    if (rc == 409) {
-        httpd_resp_set_status(req, "409 Conflict");
-        return httpd_resp_sendstr(req, "a job is printing");
-    }
-    if (rc) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "no such LaserWriter or screen");
-    led_grid_blip(LG_BLIP_SAVED);
-    return laser_get(req);
-}
-
 static esp_err_t et_settings_post(httpd_req_t *req)
 {
     if (!s_cfg.et_settings_set || !s_cfg.et_settings_get)
@@ -724,13 +703,9 @@ static esp_err_t test_post(httpd_req_t *req)
     char msg[96] = "";
     int rc = s_cfg.test_page(s_cfg.ctx, json_int(body, "id", -1), msg, sizeof msg);
     if (rc == 2) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "no printer with a test page");
-    if (rc == 3) {                            // W-1116: this record is not the printer on the port
-        httpd_resp_set_status(req, "409 Conflict");
-        return httpd_resp_sendstr(req, msg[0] ? msg : "connect the printer to the printer port first");
-    }
     if (rc) {
         httpd_resp_set_status(req, "409 Conflict");
-        return httpd_resp_sendstr(req, "the printer is busy");
+        return httpd_resp_sendstr(req, msg);
     }
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
@@ -799,7 +774,6 @@ esp_err_t webui_start(const webui_cfg_t *cfg)
         { .uri = "/api/printers", .method = HTTP_GET,  .handler = printers_get },
         { .uri = "/api/printers", .method = HTTP_POST, .handler = printers_post },
         { .uri = "/api/laser",    .method = HTTP_GET,  .handler = laser_get },
-        { .uri = "/api/laser",    .method = HTTP_POST, .handler = laser_post },
         { .uri = "/api/wifi",     .method = HTTP_POST, .handler = wifi_post },
         { .uri = "/api/general",  .method = HTTP_POST, .handler = general_post },
         { .uri = "/update",       .method = HTTP_POST, .handler = update_post },

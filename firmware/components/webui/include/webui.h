@@ -45,13 +45,9 @@ typedef struct {
     void  (*et_settings_get)(void *ctx, int *tunnel, int *radio, int *infinite, char *zone, size_t cap);
     int   (*et_settings_set)(void *ctx, int tunnel, int radio, int infinite, const char *zone);
 
-    // W-1082: GET /api/laser, the LaserWriters heard and the one shared (the
-    // card is open while the page asks), and POST /api/laser: {"share":"<NBP
-    // name>"} or {"share":null}, {"dither":..,"gain":..} for its screen. set
-    // takes unshare 1, or share, NULL dither and gain < 0 to keep each, and
-    // returns 0 or an HTTP status (400, 409). NULL answers 404.
+    // W-1082: GET /api/laser, the LaserWriters heard and the printers the list
+    // has on AppleTalk. NULL answers 404.
     void  (*laser_json)(void *ctx, char *buf, size_t cap);
-    int   (*laser_set)(void *ctx, int unshare, const char *share, const char *dither, int gain);
 
     // W-1088: GET /api/printers, the printer list, and POST /api/printers,
     // one of its actions (printers_core.h's pr_post). post returns 0, or an
@@ -67,14 +63,14 @@ typedef struct {
 
     // W-1079: POST /api/restart, /api/erase and /api/test. restart and erase
     // answer before they act (restart waits for a printing page to finish);
-    // test_page returns 0, or nonzero when the printer is busy. NULL answers 404.
+    // test_page returns 0, or why it didn't start. NULL answers 404.
     void  (*restart)(void *ctx);
     void  (*erase)(void *ctx);
     // W-1088: id is the printer's in the list, or -1 for the one the test
-    // button prints on. Returns 0, 1 while the printer is busy, 2 for none or
-    // one with no test page, or 3 (W-1116) when the record is not the printer
-    // on the port -- another is -- in which case it writes the sentence for the
-    // page into msg ("Connect <name> to the printer port first.").
+    // button prints on. Returns 0; 2 for none or one with no test page; or 1
+    // with the page's sentence in msg: a job is on, the port is still being
+    // looked at, an update runs, or (W-1116) the record is not the printer on
+    // the port, another is ("Connect <name> to the printer port first.").
     int   (*test_page)(void *ctx, int id, char *msg, size_t cap);
 
     // Serves the setup page for every unknown host, so joining the device's

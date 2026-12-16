@@ -116,6 +116,7 @@ Where things are (`firmware/components/` unless a path is given):
 |---|---|---|
 | AirPrint, IPP attributes, icons | `ipp_server`, `ipp_attrs`, `printer_caps` | SPEC §3.2–3.5 |
 | Job pipeline (1 MB PSRAM buffer) | `job_pipe`, `ripjob` | SPEC §3.4 |
+| The job lock, as all but print jobs take it | `job_gate`; main's `real_job_on` | SPEC §3.12, §3.15 |
 | Raster, halftone screens, colour inks | `urf_decode`, `resample`, `halftone`, `ripjob/ink.c`; the ribbon's tone curves are `ripjob/ribbon_tone.h` and a colour's black `ripjob/ribbon_black.h`, made by `tools/chart` | SPEC §3.6–3.8 |
 | Serial port, flow control, printer state | `serial_out`, `imagewriter`, `printer_state` | SPEC §3.8–3.9 |
 | Recovery, factory resets | `ota_health`, `firmware/bootloader_components/` | SPEC §3.11 |

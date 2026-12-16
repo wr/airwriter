@@ -82,6 +82,9 @@ build/test_led_grid: test/test_led_grid.c \
 build/test_test_button: test/test_test_button.c ../../firmware/components/test_button/test_button_core.c | build
 	$(CC) $(CFLAGS) $(INCS) -I../../firmware/components/test_button/include -Itest -o $@ $^
 
+build/test_job_gate: test/test_job_gate.c ../../firmware/components/job_gate/job_gate.c | build
+	$(CC) $(CFLAGS) -I../../firmware/components/job_gate/include -Itest -o $@ $^
+
 build/test_ota_health: test/test_ota_health.c ../../firmware/components/ota_health/ota_health_core.c | build
 	$(CC) $(CFLAGS) -I../../firmware/components/ota_health/include -Itest -o $@ $^
 

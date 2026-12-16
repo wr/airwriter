@@ -21,6 +21,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "job_gate.h"
 #include "led_grid.h"
 #include "ota_health.h"
 #include "settings.h"
@@ -42,7 +43,7 @@ static const char *TAG = "fw_update";
 // progress"). An upload gets the same, in timeouts of the web server's 20 s.
 #define STALL_S  60
 #define UPLOAD_STALL_TIMEOUTS 3
-// How long an update waits for a job lock held with no job on (fwu_gate_take). An upload
+// How long an update waits for a job lock held with no job on (job_gate_take). An upload
 // waits on the web server's one task, so only past the port task's usual questions (0.25 s
 // for the one it sends most, about 2.3 s for a status a StyleWriter doesn't answer). An
 // install from GitHub waits on this file's own task, past the 18.5 s reset question too.
@@ -137,16 +138,16 @@ static esp_err_t claim(uint32_t wait_ms, const char **why)
         *why = "the last update is still finishing. Try again in a couple of minutes";
         goto busy;
     }
-    const fwu_gate_t gate = {
+    const job_gate_t gate = {
         .try_lock = s_cfg.try_lock, .unlock = s_cfg.unlock, .job_on = s_cfg.job_on,
         .job_waiting = s_cfg.job_waiting, .job_waiting_clear = s_cfg.job_waiting_clear,
         .rest = gate_rest,
     };
-    switch (fwu_gate_take(&gate, wait_ms)) {
-    case FWU_GATE_TAKEN:    return ESP_OK;
-    case FWU_GATE_JOB:      *why = WHY_PRINTING; break;
-    case FWU_GATE_JOB_CAME: *why = WHY_JOB; break;
-    case FWU_GATE_HELD:
+    switch (job_gate_take(&gate, wait_ms)) {
+    case JOB_GATE_TAKEN:    return ESP_OK;
+    case JOB_GATE_JOB:      *why = WHY_PRINTING; break;
+    case JOB_GATE_JOB_CAME: *why = WHY_JOB; break;
+    case JOB_GATE_HELD:
         ESP_LOGW(TAG, "not now: the job lock stayed held for %u ms with no job on", (unsigned)wait_ms);
         *why = WHY_HELD;
         break;
@@ -664,6 +665,14 @@ static const char *ready_for_github(void)
     if (s_key == KEY_UNSIGNED)
         return "this version isn’t signed. Install a release over USB to get updates";
     return NULL;
+}
+
+int fw_update_running(void)
+{
+    LOCK();
+    int on = s_updating;
+    UNLOCK();
+    return on;
 }
 
 esp_err_t fw_update_check(const char **why)

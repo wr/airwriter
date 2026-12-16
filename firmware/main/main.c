@@ -24,6 +24,7 @@
 #include "freertos/semphr.h"
 
 #include "test_button.h"
+#include "job_gate.h"
 #include "halftone.h"
 #include "imagewriter.h"
 #include "ipp_server.h"
@@ -553,6 +554,37 @@ static volatile pr_family_t s_job_fam;         // the family whose own job is in
 static int real_job_on(void)
 {
     return s_printing || s_ipp_owns || s_job_fam != PR_FAM_NONE;
+}
+
+// What a person asks for at the test button or on the settings page waits this long for a job
+// lock held with no job on (job_gate.h): past the port task's usual questions, about 2.3 s at
+// most, and short, since the page's waits are on the web server's one task.
+#define ASK_WAIT_MS 3000
+
+static int  job_lock_try(void)          { return xSemaphoreTake(s_job_lock, 0) == pdTRUE; }
+static void job_lock_give(void)         { xSemaphoreGive(s_job_lock); }
+static void job_lock_rest(uint32_t ms)  { vTaskDelay(pdMS_TO_TICKS(ms)); }
+static const job_gate_t k_ask_gate = { .try_lock = job_lock_try, .unlock = job_lock_give,
+                                       .job_on = real_job_on, .rest = job_lock_rest };
+
+// Why one of the settings page's actions can't have the printer now, for the page, with no
+// period: the page or the caller adds it.
+static const char *page_refusal(int job)
+{
+    if (job) return "The printer is busy. Try again when it’s done";
+    if (fw_update_running()) return "AirWriter is updating. Try again when it’s done";
+    ESP_LOGW(TAG, "settings page: the job lock stayed held with no job on");
+    return "Still looking for printers. Try again in half a minute";
+}
+
+// The job lock for one of the settings page's actions, on the web server's task. NULL once it
+// is taken, else the refusal: at once for a job, test page or cleaning, and after ASK_WAIT_MS
+// for a lock held with none on. What the caller read before this may have changed by the end
+// of a wait, so it looks again under the lock.
+static const char *page_job_lock(void)
+{
+    job_gate_res_t r = job_gate_take(&k_ask_gate, ASK_WAIT_MS);
+    return r == JOB_GATE_TAKEN ? NULL : page_refusal(r == JOB_GATE_JOB);
 }
 
 // W-1102: the line (HSKo) speaks for an ImageWriter, and for a port with no family yet; a
@@ -2257,16 +2289,22 @@ static void sw_clean_task(void *arg)
     vTaskDelete(NULL);
 }
 
-// 0 once it has begun, 409 when a job holds the printer, 502 when it is not the port's
-// StyleWriter, has no cleaning (the original), does not answer or holds a fault (a cleaning
-// would wait on it with the lock held): stylewriter_clean_check decides, with the lock.
-static int sw_clean_web(int id)
+// 0 once it has begun, 409 when the printer can't be had now (page_job_lock, its sentence in
+// err) or another printer has the port, 502 when it is not the port's StyleWriter, has no
+// cleaning (the original), does not answer or holds a fault (a cleaning would wait on it with
+// the lock held): stylewriter_clean_check decides, with the lock.
+static int sw_clean_web(int id, char *err, size_t cap)
 {
-    if (printers_test_kind(id) != PR_TEST_STYLEWRITER) return 502;
-    // W-1186: its socket does LocalTalk now: its printer is not there.
-    if (ports_either() && !sock_prints(printers_record_sock(id))) return 502;
-    int busy = xSemaphoreTake(s_job_lock, 0) != pdTRUE;
-    if (!busy) {
+    const char *why = page_job_lock();
+    int busy = why != NULL;
+    if (busy) {
+        snprintf(err, cap, "%s.", why);
+    } else if (printers_test_kind(id) != PR_TEST_STYLEWRITER ||
+               // W-1186: its socket does LocalTalk now: its printer is not there.
+               (ports_either() && !sock_prints(printers_record_sock(id)))) {
+        xSemaphoreGive(s_job_lock);
+        return 502;
+    } else {
         // W-1116: the cleaning's family is its record's, a StyleWriter, under the lock, as a
         // job's (doc_begin) and a test page's (test_page_to) are: whose answers are the port's
         // state while it runs, and whose family the answer at its end names. The flip zeroes
@@ -3808,28 +3846,12 @@ static int stop_printing(void)
     return 0;
 }
 
-// A tap of the test button. While anything prints, it stops it (stop_printing), and the
-// panel shows the stop at once: Cancelled, then Ready, though a sheet already in the printer
-// still comes out and the job's own end follows (W-1165; it changes nothing on the panel).
-// A tap after that, while the sheet finishes, or while the board is busy otherwise (an
-// update, the cable test, a head cleaning), says busy.
-// Otherwise a cable from J2 to J4 leaves the printer's handshake line down, so a tap while
-// the printer is not ready tests the cable instead of printing (W-1055). With no crossover
-// plugged in that shows the fail, which is also the honest answer to "print a test page"
-// with no printer ready.
-static void test_button(void)
+// A tap of the test button that has the job lock: a test page. But a cable from J2 to J4 leaves
+// the printer's handshake line down, so a tap while the printer is not ready tests the cable
+// instead of printing (W-1055). With no crossover plugged in that shows the fail, which is also
+// the honest answer to "print a test page" with no printer ready.
+static void tap_locked(void)
 {
-    on_activity();
-    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
-        if (printer_state_job() && stop_printing()) {
-            printer_state_post(PS_EV_JOB_CANCELLED);
-            return;
-        }
-        ESP_LOGW(TAG, "test button tapped but the printer is busy");
-        s_job_waiting = 1;          // an update in progress gives way (W-1048)
-        led_grid_blip(LG_BLIP_BUSY);
-        return;
-    }
     // W-1088: the printer on the port, else the first ready shared printer, else the port's
     // record for the cable test (pr_test_target; W-1116). It never names a port record whose
     // printer is not the one on the port, so that refusal is the page's alone (web_test_page).
@@ -3854,6 +3876,44 @@ static void test_button(void)
         return;
     }
     test_page_to(id, port);
+}
+
+// A tap not acted on yet, the button's task's only. That task never waits for the job lock, so
+// it goes on timing a hold: the tap is remembered and looked at when it is made, then at each
+// poll (job_gate.h).
+static job_tap_t s_tap;
+
+static void tap_look(void)
+{
+    if (!s_tap.on) return;
+    job_gate_res_t r = job_tap_look(&s_tap, &k_ask_gate, uptime_ms(), ASK_WAIT_MS);
+    if (r == JOB_GATE_TAKEN) {
+        tap_locked();
+        return;
+    }
+    s_job_waiting = 1;                  // an update in progress gives way (W-1048)
+    if (s_tap.on) return;
+    ESP_LOGW(TAG, "test button tapped but %s", r == JOB_GATE_JOB ? "the printer is busy"
+             : "the job lock stayed held with no job on");
+    led_grid_blip(LG_BLIP_BUSY);
+}
+
+// A tap of the test button. While anything prints, it stops it (stop_printing), and the
+// panel shows the stop at once: Cancelled, then Ready, though a sheet already in the printer
+// still comes out and the job's own end follows (W-1165; it changes nothing on the panel).
+// A tap after that, while the sheet finishes, or during a head cleaning, says busy at once.
+// With the lock held and no job on (the port task's questions, the cable test, an update, which
+// gives way to the tap) it says so only once ASK_WAIT_MS is up, and else has what it asked for.
+static void test_button(void)
+{
+    on_activity();
+    if (uxSemaphoreGetCount(s_job_lock) == 0 && printer_state_job() && stop_printing()) {
+        s_tap = (job_tap_t){ 0 };       // this tap was the stop: none is left to print a page
+        printer_state_post(PS_EV_JOB_CANCELLED);
+        return;
+    }
+    job_tap(&s_tap, uptime_ms());
+    tap_look();
 }
 
 // W-1109: the board, as built and as its straps read. A rev 2026.11 build reads
@@ -3972,29 +4032,47 @@ static void web_erase(void *ctx)
     }
 }
 
+// The printer for a test page asked for on the settings page: 0, or web_test_page's refusal.
+static int web_test_target(int which, int *id, int *port, char *msg, size_t cap)
+{
+    *id = printers_test_target(port);
+    if (which >= 0) {                              // W-1088: the page names its printer
+        int k = printers_test_kind(which);
+        if (!k) return 2;
+        *id = which;
+        *port = k != PR_TEST_LASER && k != PR_TEST_AT_IMAGEWRITER;   // a port printer's
+    }
+    if (*id < 0) return 2;
+    // W-1116: this record is not the one on the port (another is): 409 with the sentence that
+    // names it, so the person knows which printer to plug in.
+    if (port_page_refused(*id, *port)) {
+        char name[PR_NAME_MAX] = "";
+        printers_describe(*id, name, sizeof name, NULL, 0, NULL, 0);
+        // W-1179: with two ports, either takes it.
+        snprintf(msg, cap, AW_BOARD_2026_11 ? "Connect %s first." : "Connect %s to the printer port first.",
+                 name);
+        return 1;
+    }
+    return 0;
+}
+
 static int web_test_page(void *ctx, int which, char *msg, size_t cap)
 {
     (void)ctx;
     on_activity();
-    int port, id = printers_test_target(&port);
-    if (which >= 0) {                              // W-1088: the page names its printer
-        int k = printers_test_kind(which);
-        if (!k) return 2;
-        id = which;
-        port = k != PR_TEST_LASER && k != PR_TEST_AT_IMAGEWRITER;    // a port printer's
+    int id, port, rc = web_test_target(which, &id, &port, msg, cap);
+    if (rc) return rc;
+    const char *why = page_job_lock();
+    if (why) {
+        snprintf(msg, cap, "%s.", why);
+        return 1;
     }
-    if (id < 0) return 2;
-    // W-1116: this record is not the one on the port (another is): 409 with the sentence that
-    // names it, so the person knows which printer to plug in.
-    if (port_page_refused(id, port)) {
-        char name[PR_NAME_MAX] = "";
-        printers_describe(id, name, sizeof name, NULL, 0, NULL, 0);
-        // W-1179: with two ports, either takes it.
-        snprintf(msg, cap, AW_BOARD_2026_11 ? "Connect %s first." : "Connect %s to the printer port first.",
-                 name);
-        return 3;
+    // The question that was waited out may have found another printer on the port.
+    rc = web_test_target(which, &id, &port, msg, cap);
+    if (rc) {
+        xSemaphoreGive(s_job_lock);
+        return rc;
     }
-    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) return 1;
     test_page_to(id, port);
     return 0;
 }
@@ -4004,6 +4082,7 @@ static void on_hold(btn_ev_t ev)
 {
     switch (ev) {
     case BTN_EV_HOLD:
+        s_tap = (job_tap_t){ 0 };       // no page starts under a factory reset's countdown
         on_activity();
         s_hold_t0 = uptime_ms();
         led_grid_action(LG_ACT_RESET_HOLD, 0);
@@ -4730,25 +4809,23 @@ static void et_start(void)
 static void localtalk_flash(void *ctx, int port, char *buf, size_t cap)
 {
     (void)ctx;
+    // A cable test borrows the same pins, under the job lock, and a socket changes jobs under
+    // it: which chip, and whether it is free, are read once it is held.
+    const char *why = page_job_lock();
     // W-1179: which TashTalk: port 1 or 2 names a socket's (rev 2026.11), 0 the LocalTalk
     // socket's. Rev A has one, J4's U7.
     int sock = port >= 1 && port <= ports_count() ? port - 1 : ports_with(PORT_JOB_LOCALTALK);
     const port_sock_t *ps = ports_sock(sock);
-    if (!ps || !ps->can_lt) {
-        snprintf(buf, cap, "{\"ok\":false,\"err\":\"No TashTalk chip on that port\"}");
-        return;
-    }
     int lt_here = ports_job(sock) == PORT_JOB_LOCALTALK;
-    // The node holds the PIC's UART pins; flashing would fight it. "err", as
-    // pic_result_json has it, is what the page shows.
-    if (lt_here && localtalk_running(sock)) {
-        snprintf(buf, cap, "{\"ok\":false,\"err\":\"TashTalk is already installed\"}");
-        return;
+    if (!why) {
+        if (!ps || !ps->can_lt) why = "No TashTalk chip on that port";
+        // The node holds the PIC's UART pins; flashing would fight it.
+        else if (lt_here && localtalk_running(sock)) why = "TashTalk is already installed";
+        if (why) xSemaphoreGive(s_job_lock);
     }
-    // A cable test borrows the same pins, under the job lock.
-    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
-        snprintf(buf, cap, "{\"ok\":false,\"err\":\"The printer is busy. Try again when "
-                 "it’s done\"}");
+    if (why) {
+        // "err", as pic_result_json has it, is what the page shows.
+        snprintf(buf, cap, "{\"ok\":false,\"err\":\"%s\"}", why);
         return;
     }
     pic_result_t r;
@@ -4773,7 +4850,7 @@ static void localtalk_flash(void *ctx, int port, char *buf, size_t cap)
     }
 }
 
-// POST /api/cable. Refuses rather than waits while a job holds the port.
+// POST /api/cable. A job on refuses it at once (page_job_lock).
 static void cable_web(void *ctx, int both, char *buf, size_t cap)
 {
     (void)ctx;
@@ -4783,24 +4860,27 @@ static void cable_web(void *ctx, int both, char *buf, size_t cap)
     // now both may do the printer job. The socket that isn't the printer line's takes LocalTalk
     // for the test, unless it is set to the printer job (review of #51).
     // W-1186: and with both on LocalTalk, port 1 takes the printer job for the test, unless it
-    // is set to LocalTalk; then port 2, unless it is too.
-    if (!cable_possible() && ports_either() && s_psock >= 0) {
-        int o = 1 - s_psock;
-        if (s_set.port_set[o] != SET_PORT_PRINTER)
-            sock_job_set(o, PORT_JOB_LOCALTALK, "the cable test", 1000);
-    } else if (!cable_possible() && ports_either()) {
-        for (int k = 0; k < ports_count() && s_psock < 0; k++)
-            if (s_set.port_set[k] != SET_PORT_LOCALTALK)
-                sock_job_set(k, PORT_JOB_PRINTER, "the cable test", 1000);
+    // is set to LocalTalk; then port 2, unless it is too. A job on keeps both as they are.
+    int rc = 0;                              // sock_job_set's: -1 when it couldn't have the lock
+    if (!cable_possible() && ports_either() && !real_job_on()) {
+        if (s_psock >= 0) {
+            int o = 1 - s_psock;
+            if (s_set.port_set[o] != SET_PORT_PRINTER)
+                rc = sock_job_set(o, PORT_JOB_LOCALTALK, "the cable test", ASK_WAIT_MS);
+        } else {
+            for (int k = 0; k < ports_count() && s_psock < 0 && !rc; k++)
+                if (s_set.port_set[k] != SET_PORT_LOCALTALK)
+                    rc = sock_job_set(k, PORT_JOB_PRINTER, "the cable test", ASK_WAIT_MS);
+        }
     }
+    const char *why = rc ? page_refusal(real_job_on()) : page_job_lock();
     // Two sockets set to one job leave nothing to test with.
-    if (!cable_possible()) {
-        snprintf(buf, cap, "{\"ok\":false,\"error\":\"no LocalTalk port\"}");
-        return;
+    if (!why && !cable_possible()) {
+        xSemaphoreGive(s_job_lock);
+        why = "no LocalTalk port";
     }
-    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
-        snprintf(buf, cap, "{\"ok\":false,\"error\":\"The printer is busy. Try again when "
-                 "it’s done\"}");
+    if (why) {
+        snprintf(buf, cap, "{\"ok\":false,\"error\":\"%s\"}", why);
         return;
     }
     on_activity();
@@ -5218,8 +5298,6 @@ static void on_ps_change(const ps_view_t *v)
 // ------------------------------------------------------- firmware updates
 // fw_update borrows the job lock: an update holds it to the restart (W-1048).
 
-static int     fwu_try_lock(void)   { return xSemaphoreTake(s_job_lock, 0) == pdTRUE; }
-static void    fwu_unlock(void)     { xSemaphoreGive(s_job_lock); }
 static int     fwu_waiting(void)    { return s_job_waiting; }
 static void    fwu_wait_clear(void) { s_job_waiting = 0; }
 static int64_t fwu_last_job(void)   { return s_last_job_s; }
@@ -5227,7 +5305,7 @@ static int64_t fwu_last_job(void)   { return s_last_job_s; }
 static void fwu_start(int setup_mode)
 {
     fw_update_cfg_t fc = {
-        .try_lock = fwu_try_lock, .unlock = fwu_unlock, .job_on = real_job_on,
+        .try_lock = job_lock_try, .unlock = job_lock_give, .job_on = real_job_on,
         .job_waiting = fwu_waiting, .job_waiting_clear = fwu_wait_clear,
         .last_job_s = fwu_last_job, .setup_mode = setup_mode, .auto_on = s_set.auto_update,
         .job_busy = job_busy,
@@ -5523,7 +5601,8 @@ void app_main(void)
     ESP_ERROR_CHECK(job_pipe_init(&pipe));
 
     // Before wifi_start, which can block up to 60s joining.
-    test_button_cb_t btn_cb = { .on_tap = test_button, .on_hold = on_hold };
+    test_button_cb_t btn_cb = { .on_tap = test_button, .on_hold = on_hold,
+                                .on_poll = tap_look };
     ESP_ERROR_CHECK(test_button_start(&btn_cb));
 
     // No credentials, or they no longer work: become an access point and let

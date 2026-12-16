@@ -14,6 +14,7 @@ _Static_assert(pdMS_TO_TICKS(BTN_POLL_MS) >= 1, "the button's poll is under one 
 
 static void (*s_on_tap)(void);
 static void (*s_on_hold)(btn_ev_t ev);
+static void (*s_on_poll)(void);
 
 static void btn_task(void *arg)
 {
@@ -30,6 +31,7 @@ static void btn_task(void *arg)
         } else if (ev != BTN_EV_NONE && s_on_hold) {
             s_on_hold(ev);
         }
+        if (s_on_poll) s_on_poll();
         vTaskDelay(pdMS_TO_TICKS(BTN_POLL_MS));
     }
 }
@@ -38,6 +40,7 @@ esp_err_t test_button_start(const test_button_cb_t *cb)
 {
     s_on_tap  = cb ? cb->on_tap  : NULL;
     s_on_hold = cb ? cb->on_hold : NULL;
+    s_on_poll = cb ? cb->on_poll : NULL;
 
     // Through a runtime variable, not the Kconfig value itself: where the pin
     // is compile-time -1, GCC folds `1ULL << pin` to a negative constant shift
