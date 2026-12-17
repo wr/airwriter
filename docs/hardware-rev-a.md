@@ -163,4 +163,8 @@ pre-order review (2026-09-01).
   status before ordering. A rev A board can take the swap by hand to test it first. The
   Personal LaserWriter 300 needs none of it: it drives 533 kHz on HSKi whenever it is on, and
   board 1's fitted SP3232EEN delivers that to IO8 at a 49 to 51% duty, with every chunk sent on
-  it read back whole (W-1102, 2026-11-13).
+  it read back whole (W-1102, 2026-11-13). The LS and Select 300, at 909 kHz by Apple's spec
+  sheets, need none of it either: board 1's SP3232EEN passed every edge to 5 MHz, 112.5 to
+  162.5 ns late, driven from U2's TxD+ through a loop at the far end of each of five
+  Mac-to-printer cables (W-1280, 2026-12-13; SPEC §2.4). Rev 2026.11 took the SP3232EB
+  anyway (its board design).

@@ -127,7 +127,13 @@ behind each is a THVD1452 whose driver a GPIO or that socket's TashTalk enables
 **HSKi carries a clock from a QuickDraw LaserWriter** (W-1102, §3.18). A Personal LaserWriter
 300 drives 533 kHz on its handshake line whenever it is on, and takes the board's TxD one bit
 per clock. Rev A's U3 (the original SP3232EEN, R9 open) delivers it to IO8 at a 49 to 51% duty
-(board 1). TxD is clocked out by GP-SPI2 through the GPIO matrix, so the pin choices above stand.
+(board 1). The LS and the Select 300 clock at 909 kHz by Apple's spec sheets, and a Colour
+StyleWriter's fast mode at about 885 kHz (§3.16). Board 1's U3 passes every edge to 5 MHz
+(W-1280, 2026-12-13): a bench build drove J2's TxD+ (U2, 0 to 3.3 V) and timed HSKi at IO8
+through a loop at the far end of each of five Mac-to-printer cables and a short wire. Edges
+came 112.5 to 162.5 ns after TxD's, and duty was 48.9 to 50% at 909 kHz and 47.5 to 50% at
+2 MHz, the same on 10 repeat sweeps. Not measured: a printer's own ±5 V swing. TxD is clocked
+out by GP-SPI2 through the GPIO matrix, so the pin choices above stand.
 
 Printer-side polarity is unchanged from the corrected mapping below: the printer's TxD+
 still reaches U2's non-inverting A input and TxD− reaches B; U2's Y drives the printer's
@@ -1986,7 +1992,7 @@ SE/30 has printed to board 1's 2500 through it.
   cleanly, and Apple's driver took the socket from the name's answer.
 - **Not built.** The printers' fast modes (a II or 1200
   at 230,400 baud after `h`, likely within rev A's reach; a Colour StyleWriter's clock on HSKi
-  after `x`, about 885 kHz on a 2200, which rev A's U3 cannot pass, 2.4, and the ESP32's UART
+  after `x`, about 885 kHz on a 2200, which rev A's U3 passes (§2.4) and the ESP32's UART
   cannot follow: `W-1102`'s to work out), so every page goes at 57600; 720 dpi on the 2500, other media and transparencies;
   StyleWriters behind Apple's network adapter found over AppleTalk.
 - **Checks.** `make -C tools/rip test` (model table, run coder, page stage, session, status,
@@ -2977,8 +2983,9 @@ never been scoped; see 4.
      with no more than its lead though it reached the printer whole (rows sent again printed
      twice). It is counted as unchecked; a chunk that truly never went out would leave rows
      missing with nothing in the log but the count. Every page printed since has been whole.
-   - **The LS** (W-1145). Built from its own driver and never tried. Only an LS can settle: its
-     clock rate and whether rev A's U3 and the SPI slave follow it; whether it minds the `83 40`
+   - **The LS** (W-1145). Built from its own driver and never tried. Only an LS can settle:
+     whether the SPI slave follows its clock (909 kHz by Apple's spec sheet, which rev A's U3
+     passes, §2.4); whether it minds the `83 40`
      the probe sends every printer; whether it wants `83 9D`'s value as it is (its driver) or
      shifted with parity (the 300's driver); how much of a page fits; its real status bytes,
      above all whether `83 02` bit 4 says no paper at rest and clears when paper goes in, and
@@ -2992,8 +2999,9 @@ never been scoped; see 4.
      reprint puts it back either way); what happens when the write address reaches the end of
      its memory (the driver never handles it; AirWriter takes it to wrap); its memory as
      shipped; the left margin on page memory (0x16A in its own driver, 0x1A0 in LaserWriter 300
-     1.1 and 1.2, 27 dots apart); its Fuji Xerox engine's real status bytes; its clock rate and
-     whether rev A's U3 follows it; whether it wants `83 68`/`83 67`, minds the probe's
+     1.1 and 1.2, 27 dots apart); its Fuji Xerox engine's real status bytes; whether the SPI
+     slave follows its clock (909 kHz by Apple's spec sheet, which rev A's U3 passes, §2.4);
+     whether it wants `83 68`/`83 67`, minds the probe's
      `83 40`, and needs the PGRD table for a page of one bit a dot.
    - **Sizes other than Letter.** Legal, Executive, #10, Monarch and A4 use the image areas read
      out of Apple's driver and have not been printed.
