@@ -177,9 +177,12 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
     switches), and flush keys like the Performa's own for Platinum.
   - **The tab's icon** is a printer's own icon with its lamp as a dot in the corner, where every
     tab had the ImageWriter's. The printer is the one that's open, else the most urgent, else
-    the first that's on, else the first; the dot is gray when AirWriter can't be reached. With
+    the first that's on, else the first, a shared one ahead of one that isn't; the dot is gray
+    when AirWriter can't be reached or wants the password. With
     no printer it is the Printers tile. Since a tab's dot shows while the page is hidden, a
     hidden page asks every 30 s, where it used to stop asking.
+  - Where the system forces its own colours on the page (Windows' contrast themes), every theme
+    has the browser's own checkbox, since the themes' boxes are drawn with backgrounds.
 
 - **2026-12-14, a lighter page** (from a review of the page for what could be simpler). The
   board stores the page gzipped (`webui_page.html.gz`, 86 KB of 207) and sends it with an ETag,

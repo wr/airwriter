@@ -13,11 +13,11 @@ static void collect(void *ctx, const uint8_t *b, size_t n)
 
 /* The printer's command parser, as far as our stream exercises it: ESC c and
  * ESC p take no operand, ESC T takes two digits, ESC G four digits and then
- * that many graphics bytes. In text mode NUL is ignored and CTRL-X erases the
- * current line. A NUL where a digit belongs counts as 0 -- the manual does not
+ * that many graphics bytes; and ESC ( a list that a period ends, as a Mac's
+ * can. In text mode NUL is ignored and CTRL-X erases the current line. A NUL where a digit belongs counts as 0 -- the manual does not
  * say, and with a 1152-byte strip any reading leaves the count under 1280. */
-enum { M_TEXT, M_ESC, M_DIGITS, M_GRAPHICS };
-typedef struct { int st, need, gfx, cancels; unsigned count; } iwm_t;
+enum { M_TEXT, M_ESC, M_DIGITS, M_GRAPHICS, M_LIST };
+typedef struct { int st, need, gfx, cancels, line; unsigned count; } iwm_t;
 
 static void iwm_feed(iwm_t *m, const uint8_t *b, size_t n)
 {
@@ -26,12 +26,17 @@ static void iwm_feed(iwm_t *m, const uint8_t *b, size_t n)
         switch (m->st) {
         case M_TEXT:
             if (c == 0x1B) m->st = M_ESC;
-            else if (c == 0x18) m->cancels++;
+            else if (c == 0x18) { m->cancels++; m->line = 0; }
+            else if (c >= 0x20) m->line++;
+            break;
+        case M_LIST:
+            if (c == '.') m->st = M_TEXT;
             break;
         case M_ESC:
             m->count = 0;
             if (c == 'G')      { m->st = M_DIGITS; m->need = 4; m->gfx = 1; }
             else if (c == 'T') { m->st = M_DIGITS; m->need = 2; m->gfx = 0; }
+            else if (c == '(')   m->st = M_LIST;
             else                 m->st = M_TEXT;
             break;
         case M_DIGITS:
@@ -196,16 +201,18 @@ int main(void)
     }
 
     /* -- resync is 1280 NULs then CTRL-X, the Technical Reference's recovery
-     *    for a printer left mid-graphics (Cancel Current Line, p. 85) -- */
+     *    for a printer left mid-graphics (Cancel Current Line, p. 85), with a
+     *    period between them for one left in a list of tab stops -- */
     {
         sink_n = 0;
         iw_resync(collect, NULL);
         CHECK_EQ_INT(sink_n, IW_RESYNC_BYTES);
-        CHECK_EQ_INT(IW_RESYNC_BYTES, 1281);
+        CHECK_EQ_INT(IW_RESYNC_BYTES, 1282);
         size_t nonzero = 0;
         for (size_t i = 0; i < IW_RESYNC_NULS; i++) nonzero += sink[i] != 0;
         CHECK_EQ_INT(nonzero, 0);
-        CHECK_EQ_INT(sink[IW_RESYNC_NULS], 0x18);
+        CHECK_EQ_INT(sink[IW_RESYNC_NULS], '.');
+        CHECK_EQ_INT(sink[IW_RESYNC_NULS + 1], 0x18);
     }
 
     /* -- the link: resync only after a stream that started and was cut -- */
@@ -289,10 +296,20 @@ int main(void)
             iwm_feed(&a, page, cut);
             stuck += a.st == M_GRAPHICS;
             iwm_feed(&a, sink, sink_n);
-            bad += !(a.st == M_TEXT && a.cancels == 1);
+            bad += !(a.st == M_TEXT && a.cancels == 1 && !a.line);
         }
         CHECK(stuck > page_n / 2);      /* the bug: most cuts are mid-strip */
         CHECK_EQ_INT(bad, 0);           /* the fix: every cut recovers */
+
+        /* A Mac's list of tab stops, cut anywhere: the resync ends it too, and
+         * its period never stays on the line to print. */
+        static const uint8_t tabs[] = "\x1B(010,020,030.";
+        for (size_t cut = 0; cut < sizeof tabs; cut++) {
+            iwm_t a = { 0 };
+            iwm_feed(&a, tabs, cut);
+            iwm_feed(&a, sink, sink_n);
+            CHECK(a.st == M_TEXT && a.cancels == 1 && !a.line);
+        }
 
         /* iw_scan agrees with the printer model at every cut of our page. */
         size_t disagree = 0;
@@ -702,7 +719,7 @@ int main(void)
             sink_n = 0;
             iw_lead(leads[k], collect, NULL);
             CHECK_EQ_INT(sink_n, sizes[k]);
-            if (leads[k] & IW_LEAD_RESYNC) CHECK_EQ_INT(sink[IW_RESYNC_NULS], 0x18);
+            if (leads[k] & IW_LEAD_RESYNC) CHECK_EQ_INT(sink[IW_RESYNC_BYTES - 1], 0x18);
             if (leads[k] & IW_LEAD_FF)     CHECK_EQ_INT(sink[sink_n - 1], 0x0C);
         }
     }

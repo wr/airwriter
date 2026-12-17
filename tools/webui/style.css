@@ -622,3 +622,6 @@ dialog::backdrop{background:var(--scrim)}
 body.setupmode .chk{font-size:17px}
 body.setupmode .chk small{font-size:14px}
 body.setupmode .chk input{width:20px;height:20px;margin-top:2px}
+/* With the system's own colours forced on the page (Windows' contrast themes) backgrounds and
+   shadows go, and with them every theme's box and System 7's X: the browser's own checkbox */
+@media (forced-colors:active){.chk input{appearance:auto;-webkit-appearance:auto} .chk input:checked:after{display:none!important}}

@@ -12,7 +12,7 @@
 // driver sends them (a query, its answer read to the printer's EOF, then the
 // document). Each EOF passes through as a job's end, both ways, and the
 // printer's connection stays open as long as the Mac's, and closes normally
-// when the Mac closes between jobs. A Mac's CloseConn ends the job it was
+// when the Mac closes. A Mac's CloseConn ends the job it was
 // sending as its EOF would: Apple's ImageWriter driver sends no other end, and
 // the SE/30's LaserWriter driver closes after its EOF but before the printer's.
 // Either way that job is finished first, every byte taken from the Mac to the
@@ -38,14 +38,17 @@
 
 #define PR_RELAY_WAIT_MS  20000      // an open printer waits this long for the Mac to come back
 
-enum { PR_RELAY_IDLE, PR_RELAY_ASKING, PR_RELAY_OPEN, PR_RELAY_BOTH, PR_RELAY_ENDING };
+// OVER: between the tick that said DONE and the next, so that what the board reads of the
+// connection then (the counts below, its own note of whose it was) is not yet another Mac's.
+enum { PR_RELAY_IDLE, PR_RELAY_ASKING, PR_RELAY_OPEN, PR_RELAY_BOTH, PR_RELAY_ENDING, PR_RELAY_OVER };
 // What pap_relay_tick asks of the board, as bits.
 enum { PR_RELAY_DO_OPEN = 1,         // open the client to the printer (papc_open_multi), once
        PR_RELAY_DO_CANCEL = 2,       // end the client's connection (papc_cancel), once
        PR_RELAY_DO_ABORT_MAC = 4,    // end the Mac's (lt_node_pap_abort on its node), once
        PR_RELAY_DO_DONE = 8,         // both ends are over: the job lock and the client are free
-       PR_RELAY_DO_CLOSE = 16,       // W-1095: close the client's normally (papc_close), once
-       PR_RELAY_DO_FINISH = 32 };    // W-1095: its last job to the printer, then close (papc_finish), once
+       PR_RELAY_DO_CLOSE = 16,       // close the client's, which carried nothing (papc_close), once
+       PR_RELAY_DO_FINISH = 32 };    // W-1095: what is left of the Mac's last job to the printer,
+                                     // if anything is, then close (papc_finish), once
 
 typedef struct { uint8_t *buf; size_t cap, head, tail; } pr_ring_t;
 
@@ -60,15 +63,20 @@ typedef struct pap_relay {
     // W-1095, per job: the printer's EOF not yet given to the Mac, the Mac's
     // bytes since its last EOF; and the connection's own end given to it.
     uint8_t          prn_eof, mac_mid, told, closed;
+    uint8_t          cut;            // the Mac's last job was cut: no EOF answers it
     int8_t           prn_end;        // papc_end_t once ended
     uint8_t          last[LT_RELAY_PKT];
     uint16_t         last_n;
     uint8_t          last_eof;
     uint8_t          status[256];    // the printer's last status, Pascal
     // The last connection's, until the next one asks: bytes each way, the Mac's jobs (each
-    // ended by its EOF or its CloseConn) and how many of them the printer answered.
+    // ended by its EOF or its CloseConn, or cut as the Mac vanished or the connection was
+    // ended under it) and how many of them the printer answered, a cancelled one never.
     uint32_t         to_printer, to_mac;
     uint32_t         jobs, answered;
+    uint8_t          gone;           // the last of them was cut by its Mac vanishing
+    int              link, to;       // the board's: the Mac's link, the printer it asked for
+                                     // (-1 before the first)
     void           (*lock)(void *ctx);
     void           (*unlock)(void *ctx);
     void            *lock_ctx;
@@ -78,9 +86,13 @@ typedef struct pap_relay {
 void   pap_relay_init(pap_relay_t *r, uint8_t *m2p, uint8_t *p2m, size_t cap);
 // A Mac's OpenConn on registration reg of node mac: 0 to accept (the printer's
 // connection is open for it), 1 for busy (asked of the printer now, the
-// printer busy, or another Mac's job in the relay).
-int    pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, uint64_t now);
-int    pap_relay_active(const pap_relay_t *r);
+// printer busy, or another Mac's job in the relay). link and to are the
+// board's own note of the Mac's link and the printer the registration is for,
+// kept in r->link and r->to in the step that takes a free relay, so they are
+// always this connection's. to is -1 when the Mac can't have that printer now:
+// the relay takes no new connection then.
+int    pap_relay_mac_open(pap_relay_t *r, const lt_node_t *mac, int reg, int link, int to,
+                          uint64_t now);
 int    pap_relay_tick(pap_relay_t *r, uint64_t now);     // PR_RELAY_DO_* bits
 // W-1165: the test button. A Mac's job in the relay is stopped: the next tick cancels the
 // printer's connection, and the Mac's ends with it. 1 while there is such a job to stop (a
@@ -91,7 +103,8 @@ int    pap_relay_stop(pap_relay_t *r);
 void   pap_relay_mac_data(pap_relay_t *r, const uint8_t *d, size_t n);
 size_t pap_relay_mac_room(pap_relay_t *r);
 // The Mac's connection is over: normal when it closed it, which ends a job it
-// was sending; 0 when abandoned, which leaves that job cut.
+// was sending; 0 when abandoned, which leaves that job cut: a job all the same,
+// never answered.
 void   pap_relay_mac_end(pap_relay_t *r, int normal);
 // The Mac's EOF (W-1095): this job is all in. Its next job's data waits
 // (pap_relay_mac_room is 0) until this EOF has gone to the printer.

@@ -30,12 +30,17 @@ static size_t  q_len[QMAX];
 static int     q_from[QMAX];
 static int     q_n;
 
+static int p_one;                           // the printer asks for a packet at a time, as a card does
+
 static void w_send(void *ctx, const uint8_t *f, size_t n)
 {
     int who = (int)(intptr_t)ctx;
     CHECK(q_n < QMAX);
     if (q_n >= QMAX) return;
     memcpy(q[q_n], f, n);
+    if (p_one && who == PRN && f[2] == 1 && f[7] == DDP_ATP && (f[8] & ATP_FN_MASK) == ATP_TREQ &&
+        f[13] == PAP_SEND_DATA)
+        q[q_n][9] = 0x01;                   // its SendData's bitmap, in a short datagram
     q_len[q_n] = n;
     q_from[q_n] = who;
     q_n++;
@@ -64,6 +69,8 @@ static pap_relay_t relay;
 static uint8_t     m2p[16384], p2m[16384];
 static pap_client_t *bc, *mc;               // the board's client; the Mac
 
+static int active(void) { return relay.state != PR_RELAY_IDLE; }
+
 // gap: the laser task, on the other core, ticks between the relay's yes to the Mac and the
 // node calling the connection open; gap_dead: and the printer's connection has just ended.
 // What it asks waits for the link's lock, which the node holds: for the next step here.
@@ -71,7 +78,7 @@ static int gap, gap_dead, gap_n, gap_act;
 static int b_pap_open(void *ctx, int reg, uint64_t now)
 {
     (void)ctx;
-    int busy = pap_relay_mac_open(&relay, &node[BOARD_B], reg, now);
+    int busy = pap_relay_mac_open(&relay, &node[BOARD_B], reg, 5, 40 + reg, now);
     if (!busy && (gap || gap_dead)) {
         CHECK(!node[BOARD_B].pap.open);
         gap_n++;
@@ -109,6 +116,7 @@ static uint8_t p_job[64 * 1024];
 static size_t  p_job_n, p_job_at;           // every job's bytes; where this one began
 static size_t  p_ends[4];                   // where each job's EOF came
 static int     p_jobs, p_job_eof, p_busy_left, p_opens, p_hold;
+static int     p_early;                     // its EOF comes as the job begins, before the Mac's
 static uint8_t p_out[4096];
 static size_t  p_out_len, p_out_pos;
 
@@ -151,6 +159,11 @@ static size_t p_status(void *ctx, int reg, uint8_t *p, size_t cap)
 static size_t p_output(void *ctx, int reg, uint8_t *buf, size_t max, int *eof, int again)
 {
     (void)ctx; (void)reg; (void)again;
+    if (p_early && p_job_n > p_job_at) {
+        p_early = 0;
+        *eof = 1;
+        return 0;
+    }
     size_t ready = p_job_eof ? p_out_len : p_job_n > p_job_at ? p_out_len / 2 : 0;
     size_t n = ready - p_out_pos < max ? ready - p_out_pos : max;
     memcpy(buf, p_out + p_out_pos, n);
@@ -211,6 +224,7 @@ static const lt_route_t B_REG = { { 0, 140, LT_SOCK_REG(1) }, 140, 0 };
 static lt_route_t P_REG = { { 0, 160, LT_SOCK_REG(1) }, 160, 0 };
 static uint64_t T;
 static int done_seen, acts;
+static int barge;                           // another Mac's OpenConn as the board reads what DONE left
 
 static void links_step(void)
 {
@@ -226,7 +240,15 @@ static void act_on(int act)
     if (act & PR_RELAY_DO_CLOSE) papc_close(bc, T);
     if (act & PR_RELAY_DO_FINISH) papc_finish(bc, T);
     if (act & PR_RELAY_DO_ABORT_MAC) lt_node_pap_abort(&node[BOARD_B], T);
-    if (act & PR_RELAY_DO_DONE) done_seen++;
+    if (act & PR_RELAY_DO_DONE) {
+        done_seen++;
+        if (barge) {
+            uint32_t jobs = relay.jobs, answered = relay.answered, sent = relay.to_printer;
+            CHECK(jobs && sent);
+            CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 2, 5, 42, T), 1);
+            CHECK(relay.jobs == jobs && relay.answered == answered && relay.to_printer == sent);
+        }
+    }
     deliver(T);
 }
 
@@ -285,6 +307,7 @@ static void setup(size_t job, size_t out)
     p_out_len = out; p_out_pos = 0;
     for (size_t i = 0; i < out; i++) p_out[i] = (uint8_t)('A' + i % 26);
     p_job_n = p_job_at = 0; p_jobs = 0; p_job_eof = 0; p_busy_left = 0; p_opens = 0; p_hold = 0;
+    p_one = p_early = barge = 0;
     m_out_n = 0; m_end = -1; bc_end = -1; done_seen = 0; acts = 0; m_status[0] = '\0';
     gap = gap_dead = gap_n = gap_act = 0;
 }
@@ -302,10 +325,10 @@ static void test_relay_bytes(void)
     CHECK(!memcmp(m_out, p_out, m_out_n));
     CHECK_EQ_INT(p_jobs, 1);
     CHECK_EQ_INT(done_seen, 1);
-    // The Mac closed after both EOFs: between jobs, so the printer's closes normally.
-    CHECK(acts & PR_RELAY_DO_CLOSE);
+    // The Mac closed after both EOFs: nothing is left to send, and the printer's closes normally.
+    CHECK(acts & PR_RELAY_DO_FINISH);
     CHECK(!(acts & (PR_RELAY_DO_CANCEL | PR_RELAY_DO_ABORT_MAC)));
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     CHECK(!node[BOARD_B].pap.open);
     CHECK(!node[PRN].pap.open);
 }
@@ -345,7 +368,7 @@ static void test_relay_same_ids(void)
     CHECK_EQ_INT((int)m_out_n, 3 * 1024);
     CHECK(!memcmp(m_out, p_out, m_out_n));
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     memcpy(HINT, was, sizeof HINT);
     P_REG.addr.node = P_REG.via = 160;
 }
@@ -378,11 +401,11 @@ static void test_relay_jobs(void)
     run_until(T + 20000);
     CHECK_EQ_INT(m_end, PAPC_END_OK);
     CHECK_EQ_INT(bc_end, PAPC_END_OK);
-    CHECK(acts & PR_RELAY_DO_CLOSE);
+    CHECK(acts & PR_RELAY_DO_FINISH);
     CHECK(!(acts & (PR_RELAY_DO_CANCEL | PR_RELAY_DO_ABORT_MAC)));
     CHECK_EQ_INT(done_seen, 1);
     CHECK_EQ_INT(p_jobs, 2);                       // no empty third job on the way out
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     CHECK(!node[BOARD_B].pap.open);
     CHECK(!node[PRN].pap.open);
 }
@@ -406,7 +429,7 @@ static void test_relay_close_no_eof(void)
         if (held) {
             run_until(T + 60000);
             CHECK(p_job_n < took);
-            CHECK(node[PRN].pap.open && pap_relay_active(&relay));
+            CHECK(node[PRN].pap.open && active());
             p_hold = 0;
         }
         run_until(T + 40000);
@@ -421,7 +444,7 @@ static void test_relay_close_no_eof(void)
         CHECK_EQ_INT((int)relay.jobs, 1);
         CHECK_EQ_INT((int)relay.answered, 1);      // and the printer answered it
         CHECK_EQ_INT(done_seen, 1);
-        CHECK(!pap_relay_active(&relay));
+        CHECK(!active());
         CHECK(!node[PRN].pap.open);
     }
 
@@ -452,7 +475,7 @@ static void test_relay_close_no_eof(void)
         CHECK(!(acts & PR_RELAY_DO_CANCEL));
         CHECK_EQ_INT((int)relay.answered, 1);
         CHECK_EQ_INT(done_seen, 1);
-        CHECK(!pap_relay_active(&relay));
+        CHECK(!active());
     }
 
     // A connection that brought nothing is no job: none is made of it.
@@ -468,7 +491,60 @@ static void test_relay_close_no_eof(void)
     CHECK_EQ_INT((int)relay.jobs, 0);
     CHECK_EQ_INT(bc_end, PAPC_END_OK);
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
+}
+
+// The printer sends its EOF before ours, as one that flushes a job does, and the Mac then closes
+// with none. Its last bytes are in the client, which the relay can't see into: they still go to
+// the printer, which asks for them a packet at a time, and the connection closes once it has them,
+// not 30 s later.
+static void test_relay_printer_first(void)
+{
+    for (int eof = 0; eof < 2; eof++) {            // 1: the Mac's EOF, then its close
+        setup(6000, 0);
+        m_no_eof = !eof;
+        p_one = p_early = 1;
+        CHECK_EQ_INT(papc_open_multi(mc, &B_REG, 60000, T), 0);
+        while (T < 60000 && (m_src_pos < m_src_len || mc->staged || !relay.answered)) step();
+        CHECK_EQ_INT((int)relay.answered, 1);      // the printer's is in
+        CHECK(p_job_n < 6000);
+        papc_close(mc, T);
+        for (int k = 0; k < 4; k++, T += 10) links_step();   // the laser task looks a moment later
+        CHECK(bc->src_eof && bc->staged);          // the client has the end of it, and not the printer
+        run_until(T + 5000);
+        CHECK_EQ_INT((int)p_job_n, 6000);
+        CHECK(!memcmp(p_job, m_src, p_job_n));
+        CHECK_EQ_INT(bc_end, PAPC_END_OK);
+        CHECK(papc_taken(bc));
+        CHECK(!(acts & (PR_RELAY_DO_CANCEL | PR_RELAY_DO_ABORT_MAC)));
+        CHECK_EQ_INT((int)relay.jobs, 1);
+        CHECK_EQ_INT((int)relay.answered, 1);
+        CHECK_EQ_INT(done_seen, 1);
+        CHECK(!active());
+    }
+}
+
+// What the board counts of a connection is read as DONE comes: another Mac's OpenConn then hears
+// busy and changes none of it, and gets its turn a moment later.
+static void test_relay_done_then_next(void)
+{
+    setup(4096, 100);
+    barge = 1;
+    CHECK_EQ_INT(papc_open(mc, &B_REG, 60000, T), 0);
+    while (T < 60000 && !done_seen) step();
+    CHECK_EQ_INT(done_seen, 1);
+    CHECK_EQ_INT((int)relay.jobs, 1);
+    barge = 0;
+    step();
+    CHECK(!active());
+    CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 1, 5, 41, T), 1);
+    CHECK(active());               // asked of the printer
+    CHECK_EQ_INT((int)relay.jobs, 0);
+    run_until(T + PR_RELAY_WAIT_MS + 10000);       // and closed again, that Mac never back
+    CHECK(acts & PR_RELAY_DO_CLOSE);
+    CHECK_EQ_INT(done_seen, 2);
+    CHECK_EQ_INT((int)relay.jobs, 0);
+    CHECK(!active());
 }
 
 // A Mac that vanished mid-job, as against one that closed: its link dropped (the board ends its
@@ -502,11 +578,98 @@ static void test_relay_mac_vanishes(void)
         run_until(T + 20000);
         CHECK_EQ_INT(bc_end, PAPC_END_CANCELED);
         CHECK(p_job_n < took);
-        CHECK_EQ_INT((int)relay.jobs, 0);
+        CHECK_EQ_INT((int)relay.jobs, 1);          // a job, and a failed one: its Mac went
+        CHECK_EQ_INT((int)relay.answered, 0);
+        CHECK_EQ_INT(relay.gone, 1);
         CHECK_EQ_INT(done_seen, 1);
-        CHECK(!pap_relay_active(&relay));
+        CHECK(!active());
         CHECK(!node[PRN].pap.open);
     }
+
+    // Gone before it sent a byte: no job.
+    setup(4096, 0);
+    m_k = m_jobs;
+    CHECK_EQ_INT(papc_open_multi(mc, &B_REG, 60000, T), 0);
+    run_until(T + 5000);
+    CHECK(node[BOARD_B].pap.open);
+    lt_node_pap_abort(&node[BOARD_B], T);
+    run_until(T + 20000);
+    CHECK_EQ_INT((int)relay.jobs, 0);
+    CHECK_EQ_INT(relay.gone, 0);
+    CHECK_EQ_INT(done_seen, 1);
+
+    // Gone partway through a job whose EOF the printer had sent already: that answered nothing.
+    setup(40 * 1024, 0);
+    p_early = 1;
+    CHECK_EQ_INT(papc_open_multi(mc, &B_REG, 60000, T), 0);
+    while (T < 60000 && p_job_n < 8192) step();
+    CHECK_EQ_INT((int)relay.answered, 1);
+    lt_node_pap_abort(&node[BOARD_B], T);
+    run_until(T + PAPC_EOF_WAIT_MS + 10000);
+    CHECK_EQ_INT((int)relay.jobs, 1);
+    CHECK_EQ_INT((int)relay.answered, 0);
+    CHECK_EQ_INT(done_seen, 1);
+}
+
+// The printer's EOF between the Mac's going and the tick that cancels its job, which answers
+// nothing: the cut job is still a failed one. But the job before it, whose EOF that may be, isn't.
+static void test_relay_eof_as_mac_vanishes(void)
+{
+    for (int before = 0; before < 2; before++) {
+        setup(40 * 1024, 0);
+        CHECK_EQ_INT(papc_open_multi(mc, &B_REG, 60000, T), 0);
+        while (T < 60000 && p_job_n < 8192) step();
+        CHECK_EQ_INT((int)relay.answered, 0);
+        if (before) {                              // as if a job before this one waits for its EOF
+            relay.jobs = 1;
+        }
+        lt_node_pap_abort(&node[BOARD_B], T);      // its node gives up on it: pap_relay_mac_end
+        pap_relay_prn_eof(&relay);
+        CHECK_EQ_INT((int)relay.answered, before);
+        pap_relay_prn_eof(&relay);                 // the Option Card says it twice
+        CHECK_EQ_INT((int)relay.answered, before);
+        CHECK(!relay.cancelled);                   // all before the tick
+        act_on(pap_relay_tick(&relay, T));
+        CHECK(acts & PR_RELAY_DO_CANCEL);
+        run_until(T + PAPC_EOF_WAIT_MS + 10000);
+        CHECK_EQ_INT((int)relay.jobs, before + 1);
+        CHECK_EQ_INT((int)relay.answered, before);
+        CHECK_EQ_INT(relay.gone, 1);
+        CHECK_EQ_INT(done_seen, 1);
+    }
+}
+
+// Whose connection it is goes into the relay in the step that takes it, and nothing changes it
+// after: not a Mac turned away while it is on, and not one that came when its printer couldn't
+// be had, the relay free or just come free.
+static void test_relay_whose(void)
+{
+    setup(4096, 0);
+    CHECK_EQ_INT(relay.to, -1);
+    CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 2, 6, -1, T), 1);
+    CHECK(!active());
+    CHECK_EQ_INT(relay.to, -1);
+    barge = 1;                                     // registration 2, for printer 42, as it ends
+    CHECK_EQ_INT(papc_open(mc, &B_REG, 60000, T), 0);
+    while (T < 60000 && !done_seen) {
+        step();
+        if (relay.state == PR_RELAY_BOTH)
+            CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 2, 6, 42, T), 1);
+        if (active()) CHECK(relay.to == 41 && relay.link == 5 && relay.reg == 1);
+    }
+    CHECK_EQ_INT(done_seen, 1);
+    CHECK_EQ_INT(relay.to, 41);                    // still, for the counts
+    // It looked while the relay was on, so it has no printer to name; the relay comes free.
+    step();
+    CHECK(!active());
+    CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 2, 6, -1, T), 1);
+    CHECK(!active());
+    CHECK_EQ_INT(pap_relay_mac_open(&relay, &node[BOARD_B], 2, 6, 42, T), 1);
+    CHECK(active());
+    CHECK(relay.to == 42 && relay.link == 6 && relay.reg == 2);
+    barge = 0;
+    run_until(T + PR_RELAY_WAIT_MS + 10000);       // that Mac never back
+    CHECK(!active());
 }
 
 // The laser task's tick on the other core, as the node opens the Mac's connection: the Mac is
@@ -540,7 +703,7 @@ static void test_relay_tick_as_it_opens(void)
     CHECK_EQ_INT(m_end, PAPC_END_DROPPED);
     CHECK(!node[BOARD_B].pap.open);
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
 }
 
 // W-1165: the test button stops a Mac's job partway: the printer's connection is
@@ -561,11 +724,34 @@ static void test_relay_stop(void)
     CHECK_EQ_INT(bc_end, PAPC_END_CANCELED);
     CHECK(m_end >= 0 && m_end != PAPC_END_OK);     // the Mac hears its job did not print
     CHECK(p_job_n < 40 * 1024);
+    CHECK_EQ_INT((int)relay.jobs, 1);              // a job, canceled
+    CHECK_EQ_INT((int)relay.answered, 0);
+    CHECK_EQ_INT(relay.gone, 0);
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     CHECK(!node[BOARD_B].pap.open);
     CHECK(!node[PRN].pap.open);
     CHECK_EQ_INT(pap_relay_stop(&relay), 0);       // over: nothing left to stop
+
+    // Stopped with the Mac's EOF in and the page's end still on the board: the printer's EOF then
+    // answers the stop, not the job. The query before it was answered, and stays so.
+    setup(600 + 12 * 1024, 300);
+    m_jobs = 2;
+    m_ends[0] = 600;
+    m_ends[1] = 600 + 12 * 1024;
+    CHECK_EQ_INT(papc_open_multi(mc, &B_REG, 60000, T), 0);
+    while (T < 60000 && m_job_eofs < 1) step();
+    p_hold = 1;
+    while (T < 120000 && relay.jobs < 2) step();
+    CHECK_EQ_INT(pap_relay_stop(&relay), 1);
+    p_hold = 0;
+    run_until(T + 20000);
+    CHECK_EQ_INT(p_jobs, 2);                       // it got an EOF, and gave its own
+    CHECK(p_job_n < 600 + 12 * 1024);
+    CHECK_EQ_INT(bc_end, PAPC_END_CANCELED);
+    CHECK_EQ_INT((int)relay.jobs, 2);
+    CHECK_EQ_INT((int)relay.answered, 1);
+    CHECK_EQ_INT(done_seen, 1);
 
     // Stopped while a closed Mac's last bytes wait on a printer out of paper: it ends there.
     setup(40 * 1024, 0);
@@ -583,7 +769,7 @@ static void test_relay_stop(void)
     CHECK_EQ_INT((int)relay.jobs, 1);
     CHECK_EQ_INT((int)relay.answered, 0);          // counted as canceled (main.c's laser_relay)
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
 
     // The next Mac's job goes through whole: the stop went with the last one.
     setup(20 * 1024, 0);
@@ -625,7 +811,7 @@ static void test_relay_close_after_eof(void)
     CHECK_EQ_INT(m_end, PAPC_END_OK);
     CHECK_EQ_INT((int)relay.answered, 2);          // the last one too, for the counts
     CHECK_EQ_INT(done_seen, 1);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     CHECK(!node[PRN].pap.open);
 }
 
@@ -651,7 +837,7 @@ static void test_relay_busy(void)
     CHECK_EQ_INT(m_end, PAPC_END_OK);
     CHECK_EQ_INT((int)p_job_n, 4096);
     CHECK_EQ_INT((int)m_out_n, 100);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
 }
 
 static void test_relay_peer_closes(void)
@@ -666,7 +852,10 @@ static void test_relay_peer_closes(void)
     CHECK(bc_end == PAPC_END_DROPPED);
     CHECK(m_end == PAPC_END_DROPPED);
     CHECK(!node[BOARD_B].pap.open);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
+    CHECK_EQ_INT((int)relay.jobs, 1);              // failed, and not by the Mac
+    CHECK_EQ_INT((int)relay.answered, 0);
+    CHECK_EQ_INT(relay.gone, 0);
 
     // The Mac goes away mid-job: the printer's connection closes once the
     // board gives up on the Mac, and nothing is left in the relay.
@@ -679,7 +868,7 @@ static void test_relay_peer_closes(void)
     CHECK(!node[BOARD_B].pap.open);
     CHECK(!node[PRN].pap.open);
     CHECK(bc_end >= 0);
-    CHECK(!pap_relay_active(&relay));
+    CHECK(!active());
     CHECK_EQ_INT((int)pap_relay_mac_room(&relay), (int)sizeof m2p - 1);
 }
 
@@ -692,6 +881,10 @@ int main(void)
     test_relay_peer_closes();
     test_relay_jobs();
     test_relay_close_no_eof();
+    test_relay_printer_first();
+    test_relay_done_then_next();
+    test_relay_eof_as_mac_vanishes();
+    test_relay_whose();
     test_relay_mac_vanishes();
     test_relay_tick_as_it_opens();
     test_relay_close_after_eof();

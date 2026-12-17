@@ -118,6 +118,10 @@ typedef struct pap_client {
     uint8_t      src_eof, eof_sent, eof_got;
     uint64_t     eof_at;
     uint64_t     cancel_at;      // when papc_cancel came
+    uint8_t      finishing;      // papc_finish: the job under way is the last
+    uint8_t      untaken;        // the last answer with bytes in it, until the printer has it
+    uint16_t     ans_seq, ans_tid;
+    uint64_t     ans_at;
     // Our reads of the printer
     uint16_t     rd_seq, rd_tid;
     uint8_t      rd_want, rd_eof;
@@ -156,8 +160,10 @@ int  papc_open_multi(pap_client_t *c, const lt_route_t *to, uint32_t busy_ms, ui
 void papc_close(pap_client_t *c, uint64_t now);
 // A multi-job connection's last job: what is left of it goes to the printer
 // with its EOF, then the connection closes as a one-job one does (after the
-// printer's EOF, or PAPC_EOF_WAIT_MS after ours), PAPC_END_OK. With no job
-// under way it is papc_close. Before it is open, it ends CANCELED at once.
+// printer's EOF, or PAPC_EOF_WAIT_MS after ours), PAPC_END_OK. A printer whose
+// EOF came first has no other to send: it closes once that has our last bytes.
+// So it does with no job under way, whatever the printer has said since the
+// last. Before it is open, it ends CANCELED at once.
 void papc_finish(pap_client_t *c, uint64_t now);
 // EOF goes with the next Data answer: the printer meets it inside an
 // imagemask, raises an error and flushes. Before the connection is open, it
@@ -166,6 +172,12 @@ void papc_cancel(pap_client_t *c, uint64_t now);
 // One SendStatus to a printer's listening socket; the answer reaches ops.status.
 void papc_status(pap_client_t *c, const lt_route_t *to, uint64_t now);
 int  papc_idle(const pap_client_t *c);
+// The printer has every byte we sent: it released the last answer with any in it
+// (ATP's TRel), or asked for the next. Its own EOF doesn't say so, since it may
+// have been on its way as our last bytes went, nor does PAPC_END_OK: a connection
+// whose printer never says EOF ends that way too, its cable pulled under the last
+// answer or not. Holds until the next papc_open.
+int  papc_taken(const pap_client_t *c);
 // The link went away: the connection ends DROPPED.
 void papc_link_down(pap_client_t *c, uint64_t now);
 void papc_set_dead_ms(pap_client_t *c, uint32_t ms);      // tests; init sets PAPC_DEAD_MS

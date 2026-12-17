@@ -371,7 +371,7 @@ Traps already explained in a code comment are listed only when the comment is ea
   printer's; park the node (`localtalk_park`) before unparking the port, or the install fails
   and the port stays parked. A parked port's `serial_out` calls do nothing, so nothing reaches
   TashTalk at 9600.
-- **Lock order for a socket's job: the job lock, then `s_lt_mx`** (W-1186). `sock_job_set`
+- **Lock order for a socket's job: the job lock, then `s_lt_mx`** (W-1186). `sock_job_move`
   holds both while a socket changes hands, and `lt_go` (every node start and probe) holds
   `s_lt_mx` alone and checks the socket's job under it. Never take the job lock with `s_lt_mx`
   held. Without it a node could start between its park and the printer line's unpark and take
@@ -388,7 +388,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   Re-routing TX and RX alone (after lending them to RMT, which also moves IO18 off the IOMUX)
   leaves CTS tied to "clear" and overruns the printer; `serial_out_lend(0)` passes all three.
 - **An aborted mid-strip write leaves the printer counting `ESC G` bytes**, so it prints the next
-  job's header as dots. The next job resyncs with 1280 NULs + CTRL-X (`iw_resync`,
+  job's header as dots. The next job resyncs with 1280 NULs, a period (it ends a list of tab
+  stops, which takes NULs and CTRL-X for more of itself) and CTRL-X (`iw_resync`,
   `W-1041 Resync the printer after an aborted job so the next job doesn't print garbage`).
   **A new PAP connection doesn't start the printer afresh**: the Option Card passes each
   connection's bytes into the one stream, so an AppleTalk ImageWriter needs the resync too
@@ -725,6 +726,16 @@ Traps already explained in a code comment are listed only when the comment is ea
   finishes that job (`papc_finish`) rather than cancelling it and dropping what it still holds.
   A close with no EOF is finished the same way (the ImageWriter driver's, under LocalTalk): the
   relay cancelled those once, and the last 16 KB of a Mac's page could go missing.
+- **The LocalTalk Option Card says EOF more than once, or not at all.** After it answers a job's
+  EOF it often answers the read for a next job with another, about 10 ms later, with no job sent.
+  A close that waits for "no EOF since the last job" waits for good, the job lock held and every
+  Mac told busy (board 1, 2026-12-16): `papc_finish` goes by what we have sent and whether the
+  printer has it, not by what it has said. After a stopped job it may say none, and the 30 s wait
+  ends the connection. What it has is told by its TRel, which it sends for each answer, ahead of
+  its EOF (read off the cable, 2026-12-16).
+- **The Option Card goes on saying busy after a connection that died.** Its status word reads
+  0x8080 for about 2 minutes, and it refuses an OpenConn with 8080 as the result rather than a
+  PAP busy. It clears by itself.
 - **Don't judge a Mac's connection by its node's `pap.open` from another task.** The node sets it
   a moment after its `pap_open` op says yes and clears it a moment after `job_end`, on its link's
   task. The laser task's tick could read it in between, take the Mac for gone and close the
