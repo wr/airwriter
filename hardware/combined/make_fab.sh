@@ -74,6 +74,7 @@ POS, LC_POS = os.path.join(out, 'combined-pos.csv'), os.path.join(lc_out, 'airwr
 NOTES = {  # by any one of a line's parts
   'U10': 'BLANK parts, as LCSC ships them: do not program them; the board does',
   'J1': 'Solder all 4 shell legs (plated slots, no paste) fully after reflow, as through-hole joints',
+  'D3': 'THT: 3 mm flat-top green on two stacked HIWA nylon spacers, 5 mm + 3 mm (LCSC C92323 + C92325), under the body, lens up',
 }
 # The mini-DINs: AirWriter's order buys and fits both, from Mouser, since LCSC is out; the
 # LC's lists neither, as an assembler buys from the part number and quantity columns,
@@ -97,9 +98,13 @@ LC_OFF = expand('D10-D25,D27-D46,C30-C45,C47-C66') + ['C21', 'U7', 'U10']   # ev
 LC_OFF += ['Q1', 'Q2'] + expand('R47-R56')   # the port sense (W-1185): the LC never sends AppleTalk
 STANDOFFS = ['MT1,MT2,MT3,MT4', '9774030151R (Wurth WA-SMSI M2.5x3 SMT spacer)',
              'panel:SMT_Standoff_M2.5_D6.0mm', '', '4',
-             'Not at LCSC: source from Digi-Key or consign; panel is art-face-down in this production panel so these reflow on the SAME side as all other parts; ring paste aperture in stencil data']
-SPACER = ['D3 (spacer)', 'LED4*8 nylon LED spacer, 4 mm x 8 mm', '-', 'C92326', '1',
-          'Under D3: LED leads through the spacer bore, LED flange seated on it, lens up']
+             'Not at LCSC: Digi-Key 732-7083-1-ND, or consign; panel is art-face-down in this production panel so these reflow on the SAME side as all other parts; ring paste aperture in stencil data']
+# D3 stands 8 mm up on the same maker's 5 mm and 3 mm spacers, stacked: its one-piece 8 mm,
+# HIWA LED4*8 (C92326), was out of stock in December 2026, and PCBWay quoted the stack.
+SPACER = [['D3 (spacer, 5 mm)', 'LED4*5 nylon LED spacer, 4 mm x 5 mm', '-', 'C92323', '1',
+           'Under D3, stacked with the 3 mm spacer, 8 mm in all: LED leads through both bores, LED flange seated on top, lens up'],
+          ['D3 (spacer, 3 mm)', 'LEDS4*3 nylon LED spacer, 4 mm x 3 mm', '-', 'C92325', '1',
+           'Under D3, stacked with the 5 mm spacer']]
 PLACEMENTS = {'AirWriter': 155, 'AirWriter LC': 63}
 
 bom = list(csv.reader(open(bom_path)))
@@ -143,9 +148,9 @@ def variant(name, off, extra, pos, bom_out, pos_out):
           f'{os.path.basename(bom_out)} {len(rows) - 1} lines')
     assert n == PLACEMENTS[name], f'{name} places {n} parts, not {PLACEMENTS[name]}'
 
-variant('AirWriter', AIRWRITER_OFF, [MINI_DIN, STANDOFFS, SPACER], pos,
+variant('AirWriter', AIRWRITER_OFF, [MINI_DIN, STANDOFFS] + SPACER, pos,
         os.path.join(out, 'combined-assembly-bom.csv'), POS)
-variant('AirWriter LC', LC_OFF, [SPACER], lc_pos,
+variant('AirWriter LC', LC_OFF, SPACER, lc_pos,
         os.path.join(lc_out, 'airwriter-lc-assembly-bom.csv'), LC_POS)
 PY
 # The drill floor: nothing under 0.30 mm, PCBWay's standard tier.

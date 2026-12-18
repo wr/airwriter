@@ -4,7 +4,7 @@ Designator,Comment,Footprint,LCSC,Qty,Note
 "C3,C5,C9,C10,C11,C12,C13,C14,C16,C17,C29,C46,C68",100n,Capacitor_SMD:C_0603_1608Metric,C14663,13,
 C6,1u,Capacitor_SMD:C_0603_1608Metric,C15849,1,
 C67,1u,Capacitor_SMD:C_0805_2012Metric,C28323,1,
-D3,green PWR,airwriter:LED_D3.0mm_Spacer_H8mm,C20613324,1,"THT: 3 mm flat-top green on a HIWA LED4*8 nylon spacer (LCSC C92326) under the body, lens up"
+D3,green PWR,airwriter:LED_D3.0mm_Spacer_H8mm,C20613324,1,"THT: 3 mm flat-top green on two stacked HIWA nylon spacers, 5 mm + 3 mm (LCSC C92323 + C92325), under the body, lens up"
 D26,SK6812MINI-012,LED_SMD:LED_SK6812MINI_PLCC4_3.5x3.5mm_P1.75mm,C2886570,1,
 J1,USB-C 5V in,Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12,C165948,1,"Solder all 4 shell legs (plated slots, no paste) fully after reflow, as through-hole joints"
 "R1,R2",5.1k,Resistor_SMD:R_0603_1608Metric,C23186,2,
@@ -26,4 +26,5 @@ U3,SP3232EBEN-L/TR,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,C6852,1,
 U4,AP7361C-33E,Package_TO_SOT_SMD:SOT-223-3_TabPin2,C500795,1,
 U5,USBLC6-2SC6,Package_TO_SOT_SMD:SOT-23-6,C7519,1,
 U9,SN74LV1T125DCKR,Package_TO_SOT_SMD:SOT-353_SC-70-5,C75925,1,
-D3 (spacer),"LED4*8 nylon LED spacer, 4 mm x 8 mm",-,C92326,1,"Under D3: LED leads through the spacer bore, LED flange seated on it, lens up"
+"D3 (spacer, 5 mm)","LED4*5 nylon LED spacer, 4 mm x 5 mm",-,C92323,1,"Under D3, stacked with the 3 mm spacer, 8 mm in all: LED leads through both bores, LED flange seated on top, lens up"
+"D3 (spacer, 3 mm)","LEDS4*3 nylon LED spacer, 4 mm x 3 mm",-,C92325,1,"Under D3, stacked with the 5 mm spacer"

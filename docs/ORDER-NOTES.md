@@ -48,9 +48,9 @@ top side of the file. R33 is left off; its pads stay bare. Q1, Q2 (SOT-363) and 
    2 side posts and the centre ground tab.
 2. **U7 and U10 (PIC12F1840-I/SN, LCSC C39594) are placed BLANK, as LCSC ships them: do not
    program them.** The board programs them.
-3. **D3: through-hole 3 mm flat-top green LED (LCSC C20613324) standing on a HIWA LED4*8
-   nylon spacer (LCSC C92326):** leads through the spacer's bore, the LED's flange seated
-   on the spacer, lens up. Cathode (pad 1) toward R17, where the silk reads K;
+3. **D3: through-hole 3 mm flat-top green LED (LCSC C20613324) standing on two HIWA nylon
+   spacers stacked, 5 mm and 3 mm (LCSC C92323 and C92325), 8 mm in all:** leads through
+   both bores, the LED's flange seated on top, lens up. Cathode (pad 1) toward R17, where the silk reads K;
    the spacer hides the square pad.
    **SW1 (BZCN TSB001A3518A, LCSC C2888448):** its two plastic pegs go into the two 0.9 mm
    holes; the two bracket pads are soldered, on no net. The button faces the board's east
@@ -101,9 +101,9 @@ fitted.
 1. **J2 and J4 (mini-DIN-8): DO NOT ASSEMBLE, and keep all 22 of their holes free of
    solder.** They are fitted after delivery and are absent from the position file and the
    BOM. If the through-hole parts are wave or selectively soldered, mask J2's and J4's holes.
-2. **D3: through-hole 3 mm flat-top green LED (LCSC C20613324) standing on a HIWA LED4*8
-   nylon spacer (LCSC C92326):** leads through the spacer's bore, the LED's flange seated
-   on the spacer, lens up. Cathode (pad 1) toward R17, where the silk reads K;
+2. **D3: through-hole 3 mm flat-top green LED (LCSC C20613324) standing on two HIWA nylon
+   spacers stacked, 5 mm and 3 mm (LCSC C92323 and C92325), 8 mm in all:** leads through
+   both bores, the LED's flange seated on top, lens up. Cathode (pad 1) toward R17, where the silk reads K;
    the spacer hides the square pad.
    **SW1 (BZCN TSB001A3518A, LCSC C2888448):** its two plastic pegs go into the two 0.9 mm
    holes; the two bracket pads are soldered, on no net. The button faces the board's east
