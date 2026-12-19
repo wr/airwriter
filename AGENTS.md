@@ -75,8 +75,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   port, the seven models lpstyl covers (StyleWriter, II, 1200, Color 1500, 2200, 2400, 2500),
   are found by the plain question or named by the person, and print over AirPrint in colour
   with a colour cartridge. All seven are host-tested against a software StyleWriter; a Color
-  StyleWriter 2500 prints in colour, tested on board 1, the Color StyleWriter 1500 and 2200 are
-  confirmed too, and the other four are untested. On rev A
+  StyleWriter 2500 prints in colour, tested on board 1, the StyleWriter II and Color StyleWriter
+  1500 and 2200 are confirmed too, and the other three are untested. On rev A
   the others may need R9 fitted (`docs/hardware-rev-a.md`). A vintage Mac's own StyleWriter
   driver prints to them too (Ways in). A Personal LaserWriter 300 on the
   printer port is found by the clock it drives on HSKi and prints over AirPrint in gray, tested
