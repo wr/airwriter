@@ -21,12 +21,13 @@ current BOMs are `hardware/combined/fab/combined-assembly-bom.csv` (AirWriter) a
 
 ## Not at LCSC
 
-- **J2, J4: Kycon KMDGX-8S-BS, from Mouser** (Digi-Key is the backordered channel). **Wells
-  buys and solders them after delivery** (Wells, 2026-10-29): J2 on every board, J4 on the
-  full AirWriter only. Buy a few spares; it's a through-hole part you can damage. PCBWay
-  could fit them, but its instant quote (50 boards) put fitting J2, J4 and the PIC at $0.73 a
-  board on AirWriter and J2 at $0.26 on the LC, and the ~25% import duty on those parts'
-  value at about $1.63 and $0.63 more. Alternatives checked and rejected:
+- **J2, J4: Kycon KMDGX-8S-BS, from Mouser** (806-KMDGX-8S-BS; Digi-Key is the backordered
+  channel). LCSC lists it as C5780060, out of stock. **On AirWriter PCBWay buys both from
+  Mouser and fits them** (Wells, 2026-12-14, W-1281): on a batch of 100 that costs about
+  $165 more than Wells buying and fitting them, PCBWay's fitting and the ~45% import duty on
+  their value against Mouser's 25% tariff, and saves about 2,200 joints. **On the LC Wells
+  still buys and solders J2 after delivery** (Wells, 2026-10-29). Buy a few spares; it's a
+  through-hole part you can damage. Alternatives checked and rejected:
   - Kycon KMDGX-8S-AS: "Board Guide, Board Lock" push-pull variant, different mounting; Digi-Key
     doesn't list it as a substitute.
   - Adam Tech MDJ-008-FS: a genuine drop-in (all eight signals and the ±6.75 posts match), out

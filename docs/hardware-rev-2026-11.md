@@ -374,6 +374,7 @@ fit: its pins are in other corners and it is 1.95 mm tall.
   none), and the east wall is solid at SW1, where the reset jig's bore aims at the new button, 1.90 mm
   up. The lattice's clearances
   follow the new parts.
-- `make_fab.sh`: 153 placements on AirWriter's panel, 63 on the LC's main board alone, drill
-  floor 0.30 mm on both. Neither places J2 or J4: Wells fits them after delivery. U7 and U10
-  go on AirWriter only, blank.
+- `make_fab.sh`: 155 placements on AirWriter's panel, 63 on the LC's main board alone, drill
+  floor 0.30 mm on both. AirWriter's places J2 and J4 (W-1281) from a copy of the panel that
+  lets them into its position file; the board keeps both out, and Wells fits the LC's J2
+  after delivery. U7 and U10 go on AirWriter only, blank.
