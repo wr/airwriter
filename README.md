@@ -45,7 +45,7 @@ All this for a [birthday banner](https://bannerama.wells.ee/).
 
 The goal is to support every printer Apple made. So far, AirWriter has printed
 on an ImageWriter II (with and without the LocalTalk card), a Color StyleWriter
-2500, a Personal LaserWriter NTR and a Personal LaserWriter 300.
+1500, 2200 and 2500, a Personal LaserWriter NTR and a Personal LaserWriter 300.
 
 | [<img src="firmware/components/ipp_server/icons/icon-128.png" width="64" alt=""><br>ImageWriter](../../wiki/Supported-Printers#imagewriters) | [<img src="firmware/components/ipp_server/icons/sw2-128.png" width="64" alt=""><br>StyleWriter](../../wiki/Supported-Printers#stylewriters) | [<img src="firmware/components/ipp_server/icons/plw-128.png" width="64" alt=""><br>LaserWriter](../../wiki/Supported-Printers#laserwriters) |
 |:---:|:---:|:---:|

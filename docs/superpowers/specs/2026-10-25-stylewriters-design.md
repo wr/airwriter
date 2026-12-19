@@ -5,6 +5,11 @@
 `W-1102 QuickDraw LaserWriters on the printer port (Personal LaserWriter LS/300, Select 300)`.
 Reverses the StyleWriter cut in `2026-08-04-printer-support-scope-design.md`.
 
+**Amended 2026-12-18**: the Color StyleWriter 1500 and 2200 are confirmed, so the wiki's Supported
+Printers page lists both as **Yes** and their settings pages drop the not-confirmed line. The
+StyleWriter, II, 1200 and Color 2400 stay **Yes\***. Apple's Color SW 1500 driver printing through
+the adapter is still host-tested only.
+
 **Amended 2026-12-13** by `W-1280 Docs: the LS's and Select 300's 909 kHz clock, and rev A's
 U3 measured to 5 MHz`: rev A's U3 passes a Colour StyleWriter's fast clock, measured on board 1
 to 5 MHz through five Mac-to-printer cables (SPEC 2.4). How the board follows it is still
