@@ -184,6 +184,21 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - Where the system forces its own colours on the page (Windows' contrast themes), every theme
     has the browser's own checkbox, since the themes' boxes are drawn with backgrounds.
 
+- **2026-12-23, Computers, a mock-up** (`W-1299 Settings page: a Computers section that lists the
+  vintage computers AirWriter hears, with a picture of each`). In `tools/webui` only: no firmware
+  sends the list, and the pane stays hidden without one. See the `computers` states in the preview.
+  - A pane under Printers, laid out as Printers is: a row per computer with its picture, name,
+    model and link, a green light while it still answers, and how long ago it was last heard once
+    it doesn't. Rows stay until **Remove Computer…**.
+  - A name or model the computer gave can't be changed. Whatever it didn't give, the person sets
+    on its page: a computer on a serial cable (W-1241) gives neither.
+  - Printer Sharing's cards keep how many are connected, as a link to Computers; the names move
+    there, and the sidebar's count with them.
+  - `/api/state` would carry `computers`: `{"computers":[{id, name, model, kind, where, port, addr,
+    here, ago, named, known}]}`, and `POST /api/computers` take `{id, name}`, `{id, kind}` and
+    `{id, remove:true}`. `/computers` and `/computers/2` still need adding to `webui_paths.h`.
+  - The pictures (`tools/icon/computers`) are drawn for AirWriter, not Apple's icons.
+
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
   printing, with **Cancel**, then **Recent**, with **Clear** under it. Each row has a plain page
   icon and no light, since a row is a document and not a printer; the printer is in the small

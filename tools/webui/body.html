@@ -46,6 +46,7 @@
     <div class=brand><b id=brand>AirWriter</b></div>
     <div class=nav>
       <button data-go=printers type=button><span class="ic k"><svg><use href="#g-printer"/></svg></span><span class=l>Printers</span><span class=v id=v-printers></span></button>
+      <button data-go=computers type=button class=hide><span class="ic g"><svg><use href="#g-mac"/></svg></span><span class=l>Computers</span><span class=v id=v-computers></span></button>
       <button data-go=jobs type=button><span class="ic b"><svg><use href="#g-jobs"/></svg></span><span class=l>Print Jobs</span><span class=v id=v-jobs></span></button>
       <button data-go=sharing type=button><span class="ic y"><svg class=sign><use href="#g-share"/></svg></span><span class=l>Printer Sharing</span><span class=v id=v-sharing></span></button>
       <button data-go=wifi type=button><span class="ic c"><svg><use href="#g-wifi"/></svg></span><span class=l>Wi-Fi</span><span class=v id=v-wifi></span></button>
@@ -134,6 +135,35 @@
         <p class=say id=pd-clean-say></p>
         <p class=say id=prn-say></p>
         <div class=btnrow><button class=btn type=button data-dlg=d-cable id=pd-cable>Test Cable…</button><button class=btn type=button data-dlg=d-report id=pd-report>Report a Problem…</button><button class="btn danger" type=button id=pd-remove>Remove Printer…</button></div>
+      </div>
+    </section>
+
+    <!-- ── Computers ─────────────────────────────────────── -->
+    <!-- W-1299: every vintage computer AirWriter has heard, laid out as Printers is: a row
+         each, and a computer's detail in its place when it is opened. Hidden until the
+         board sends the list. -->
+    <section class=pane id=p-computers>
+      <div id=cp-home>
+        <div class=hero><span class="ic g"><svg><use href="#g-mac"/></svg></span>
+          <h2>Computers</h2></div>
+        <div class="box prlist" id=cp-list></div>
+      </div>
+      <div id=cp-detail class=hide>
+        <button class="btn back2" type=button id=cp-back>‹ Computers</button>
+        <div class=hero><span id=cd-ic></span>
+          <h2 id=cd-name></h2><p id=cd-label></p></div>
+        <div class=box>
+          <div class=row><span class=txt>Status</span><span class=val><i class=lamp id=cd-lamp></i><span id=cd-state></span></span></div>
+          <div class=row><span class=txt>Connection</span><span class=val id=cd-where></span></div>
+          <div class=row id=cd-addr-row><span class=txt>Address</span><span class="val mono" id=cd-addr></span></div>
+        </div>
+        <!-- only what the computer didn't give itself -->
+        <div class=box id=cd-set>
+          <div class=row id=cd-name-row><span class=txt>Name</span><input class="fld short" id=cname autocomplete=off spellcheck=false maxlength=32 aria-label=Name></div>
+          <div class=row id=cd-kind-row><span class=txt>Model</span><select class=pop id=ckind aria-label=Model></select></div>
+        </div>
+        <p class=say id=cd-say></p>
+        <div class=btnrow><button class="btn danger" type=button data-dlg=d-cpremove>Remove Computer…</button></div>
       </div>
     </section>
 
@@ -311,6 +341,12 @@
   <b>Remove <span id=rm-name></span>?</b>
   <p>It disappears from your phones and computers. If it’s still connected, it comes back.</p>
   <div class=btnrow><button class=btn type=button data-close>Cancel</button><button class="btn danger primary" type=button id=rm-go>Remove</button></div>
+</div></dialog>
+
+<dialog id=d-cpremove><div class=dlg>
+  <b>Remove <span id=cr-name></span>?</b>
+  <p>If it’s still connected, it comes back.</p>
+  <div class=btnrow><button class=btn type=button data-close>Cancel</button><button class="btn danger primary" type=button id=cr-go>Remove</button></div>
 </div></dialog>
 
 <dialog id=d-add><div class=dlg>

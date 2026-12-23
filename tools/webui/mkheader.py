@@ -79,13 +79,14 @@ def favicon(body):
             % base64.b64encode(svg.encode()).decode())
 
 def icons_js():
-    """Every printer's icon, by the name /api/printers gives it (pr_icon), as its
-    own 32 px grid: the rows and the printer's page draw whole multiples of it."""
+    """Every printer's icon, by the name /api/printers gives it (pr_icon), and every
+    computer's picture, by its kind (W-1299), as its own 32 px grid: the rows and the
+    detail pages draw whole multiples of it."""
     spec = importlib.util.spec_from_file_location("mkicons", MKICONS)
     mkicons = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mkicons)
     uris = {name: "data:image/png;base64," + base64.b64encode(mkicons.png(grid, 32, palette)).decode()
-            for name, grid, palette in mkicons.icons()}
+            for name, grid, palette in [*mkicons.icons(), *mkicons.computers()]}
     return "const ICONS=%s;\n" % json.dumps(uris, separators=(",", ":"))
 
 def png_uri(path):

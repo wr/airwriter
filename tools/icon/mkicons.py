@@ -3,7 +3,8 @@
 """Builds the printer-icons PNGs in firmware/components/ipp_server/icons/.
 
 Each icon is a pixel grid, one character per pixel ('.' is transparent). All of
-them are Apple's and are not covered by this repository's licences (LICENSE.md).
+them are Apple's and are not covered by this repository's licences (LICENSE.md),
+except computers/, the settings page's own pictures of computers.
 
 imagewriter.txt is Apple's colour ImageWriter icon, redrawn pixel for pixel.
 stylewriter.txt is the Color StyleWriter 2500's Chooser icon, written by
@@ -104,6 +105,16 @@ def icons():
     yield "stylewriter", canvas("stylewriter.txt", STYLEWRITER_PALETTE), STYLEWRITER_PALETTE
     for path in sorted((HERE / "apple").glob("*.txt")):
         grid = canvas(f"apple/{path.name}", APPLE_PALETTE)
+        used = {c for row in grid for c in row} - {"."}
+        yield path.stem, grid, {k: APPLE_PALETTE[k] for k in used}
+
+
+def computers():
+    """The settings page's pictures of computers (W-1299), as icons() gives a printer's. Drawn
+    here in the system palette, not Apple's icons, and never sent over IPP, so main() leaves
+    them out."""
+    for path in sorted((HERE / "computers").glob("*.txt")):
+        grid = canvas(f"computers/{path.name}", APPLE_PALETTE)
         used = {c for row in grid for c in row} - {"."}
         yield path.stem, grid, {k: APPLE_PALETTE[k] for k in used}
 

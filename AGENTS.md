@@ -414,7 +414,8 @@ tools/webui/          settings page sources; mkheader.py generates firmware's we
 tools/chart/          the ImageWriter's print chart: chart.py makes it, measure.py reads a scan,
                       curves.py writes ripjob/ribbon_tone.h and black.py ripjob/ribbon_black.h
                       from the measurements
-tools/icon/           the printer icons as pixel grids (apple/, one per Apple icon); mkicons.py writes
+tools/icon/           the printer icons as pixel grids (apple/, one per Apple icon), and computers/,
+                      the settings page's pictures of computers (W-1299); mkicons.py writes
                       ipp_server/icons/*.png, and a new set also goes in ipp_icons.h and that
                       component's CMakeLists.txt
 tools/iwview/         iwview.py draws any ImageWriter stream (test page, a LocalTalk capture) as paper

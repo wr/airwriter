@@ -15,8 +15,8 @@ printer's detail, without the query so that the page's own reloads keep it. In s
 "..."} for a refusal, {"_drop": true} for no answer at all, "_headers": [[name, value]] to add
 headers, {"_delay": s} to
 answer late, and "_first": n to apply only to the first n asks. /api/state, the page's one
-poll, is put together from the state's /api/status, /api/printers, /api/lt, /api/et and
-/api/update as the board does: a refusal is null, a dropped part drops the whole answer. A state's
+poll, is put together from the state's /api/status, /api/printers, /api/lt, /api/et,
+/api/update, /api/jobs and /api/computers as the board does: a refusal is null, a dropped part drops the whole answer. A state's
 "_down_after": s stops answering s seconds after the page loads, as a board
 unplugged mid-poll. A POST's "_then" is the state the board comes back in
 after "_down" seconds of restarting.
@@ -28,8 +28,8 @@ sys.path.insert(0, str(HERE))
 import mkheader  # noqa: E402
 
 STATES = HERE / "states.json"
-PAGES = re.compile(r"/|/printers(/\d+)?|/jobs|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
-clock = {"loaded": 0.0, "down_until": 0.0, "override": None, "seen": {}}
+PAGES = re.compile(r"/|/printers(/\d+)?|/computers(/\d+)?|/jobs|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h, and /computers
+clock = {"loaded": 0.0, "down_until": 0.0, "override": None, "seen": {}, "computers": None}
 
 # W-1156: a state with "_signin": {"label": true|false} answers every /api/
 # ask but the sign-in's own with 401 until the page signs in, with this
@@ -145,6 +145,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if name is not None:            # a fresh start in that state, at the same page
                 clock["override"] = None    # so the page's own reloads keep it
                 clock["down_until"] = 0.0
+                clock["computers"] = None
                 self.send_response(302)
                 self.send_header("Location", url.path)
                 self.send_header("Set-Cookie", "state=%s; Path=/" % urllib.parse.quote(name))
@@ -179,6 +180,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.auth(method, url.path, body if method == "POST" else "")
         if key == "GET /api/state" and key not in resp:
             return self.state_answer(resp)
+        if key == "POST /api/computers" and "GET /api/computers" in resp:
+            return self.computers_post(resp, body)
         r = self.pick(resp, key)
         if r is None and url.path.startswith("/api/auth/"):
             return self.auth(method, url.path, body if method == "POST" else "")
@@ -203,8 +206,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(code, json.dumps(body, ensure_ascii=False), headers=hdrs)
         return self.send(200, json.dumps(r, ensure_ascii=False))
 
+    def computers_post(self, resp, body):
+        """W-1299: names a computer, sets its kind or removes it, until the next /?state=."""
+        r = clock["computers"] or copy.deepcopy(resp["GET /api/computers"])
+        b = json.loads(body)
+        if b.get("remove"):
+            r["computers"] = [c for c in r["computers"] if c["id"] != b["id"]]
+        for c in r["computers"]:
+            if c["id"] == b["id"]:
+                c.update({k: b[k] for k in ("name", "kind") if k in b})
+        clock["computers"] = r
+        return self.send(200, '{"ok":true}')
+
     def pick(self, resp, key):
         r = resp.get(key)
+        if key == "GET /api/computers" and clock["computers"]:
+            return clock["computers"]
         seen = clock["seen"][key] = clock["seen"].get(key, 0) + 1
         if isinstance(r, dict) and r.get("_first") and seen > r["_first"]:
             r = json.loads(STATES.read_text())["base"].get(key)
@@ -212,7 +229,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def state_answer(self, resp):
         parts = []
-        for name in ("status", "printers", "lt", "et", "update", "jobs"):
+        for name in ("status", "printers", "lt", "et", "update", "jobs", "computers"):
             r = self.pick(resp, "GET /api/" + name)
             if isinstance(r, dict) and r.get("_delay"):
                 time.sleep(r["_delay"])
