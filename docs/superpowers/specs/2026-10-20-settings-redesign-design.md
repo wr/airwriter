@@ -197,8 +197,8 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - `/api/state` would carry `computers`: `{"computers":[{id, name, model, kind, where, port, addr,
     here, ago, named, known}]}`, and `POST /api/computers` take `{id, name}`, `{id, kind}` and
     `{id, remove:true}`. `/computers` and `/computers/2` still need adding to `webui_paths.h`.
-  - The pictures are Apple's own, as the printers' are: the compact Mac, desktop Mac, PowerBook,
-    IIe and IIGS, from Apple's system software (`tools/icon/mkicons.py` names each file). No icon
+  - The pictures are Apple's own, as the printers' are: the compact, all-in-one, desktop
+    and tower Macs, PowerBook, IIe and IIGS, from Apple's system software (`tools/icon/mkicons.py` names each file). No icon
     of a IIc turned up, so it shares the IIe's; Basilisk II takes the desktop Mac's. Only the
     picture for an unknown computer is drawn.
 

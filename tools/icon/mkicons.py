@@ -7,11 +7,13 @@ them are Apple's and are not covered by this repository's licences (LICENSE.md),
 except computers/computer.txt, which is drawn for AirWriter. The others in computers/, the
 settings page's pictures of computers, are from Apple's system software:
 
-    mac-compact   cicn -20020, Mac OS 8.1's System file
-    mac-modular   icl8 -16611, System Enabler 065 (the LC 475)
-    powerbook     icl8 -20024, PowerBook 5300 Enabler
-    apple-iie     ICN# 301, the Apple IIe Card's IIe Startup
-    apple-iigs    the General control panel, Apple IIGS System Software 5.0.4
+    mac-compact     cicn -20020, Mac OS 8.1's System file
+    mac-modular     icl8 -16611, System Enabler 065 (the LC 475)
+    mac-all-in-one  icl8 -16568, System Enabler 065 (the LC 575)
+    mac-tower       icl8 -16456, Workgroup Server Enabler
+    powerbook       icl8 -20024, PowerBook 5300 Enabler
+    apple-iie       ICN# 301, the Apple IIe Card's IIe Startup
+    apple-iigs      the General control panel, Apple IIGS System Software 5.0.4
 
 imagewriter.txt is Apple's colour ImageWriter icon, redrawn pixel for pixel.
 stylewriter.txt is the Color StyleWriter 2500's Chooser icon, written by

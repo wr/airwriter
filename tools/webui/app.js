@@ -902,7 +902,8 @@ setTimeout(()=>document.body.classList.add('ready'),1500);
    its link gave, and `named` a name it gave: whatever is missing the person sets. No firmware
    sends the list yet, and without one the pane stays hidden. */
 let CP=null, cpSel=null;
-const KINDS={'mac-compact':'Compact Mac','mac-modular':'Desktop Mac',powerbook:'PowerBook','apple-iigs':'Apple IIGS',
+const KINDS={'mac-compact':'Compact Mac','mac-all-in-one':'All-in-One Mac','mac-modular':'Desktop Mac',
+  'mac-tower':'Tower Mac',powerbook:'PowerBook','apple-iigs':'Apple IIGS',
   'apple-iie':'Apple IIe','apple-iic':'Apple IIc',computer:'Other'};
 const EMU={basilisk:['mac-modular','Basilisk II'],'infinite-mac':['infinite-mac','Infinite Mac']};
 ICONS['apple-iic']=ICONS['apple-iie']; // Apple drew no IIc
