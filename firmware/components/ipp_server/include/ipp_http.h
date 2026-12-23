@@ -26,6 +26,7 @@ typedef struct {
     int  chunked;
     int  expect_continue;
     int  keep_alive;
+    char agent[80];        // User-Agent, cut to fit
 } hreq_t;
 
 int hreq_read(hrb_t *r, hreq_t *out);

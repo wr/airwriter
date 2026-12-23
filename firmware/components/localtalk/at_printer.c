@@ -26,6 +26,30 @@ static const at_relay_t  *s_relay;
 
 void              at_relay_set(const at_relay_t *r) { s_relay = r; }
 const at_relay_t *at_relay(void) { return s_relay; }
+
+static uint8_t      s_mac[AT_LINK_N][NBP_NAME_MAX + 1];
+static portMUX_TYPE s_mac_mux = portMUX_INITIALIZER_UNLOCKED;
+
+void at_mac_note(int link, const uint8_t *name)
+{
+    if (link < 0 || link >= AT_LINK_N) return;
+    size_t n = name && name[0] <= NBP_NAME_MAX ? name[0] : 0;
+    portENTER_CRITICAL(&s_mac_mux);
+    s_mac[link][0] = (uint8_t)n;
+    if (n) memcpy(&s_mac[link][1], name + 1, n);
+    portEXIT_CRITICAL(&s_mac_mux);
+}
+
+void at_mac_name(int link, char *out, size_t cap)
+{
+    uint8_t p[NBP_NAME_MAX + 1] = { 0 };
+    if (link >= 0 && link < AT_LINK_N) {
+        portENTER_CRITICAL(&s_mac_mux);
+        memcpy(p, s_mac[link], sizeof p);
+        portEXIT_CRITICAL(&s_mac_mux);
+    }
+    nbp_utf8(out, cap, p);
+}
 static int          s_inited;
 static StreamBufferHandle_t s_spool;
 static TaskHandle_t s_print_task;

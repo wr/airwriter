@@ -921,6 +921,16 @@ int printers_port_shared(int k)
     return on;
 }
 
+int printers_port_record(int k)
+{
+    if (!s_started) return 0;
+    lock();
+    const pr_rec_t *p = pr_port_current(s_l, k);
+    int id = p ? p->id : 0;
+    unlock();
+    return id;
+}
+
 pr_model_t printers_port_model(int k)     // socket k's ImageWriter's, else PR_MODEL_NONE
 {
     if (!s_started) return PR_MODEL_NONE;

@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE))
 import mkheader  # noqa: E402
 
 STATES = HERE / "states.json"
-PAGES = re.compile(r"/|/printers(/\d+)?|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
+PAGES = re.compile(r"/|/printers(/\d+)?|/jobs|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
 clock = {"loaded": 0.0, "down_until": 0.0, "override": None, "seen": {}}
 
 # W-1156: a state with "_signin": {"label": true|false} answers every /api/
@@ -212,7 +212,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def state_answer(self, resp):
         parts = []
-        for name in ("status", "printers", "lt", "et", "update"):
+        for name in ("status", "printers", "lt", "et", "update", "jobs"):
             r = self.pick(resp, "GET /api/" + name)
             if isinstance(r, dict) and r.get("_delay"):
                 time.sleep(r["_delay"])

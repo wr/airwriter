@@ -699,7 +699,7 @@ async function logDownload(btn,sayId){
 
 /* One pane at a time; on a phone the sidebar is the first screen and a pane
    slides over it. The pane is in the address, so a reload stays put. */
-const PANES=['printers','sharing','wifi','about','setup'];
+const PANES=['printers','jobs','sharing','wifi','about','setup'];
 // AirPrint and AppleTalk were panes of their own: a link saved then opens Printer Sharing
 const OLD_PANES={airprint:'sharing',appletalk:'sharing'};
 const phone=()=>matchMedia('(max-width:760px)').matches;
@@ -840,6 +840,7 @@ function draw(s){
   }
   atDraw();
   prDraw();
+  jbDraw();
   finDraw();
 }
 /* g-wifi's arcs, inner first, one by one so each can light */
@@ -870,6 +871,7 @@ async function refresh(){
   if(s&&s.status){
     misses=0; stale=false; if(lost) setLost(false);
     if(s.printers) PR=s.printers;
+    JB=s.jobs||null;
     if(s.lt||s.et){ LT=s.lt; ET=s.et; }       // neither: keep what they last said
     draw(s.status);
     if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
@@ -886,6 +888,43 @@ refresh();
 // in front again: what is open is up to 30 s old, and its status line wasn't asked for
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-askedAt>1000) refresh(); });
 setTimeout(()=>document.body.classList.add('ready'),1500);
+
+/* ── print jobs ────────────────────────────────────────────────────── */
+/* The job printing and the last twenty (/api/state's jobs), kept until AirWriter restarts. `ago`
+   is seconds since the job ended and `from` who sent it. The board has no clock, so the date a
+   job ended is worked out from the browser's. */
+let JB=null;
+/* why a job failed, as main.c's jobs_ended names it */
+const JOB_WHY={paper:'Out of paper',jam:'Paper jam',cartridge:'Check the cartridge',cover:'Cover open',
+  offline:'Printer offline','cut-short':'Interrupted',error:'Printer error'};
+const JOB_END={done:'Printed',canceled:'Canceled',failed:'Failed'};
+const jbWhen=s=>new Date(Date.now()-s*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+function jbRow(j,right,stuck){
+  const p=prById(j.printer)||{name:j.printer_name||''};
+  const bits=[j.from?j.from+' to '+p.name:p.name,stuck||JOB_WHY[j.why]||(!('ago' in j)?j.pages&&'Page '+j.pages:j.pages&&plural(j.pages,'page','pages'))];
+  return '<div class="row prow"><svg class=doc><use href="#g-jobs"/></svg><span class=txt>'+esc(j.name||'Untitled')
+    +'<small>'+bits.filter(Boolean).map(b=>'<span>'+esc(b)+'</span>').join(' · ')+'</small></span>'+right+'</div>';
+}
+function jbDraw(){
+  document.querySelector('.nav [data-go=jobs]').classList.toggle('hide',!JB||setup);
+  if(!JB||!PR) return;
+  const now=JB.now, p=now&&prById(now.printer);
+  const stuck=p&&p.state==='attention'?cap(stWords(p)[1].replace('Needs attention: ','')):'';
+  const put=(id,h)=>{ if($(id)._h!==h){ $(id)._h=h; $(id).innerHTML=h; } };
+  $('v-jobs').textContent=now?stuck?'Needs attention':now.pages?'Page '+now.pages:'Printing':'';
+  $('jb-now-g').classList.toggle('hide',!now);
+  $('jb-now-h').textContent=stuck?'Paused':'Printing';
+  put('jb-now',now?jbRow(now,'<button class=btn type=button data-cancel='+now.id+(now.state==='canceling'?' disabled>Canceling…':'>Cancel')+'</button>',stuck):'');
+  put('jb-list',JB.recent.length?JB.recent.map(j=>jbRow(j,'<span class="jbend'+(j.state==='failed'?' bad':'')+'">'
+    +JOB_END[j.state]+'<small title="'+esc(jbWhen(j.ago))+'">'+ago(j.ago)+'</small></span>')).join(''):'<p class=empty>No print jobs yet.</p>');
+  $('jb-keys').classList.toggle('hide',!JB.recent.length);
+}
+async function jbPost(body){
+  const r=await postJSON('/api/jobs',body);
+  say('jb-say',r.error||'',!!r.error); refresh();
+}
+$('jb-now').onclick=e=>{ const b=e.target.closest('[data-cancel]'); if(b){ b.disabled=true; jbPost({cancel:+b.dataset.cancel}); } };
+$('jb-clear').onclick=()=>jbPost({clear:true});
 
 /* ── printers ──────────────────────────────────────────────────────── */
 /* W-1088: every printer AirWriter has (/api/printers): notices first, one row

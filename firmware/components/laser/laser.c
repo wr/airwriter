@@ -1530,6 +1530,12 @@ int laser_saved(laser_saved_t *out)
     return share ? 0 : -1;
 }
 
+void laser_relay_job(int *link, int *id)
+{
+    *link = s_big->relay.link;
+    *id = s_big->relay.to;
+}
+
 int laser_relay_last(int *id, int *answered, int *gone)
 {
     if (id) *id = s_big->relay.to;

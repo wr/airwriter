@@ -227,6 +227,11 @@ body:not(.ready) .sw span,body:not(.ready) .sw span:after{transition:none}
 .row small.mono{font-family:var(--mono);font-weight:400;color:var(--fg2)}
 .prow.off{opacity:.55} .prow.off .chev{visibility:hidden}  /* the lamp lines up with the rows above */
 .prow .chev,#log-row .chev{color:var(--fg3);font-size:20px;line-height:1;margin-left:-4px}
+.prow .doc{flex:0 0 auto;width:26px;height:26px;color:var(--fg3)}
+.row .txt small>span{display:inline-block}
+.jbend{flex:0 0 auto;text-align:right;color:var(--fg2)}
+.jbend.bad{color:var(--lamp-r)}
+.jbend small{display:block;color:var(--fg2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
 .empty{margin:0;padding:14px;color:var(--fg2);font-size:var(--t-small)}
 /* a notice asks something: the caution mark, its words, its keys under them */
 .note{padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;align-items:start}

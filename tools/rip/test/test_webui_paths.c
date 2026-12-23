@@ -6,7 +6,7 @@
 int main(void)
 {
     static const char *const pages[] = {
-        "/printers", "/sharing", "/airprint", "/appletalk", "/wifi", "/about", "/about/log", "/setup",
+        "/printers", "/jobs", "/sharing", "/airprint", "/appletalk", "/wifi", "/about", "/about/log", "/setup",
         "/printers/0", "/printers/12", "/about?x=1", "/printers/2?x=1",
     };
     for (size_t i = 0; i < sizeof pages / sizeof pages[0]; i++)

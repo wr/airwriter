@@ -870,6 +870,8 @@ const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node)
     return seen_name(n, seen_find(n, net, node));
 }
 
+const uint8_t *lt_node_rx_name(const lt_node_t *n) { return lt_node_name(n, n->rx_net, n->rx_node); }
+
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node)
 {
     return seen_printer(n, seen_find(n, net, node));
@@ -958,6 +960,8 @@ void lt_node_rx(lt_node_t *n, const uint8_t *f, size_t len, uint64_t now)
         if (n->link == LT_LINK_ELAP && type == LLAP_LONG && len >= LLAP_HDR + DDP_LONG_HDR)
             net = (uint16_t)(f[LLAP_HDR + 6] << 8 | f[LLAP_HDR + 7]);
         seen_note(n, net, src, now);
+        n->rx_net = net;
+        n->rx_node = src;
     }
 
     if (n->phase == LT_ACQUIRING) {

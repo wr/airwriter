@@ -2857,6 +2857,41 @@ checkbox in the preview at both widths and schemes. Both builds and both stack c
 internal RAM at their peak and left 107 KB free. Not yet on a board: the report itself, a job
 that starts during it, and the deployed server.
 
+### 3.22 Print Jobs
+
+The settings page's **Print Jobs** lists the job printing now and the last 20, across every
+printer and every way in. The `jobs` component keeps them: `jobs_core.c`, pure and host-tested
+(`test_jobs.c`), and `jobs.c`, which holds them in PSRAM under a mutex.
+
+- **A job** has the document's name, who sent it, its printer (the record and its name then),
+  the pages printed, and how it ended (CUPS's job number in front of the name is dropped): printed, canceled or failed, with the reason
+  `stats_why_of` finds (§3.21). It starts where each job path starts in main.c and ends in
+  `stats_port` or `stats_laser`, so each ends once. A test page is a job named "Test page". A
+  Mac that opens and closes without printing leaves nothing. A relayed connection is one job.
+- **Who sent it.** For AirPrint, the kind of device in the request's `User-Agent`, and a
+  computer's `requesting-user-name`: "Mac (anna)". Apple's PrintKit names itself the same on an
+  iPhone, an iPad and a Mac, so it is a Mac's when the job has an account name and "iOS
+  device" when it has none (seen on board 1, 2026-12-23). For a vintage Mac, its Macintosh name
+  when it has given one over NBP, else its way in. Its document's name never reaches the board,
+  so the page says Untitled.
+- **Privacy.** The names are people's. They stay in RAM, so a restart empties the list, and
+  never reach the log, the statistics or flash. The log names an AirPrint job's `User-Agent`
+  only.
+- **Time.** The board has no clock: `ago` is seconds since a job ended, and the page works out
+  the date from the browser's clock and shows it on hover.
+
+`GET /api/jobs`, also `jobs` in `/api/state`: `{"now":{..}|null,"recent":[..]}`, newest first,
+each `{"id","printer","printer_name","name","from","pages","state"}`, with `ago` once it has
+ended and `why` for a failure. `now`'s `state` is `printing` or `canceling`. `POST /api/jobs`
+`{"cancel":id}` stops that job as a tap of the test button does, and answers 409 when it is not
+the one printing; `{"clear":true}` drops the past ones. There is no queue: AirWriter prints one
+job at a time, and a sender that hears busy keeps its job and asks again (§3.4).
+
+**Checked** on board 1, 2026-12-23, over AirPrint: jobs printed from an iPhone and a Mac to a
+Color StyleWriter 2500 on the printer port and an ImageWriter on AppleTalk, jobs canceled from
+the page, a stale cancel refused, Clear. Not yet on a board: a vintage Mac's job, a
+LaserWriter's, a failed one.
+
 ---
 
 ## 4. Unverified assumptions

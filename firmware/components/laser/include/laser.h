@@ -106,6 +106,8 @@ int       laser_relay_stop(void);
 // went to in *id, the jobs it carried (each ended by the Mac or cut), how many of them the
 // printer answered, and in *gone whether the last was cut by its Mac vanishing.
 int       laser_relay_last(int *id, int *answered, int *gone);
+// The Mac's link (at_link_t) and the record of the job the relay callback's start is for.
+void      laser_relay_job(int *link, int *id);
 // W-1141: the job in progress has had a PostScript error back from the printer, which then
 // reads the rest of the job and throws it away: its pages from here on do not print. Any task.
 int       laser_job_ps_error(void);

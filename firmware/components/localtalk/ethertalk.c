@@ -164,7 +164,13 @@ static const at_relay_t *relay_conn(et_side_t *s)
     return lt_node_pap_reg(&s->link.node) ? at_relay() : NULL;
 }
 
-static int op_begin(void *ctx) { return at_job_begin(&((et_side_t *)ctx)->owner); }
+static void op_asks(void *ctx)
+{
+    et_side_t *s = ctx;
+    at_mac_note((int)s->owner.link, lt_node_rx_name(&s->link.node));
+}
+
+static int op_begin(void *ctx) { op_asks(ctx); return at_job_begin(&((et_side_t *)ctx)->owner); }
 static void op_data(void *ctx, const uint8_t *d, size_t n)
 {
     const at_relay_t *r = relay_conn(ctx);
@@ -185,6 +191,7 @@ static void op_end(void *ctx, int normal)
 static int op_pap_open(void *ctx, int reg, uint64_t now)
 {
     et_side_t *s = ctx;
+    op_asks(ctx);
     return at_relay() ? at_relay()->open((int)s->owner.link, &s->link.node, reg, now) : 1;
 }
 static size_t op_reg_status(void *ctx, int reg, uint8_t *pstr, size_t cap)
@@ -258,7 +265,7 @@ static void swa_put(et_side_t *s, int fresh)
 {
     const lt_offers_t *o = s->offers;
     if (!s->swa && o && o->n_swa) {
-        s->swa_owner = (at_swa_owner_t){ s->owner.link, s, swa_send, op_log, swa_halt };
+        s->swa_owner = (at_swa_owner_t){ s->owner.link, s, swa_send, op_log, swa_halt, op_asks };
         s->swa = at_swa_make(&s->swa_owner, esp_random());
         fresh = 1;
     }

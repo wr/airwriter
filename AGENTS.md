@@ -136,11 +136,12 @@ Where things are (`firmware/components/` unless a path is given):
 | Settings page | `webui`; sources in `tools/webui` | settings-redesign design |
 | Password and sign-in, the bench | `auth`, `webui_auth.c`; `tools/bench` | SPEC §3.20, setup-password design |
 | Statistics: the counts, the daily report, its server | `stats`; `fw_update` sends it (`FWU_STATS`); `stats-worker/` | SPEC §3.21, statistics design |
+| Print Jobs: the job printing, the last 20, who sent them, Cancel | `jobs`; main's `jobs_open*`, `jobs_ended`, `web_jobs_post` | SPEC §3.22 |
 | Rev 2026.11's sockets: each one's job, what's plugged in, the port sense | `ports` (`port_detect_core.c`); main's `psock_t` | SPEC §3.19, rev 2026.11 board design, port-sense design |
 
-The web UI and API are on port 80: `/api/state` (the page's one poll: status, printers, lt, et
-and update in one reply), `/api/status`, `/api/general` (settings), `/update` (OTA
-upload), `/api/update` (GitHub releases), `/api/printers`, `/api/lt`, `/api/et`, `/api/log`,
+The web UI and API are on port 80: `/api/state` (the page's one poll: status, printers, lt, et,
+update and jobs in one reply), `/api/status`, `/api/general` (settings), `/update` (OTA
+upload), `/api/update` (GitHub releases), `/api/printers`, `/api/jobs`, `/api/lt`, `/api/et`, `/api/log`,
 `/api/laser`, `/api/cable`, `/api/test`, `/api/restart`, `/api/erase`, `/api/localtalk/flash`,
 `/api/lt/job` and `/api/sw/job` (the last vintage Mac's job as captured, an ImageWriter's or a
 StyleWriter's, whichever came last),

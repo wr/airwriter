@@ -73,6 +73,13 @@ typedef struct {
 void              at_relay_set(const at_relay_t *r);
 const at_relay_t *at_relay(void);
 
+// The Mac now asking `link` for a job, by its Macintosh name (Pascal, MacRoman; NULL for one
+// with none): noted on the link's task before the job's begin, and read as the job starts, in
+// UTF-8, "" for none. A person's name for their Mac: for the settings page, never logged.
+#define AT_MAC_MAX 100
+void      at_mac_note(int link, const uint8_t *name);
+void      at_mac_name(int link, char *out, size_t cap);
+
 // Once; later calls keep the first printer.
 esp_err_t at_printer_init(const localtalk_printer_t *p);
 // The node ops' job_* for a link's node, from that link's task.
