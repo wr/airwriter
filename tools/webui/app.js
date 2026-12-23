@@ -904,7 +904,8 @@ setTimeout(()=>document.body.classList.add('ready'),1500);
 let CP=null, cpSel=null;
 const KINDS={'mac-compact':'Compact Mac','mac-modular':'Desktop Mac',powerbook:'PowerBook','apple-iigs':'Apple IIGS',
   'apple-iie':'Apple IIe','apple-iic':'Apple IIc',computer:'Other'};
-const EMU={basilisk:['mac-emulated','Basilisk II'],'infinite-mac':['infinite-mac','Infinite Mac']};
+const EMU={basilisk:['mac-modular','Basilisk II'],'infinite-mac':['infinite-mac','Infinite Mac']};
+ICONS['apple-iic']=ICONS['apple-iie']; // Apple drew no IIc
 ICONS['infinite-mac']=document.querySelector('#c-zone img').src;
 $('ckind').append(new Option('Choose…',''),...Object.entries(KINDS).map(([k,n])=>new Option(n,k)));
 $('ckind').options[0].disabled=$('ckind').options[0].hidden=true;
