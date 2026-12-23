@@ -116,6 +116,7 @@ static int t_begin(void *ctx, uint8_t id)
 {
     const at_swa_owner_t *o = ctx;
     if (!s_inited || s_active) return 1;
+    if (o->asks) o->asks(o->ctx);
     if (s_port.claim(s_port.ctx, o->link, id)) return 1;
     // The job lock is ours from here, so no other link is past this line.
     if (!s_mem) {

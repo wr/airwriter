@@ -277,6 +277,7 @@ typedef struct {
     uint32_t   candidates;     // IDs tried, including the current one
     uint64_t   enq_at;
     uint16_t   net;            // from RTMP; 0 until a router speaks
+    uint16_t   rx_net;         // who sent the frame lt_node_rx is on (and rx_node)
     uint32_t   rng;
     uint16_t   tid;            // next ATP TID for our requests
     lt_xo_t    xo[LT_XO_SLOTS];
@@ -300,6 +301,7 @@ typedef struct {
     uint8_t    name_id;
     uint64_t   echo_at;        // when lt_node_echo last asked
     uint8_t    link;           // LT_LINK_*
+    uint8_t    rx_node;
     uint32_t   idle_hold_ms;
     uint8_t    router_logged;  // ELAP: a router has been noted once
     // W-1082: answer as the ImageWriter (NBP for obj:type, PAP on the SLS)
@@ -344,6 +346,8 @@ int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It
 // points into the node's table: valid until the node next changes.
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);
+// That of whoever sent the frame lt_node_rx is handling: the Mac a job op is about.
+const uint8_t *lt_node_rx_name(const lt_node_t *n);
 
 // W-1082, the laser printers design's "AppleTalk roles": a link runs when
 // the ImageWriter or a LaserWriter needs it, and answers as the ImageWriter

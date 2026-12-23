@@ -45,6 +45,10 @@ typedef struct {
     // The job's number, for the log, which never holds the document's name (W-1136). Set
     // by ipp_server before a sink's begin.
     int32_t job_id;
+    // Who sent it, for the settings page's Print Jobs: the client's User-Agent and its
+    // requesting-user-name, "" for neither. Set by ipp_server before a sink's begin and
+    // valid for the call. The user is a person's name: never logged.
+    const char *agent, *user;
 } ipp_job_opts_t;
 
 typedef struct {

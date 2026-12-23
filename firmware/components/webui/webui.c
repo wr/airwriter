@@ -7,6 +7,7 @@
 #include "fw_update.h"
 #include "memdiag.h"
 #include "logbook.h"
+#include "jobs.h"
 
 #include <string.h>
 #include <limits.h>
@@ -130,9 +131,10 @@ static char *psram_buf(char **p, size_t n)
     return *p;
 }
 
-// Each JSON route's answer, written into the room it is given. The page asks for all five at
+// Each JSON route's answer, written into the room it is given. The page asks for all six at
 // once (/api/state); each still has its own route for curl.
 enum { STATUS_JSON = 2048, PRINTERS_JSON = 6144, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
+// And jobs.h's JOBS_JSON_MAX, for the sixth.
 
 static void status_fill(char *b, size_t n)
 {
@@ -146,6 +148,7 @@ static void printers_fill(char *b, size_t n) { if (s_cfg.printers_json) s_cfg.pr
 static void lt_fill(char *b, size_t n) { if (s_cfg.lt_json) s_cfg.lt_json(s_cfg.ctx, b, n); }  // W-1186: a row a port
 static void et_fill(char *b, size_t n) { if (s_cfg.et_json) s_cfg.et_json(s_cfg.ctx, b, n); }
 static void update_fill(char *b, size_t n) { fw_update_json(b, n); }
+static void jobs_fill(char *b, size_t n) { jobs_web_json(b, n); }
 
 static esp_err_t json_send(httpd_req_t *req, char **buf, size_t n, void (*fill)(char *, size_t))
 {
@@ -162,7 +165,7 @@ static esp_err_t status_get(httpd_req_t *req)
     return json_send(req, &buf, STATUS_JSON, status_fill);
 }
 
-// The page's one ask, every 4 s: {"status", "printers", "lt", "et", "update"}, each as its
+// The page's one ask, every 4 s: {"status", "printers", "lt", "et", "update", "jobs"}, each as its
 // route answers, or null where this board has none (no EtherTalk on the setup network). One
 // buffer for the whole reply, sent in one piece.
 static esp_err_t state_get(httpd_req_t *req)
@@ -173,8 +176,10 @@ static esp_err_t state_get(httpd_req_t *req)
         { ",\"lt\":",        LT_JSON,       lt_fill },
         { ",\"et\":",        ET_JSON,       et_fill },
         { ",\"update\":",    UPDATE_JSON,   update_fill },
+        { ",\"jobs\":",      JOBS_JSON_MAX, jobs_fill },
     };
-    enum { STATE_JSON = STATUS_JSON + PRINTERS_JSON + LT_JSON + ET_JSON + UPDATE_JSON + 64 };
+    enum { STATE_JSON = STATUS_JSON + PRINTERS_JSON + LT_JSON + ET_JSON + UPDATE_JSON +
+           JOBS_JSON_MAX + 80 };
     static char *buf;
     char *json = psram_buf(&buf, STATE_JSON), *p = json;
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
@@ -534,6 +539,28 @@ static esp_err_t printers_post(httpd_req_t *req)
     return printers_get(req);
 }
 
+static esp_err_t jobs_get(httpd_req_t *req)
+{
+    static char *buf;
+    return json_send(req, &buf, JOBS_JSON_MAX, jobs_fill);
+}
+
+static esp_err_t jobs_post(httpd_req_t *req)
+{
+    if (!s_cfg.jobs_post) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no jobs");
+    char body[BODY_MAX], err[96];
+    if (read_body(req, body, sizeof body) < 0)
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "short body");
+    int rc = s_cfg.jobs_post(s_cfg.ctx, body, err, sizeof err);
+    if (rc) {
+        httpd_resp_set_status(req, rc == 409 ? "409 Conflict" : "400 Bad Request");
+        httpd_resp_set_type(req, "text/plain; charset=utf-8");
+        return httpd_resp_sendstr(req, err);
+    }
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
 static esp_err_t laser_get(httpd_req_t *req)
 {
     if (!s_cfg.laser_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no laser");
@@ -773,6 +800,8 @@ esp_err_t webui_start(const webui_cfg_t *cfg)
         { .uri = "/api/mem/reset", .method = HTTP_POST, .handler = mem_reset_post },
         { .uri = "/api/printers", .method = HTTP_GET,  .handler = printers_get },
         { .uri = "/api/printers", .method = HTTP_POST, .handler = printers_post },
+        { .uri = "/api/jobs",     .method = HTTP_GET,  .handler = jobs_get },
+        { .uri = "/api/jobs",     .method = HTTP_POST, .handler = jobs_post },
         { .uri = "/api/laser",    .method = HTTP_GET,  .handler = laser_get },
         { .uri = "/api/wifi",     .method = HTTP_POST, .handler = wifi_post },
         { .uri = "/api/general",  .method = HTTP_POST, .handler = general_post },

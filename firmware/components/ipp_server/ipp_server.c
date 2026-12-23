@@ -329,6 +329,8 @@ static int run_document(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
     int ok = 1;
     ipp_job_opts_t opts = r->opts;
     opts.job_id = job_id;
+    opts.agent = r->opts.agent ? r->opts.agent : "";
+    opts.user = kept.user;
     if (sink->begin && sink->begin(sink->ctx, r->document_format, kept.name, &opts) != ESP_OK)
         ok = 0;
 
@@ -434,6 +436,8 @@ static int op_print_job(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
         return send_status(w, fd, r, IPP_STATUS_ERR_BUSY, keep_alive);
     }
     int32_t job_id = start_job(p, r);
+    ESP_LOGI(TAG, "job %d is from %s", (int)job_id,
+             r->opts.agent && r->opts.agent[0] ? r->opts.agent : "a client that names nothing");
     return run_document(w, fd, r, body, pre, pre_len, job_id, keep_alive, p);
 }
 
@@ -584,6 +588,7 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
         return hresp_send(fd, 400, "Bad Request", "text/plain", "malformed ipp\n", 14, 0);
 
 
+    r.opts.agent = hr->agent;
     // Major version 1 and 2 share this encoding; anything else we cannot
     // speak, but the client still needs a well-formed answer.
     if ((r.version >> 8) != 1 && (r.version >> 8) != 2) {

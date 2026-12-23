@@ -396,6 +396,10 @@
   },
   "GET /api/log": {
    "_body": "#\t110\t0\t0\n101\t4\t0\tS\tsys\treset=software version=v0.2.0-31-g4a93f60\n102\t4\t212\tI\tairwriter\tAirWriter starting after software reset, 1523 KB free\n103\t4\t1840\tI\twifi\tconnected with <network>, aid = 1, channel 6, BW20, bssid = <mac>\n104\t4\t2411\tI\tairwriter\tgot ip 10.0.1.115\n105\t4\t3120\tI\tipp\tprinter 0 at ipp://<host>.local/ipp/print, uuid 7a3e\n106\t4\t3290\tI\tairwriter\tready: ipp://<host>.local/ipp/print\n107\t4\t3291\tI\tairwriter\tsettings at http://<host>.local/\n108\t4\t912044\tI\tairwriter\tjob 12 format image/urf, rssi -58\n109\t4\t915310\tW\tipp\tjob 12: longest wait for data 2204 ms at byte 81920\n110\t4\t941002\tI\tairwriter\tripped 1 page, 1920x2640 dots, 281344 bytes in -> 98112 printer bytes in 26120ms, all out in 41200ms\n"
+  },
+  "GET /api/jobs": {
+   "now": null,
+   "recent": []
   }
  },
  "states": {
@@ -7805,6 +7809,502 @@
      "_status": 400,
      "_body": "Try again.",
      "_first": 1
+    }
+   }
+  },
+  "jobs": {
+   "about": "Print Jobs: one printing, five before it (Cancel works)",
+   "patch": {
+    "GET /api/jobs": {
+     "now": {
+      "id": 12,
+      "name": "Holiday card.pdf",
+      "printer": 1,
+      "pages": 2,
+      "state": "printing",
+      "from": "iPhone"
+     },
+     "recent": [
+      {
+       "id": 11,
+       "name": "Recipe.pdf",
+       "printer": 3,
+       "pages": 3,
+       "state": "done",
+       "ago": 640,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 10,
+       "name": "IMG_2041",
+       "printer": 1,
+       "pages": 0,
+       "state": "failed",
+       "why": "offline",
+       "ago": 3700,
+       "from": "iPhone"
+      },
+      {
+       "id": 9,
+       "name": "",
+       "printer": 1,
+       "pages": 1,
+       "state": "canceled",
+       "ago": 7300,
+       "from": "SE/30"
+      },
+      {
+       "id": 8,
+       "name": "Quarterly newsletter, final final draft (2).pdf",
+       "printer": 2,
+       "pages": 12,
+       "state": "done",
+       "ago": 10900,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 7,
+       "name": "Boarding pass",
+       "printer": 1,
+       "pages": 1,
+       "state": "done",
+       "ago": 19000,
+       "from": "iPad"
+      }
+     ]
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "printing",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6
+    },
+    "GET /api/status": {
+     "ps": "printing",
+     "state": "Printing",
+     "printing": true,
+     "job": "Holiday card.pdf"
+    },
+    "POST /api/jobs": {
+     "_then": "jobs-canceled",
+     "_down": 0
+    }
+   }
+  },
+  "jobs-attention": {
+   "about": "Print Jobs: the one printing is out of paper",
+   "patch": {
+    "GET /api/jobs": {
+     "now": {
+      "id": 12,
+      "name": "Holiday card.pdf",
+      "printer": 1,
+      "pages": 2,
+      "state": "printing",
+      "from": "iPhone"
+     },
+     "recent": [
+      {
+       "id": 11,
+       "name": "Recipe.pdf",
+       "printer": 3,
+       "pages": 3,
+       "state": "done",
+       "ago": 640,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 10,
+       "name": "IMG_2041",
+       "printer": 1,
+       "pages": 0,
+       "state": "failed",
+       "why": "offline",
+       "ago": 3700,
+       "from": "iPhone"
+      },
+      {
+       "id": 9,
+       "name": "",
+       "printer": 1,
+       "pages": 1,
+       "state": "canceled",
+       "ago": 7300,
+       "from": "SE/30"
+      },
+      {
+       "id": 8,
+       "name": "Quarterly newsletter, final final draft (2).pdf",
+       "printer": 2,
+       "pages": 12,
+       "state": "done",
+       "ago": 10900,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 7,
+       "name": "Boarding pass",
+       "printer": 1,
+       "pages": 1,
+       "state": "done",
+       "ago": 19000,
+       "from": "iPad"
+      }
+     ]
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "attention",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6
+    },
+    "GET /api/status": {
+     "ps": "attention",
+     "state": "Printing",
+     "printing": true,
+     "job": "Holiday card.pdf"
+    },
+    "POST /api/jobs": {
+     "_then": "jobs-canceled",
+     "_down": 0
+    }
+   }
+  },
+  "jobs-canceled": {
+   "about": "Print Jobs: nothing printing, the last one canceled (Clear works)",
+   "patch": {
+    "GET /api/jobs": {
+     "now": null,
+     "recent": [
+      {
+       "id": 12,
+       "name": "Holiday card.pdf",
+       "printer": 1,
+       "pages": 2,
+       "state": "canceled",
+       "ago": 5,
+       "from": "iPhone"
+      },
+      {
+       "id": 11,
+       "name": "Recipe.pdf",
+       "printer": 3,
+       "pages": 3,
+       "state": "done",
+       "ago": 640,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 10,
+       "name": "IMG_2041",
+       "printer": 1,
+       "pages": 0,
+       "state": "failed",
+       "why": "offline",
+       "ago": 3700,
+       "from": "iPhone"
+      },
+      {
+       "id": 9,
+       "name": "",
+       "printer": 1,
+       "pages": 1,
+       "state": "canceled",
+       "ago": 7300,
+       "from": "SE/30"
+      },
+      {
+       "id": 8,
+       "name": "Quarterly newsletter, final final draft (2).pdf",
+       "printer": 2,
+       "pages": 12,
+       "state": "done",
+       "ago": 10900,
+       "from": "Mac (anna)"
+      },
+      {
+       "id": 7,
+       "name": "Boarding pass",
+       "printer": 1,
+       "pages": 1,
+       "state": "done",
+       "ago": 19000,
+       "from": "iPad"
+      }
+     ]
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6
+    },
+    "POST /api/jobs": {
+     "_then": "jobs-empty",
+     "_down": 0
+    }
+   }
+  },
+  "jobs-empty": {
+   "about": "Print Jobs: none yet",
+   "patch": {
+    "GET /api/jobs": {
+     "now": null,
+     "recent": []
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600"
+      }
+     ],
+     "notes": [],
+     "port_on": 1,
+     "said_other": false,
+     "chooser": [
+      "ImageWriter II",
+      "LaserWriter II NT",
+      "Office LaserWriter"
+     ],
+     "max_shared": 6
     }
    }
   }

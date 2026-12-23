@@ -145,6 +145,8 @@ int         printers_port_is_stylewriter(int k);
 int         printers_port_shared(int k);
 // The port ImageWriter's model; PR_MODEL_NONE for anything else.
 pr_model_t  printers_port_model(int k);
+// The record of the printer on socket k, 0 for none.
+int         printers_port_record(int k);
 // The port StyleWriter's model; SW_NONE for anything else.
 sw_model_t  printers_port_sw_model(int k);
 // W-1102: a QuickDraw LaserWriter answered 83 3E on the port (pr_port_seen_qd: the record id,

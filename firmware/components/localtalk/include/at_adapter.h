@@ -63,6 +63,7 @@ typedef struct {
     void    (*send)(void *ctx, const lt_route_t *to, uint8_t src_sock, const uint8_t *p, size_t n);
     void    (*log)(void *ctx, const char *line);
     void    (*stop)(void *ctx);
+    void    (*asks)(void *ctx);     // a Mac asks to print: note who (at_mac_note)
 } at_swa_owner_t;
 
 // An adapter for a link, in PSRAM, its ops bound to the job here; `o` must

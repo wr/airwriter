@@ -248,7 +248,13 @@ static const at_relay_t *relay_conn(lt_side_t *sd)
     return lt_node_pap_reg(&sd->mem->node) ? at_relay() : NULL;
 }
 
-static int op_job_begin(void *ctx) { return at_job_begin(&((lt_side_t *)ctx)->owner); }
+static void op_asks(void *ctx)
+{
+    lt_side_t *sd = ctx;
+    at_mac_note((int)sd->owner.link, lt_node_rx_name(&sd->mem->node));
+}
+
+static int op_job_begin(void *ctx) { op_asks(ctx); return at_job_begin(&((lt_side_t *)ctx)->owner); }
 static void op_job_data(void *ctx, const uint8_t *d, size_t n)
 {
     lt_side_t *sd = ctx;
@@ -272,6 +278,7 @@ static void op_job_end(void *ctx, int normal)
 static int op_pap_open(void *ctx, int reg, uint64_t now)
 {
     lt_side_t *sd = ctx;
+    op_asks(ctx);
     return at_relay() ? at_relay()->open((int)sd->owner.link, &sd->mem->node, reg, now) : 1;
 }
 static size_t op_reg_status(void *ctx, int reg, uint8_t *pstr, size_t cap)
@@ -316,7 +323,7 @@ static void swa_put(lt_side_t *sd, int fresh)
 {
     const lt_offers_t *o = sd->offers;
     if (!sd->swa && o && o->n_swa) {
-        sd->swa_owner = (at_swa_owner_t){ at_link_of_sock(sd->sock), sd, swa_send, op_log, swa_halt };
+        sd->swa_owner = (at_swa_owner_t){ at_link_of_sock(sd->sock), sd, swa_send, op_log, swa_halt, op_asks };
         sd->swa = at_swa_make(&sd->swa_owner, esp_random());
         fresh = 1;
     }

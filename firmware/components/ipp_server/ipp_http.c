@@ -185,6 +185,8 @@ int hreq_read(hrb_t *r, hreq_t *out)
             if (strcasestr(val, "chunked")) out->chunked = 1;
         } else if (strcasecmp(line, "Expect") == 0) {
             if (strcasestr(val, "100-continue")) out->expect_continue = 1;
+        } else if (strcasecmp(line, "User-Agent") == 0) {
+            strncpy(out->agent, val, sizeof out->agent - 1);
         } else if (strcasecmp(line, "Connection") == 0) {
             if (strcasestr(val, "close")) out->keep_alive = 0;
         }

@@ -55,6 +55,10 @@ typedef struct {
     void  (*printers_json)(void *ctx, char *buf, size_t cap);
     int   (*printers_post)(void *ctx, const char *body, char *err, size_t cap);
 
+    // The settings page's Print Jobs: POST /api/jobs, {"cancel":id} or {"clear":true}. Returns
+    // as printers_post. NULL answers 404. GET is jobs.h's own.
+    int   (*jobs_post)(void *ctx, const char *body, char *err, size_t cap);
+
     // The general settings (model, name, hostname, dither, gain, the AirPrint
     // and AppleTalk-port switches) were just saved: the app re-reads them, so
     // the next job prints with the screen the page shows and the switches take

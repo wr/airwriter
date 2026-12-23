@@ -184,6 +184,14 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - Where the system forces its own colours on the page (Windows' contrast themes), every theme
     has the browser's own checkbox, since the themes' boxes are drawn with backgrounds.
 
+- **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
+  printing, with **Cancel**, then **Recent**, with **Clear** under it. Each row has a plain page
+  icon and no light, since a row is a document and not a printer; the printer is in the small
+  line ("Mac (anna) to ImageWriter II · 2 pages"). The heading reads Paused, with the reason in
+  the row, while the printer needs something. Hovering over "11 min ago" shows the date. No
+  Print Again and no queue. The line under each pane's title is gone from Printers, Printer
+  Sharing and Wi-Fi, and the Learn More… links with it; About keeps the wiki links.
+
 - **2026-12-14, a lighter page** (from a review of the page for what could be simpler). The
   board stores the page gzipped (`webui_page.html.gz`, 86 KB of 207) and sends it with an ETag,
   so a reload of the same build is a 304 with no body. The sidebar shows the name alone; the

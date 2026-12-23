@@ -9,7 +9,7 @@
 static inline int webui_is_page(const char *uri)
 {
     static const char *const names[] = {
-        "/printers", "/sharing", "/wifi", "/about", "/about/log", "/setup",
+        "/printers", "/jobs", "/sharing", "/wifi", "/about", "/about/log", "/setup",
         "/airprint", "/appletalk",                  // the panes Printer Sharing took in, for saved links
     };
     size_t len = strcspn(uri, "?");
