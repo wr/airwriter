@@ -4,7 +4,8 @@
 
 Each icon is a pixel grid, one character per pixel ('.' is transparent). All of
 them are Apple's and are not covered by this repository's licences (LICENSE.md),
-except computers/, the settings page's own pictures of computers.
+except computers/, the settings page's pictures of computers: mac-compact is Apple's
+(cicn -20020 in Mac OS 8.1's System file) and the rest are drawn for AirWriter.
 
 imagewriter.txt is Apple's colour ImageWriter icon, redrawn pixel for pixel.
 stylewriter.txt is the Color StyleWriter 2500's Chooser icon, written by
@@ -55,6 +56,9 @@ APPLE_PALETTE = dict(STYLEWRITER_PALETTE, **{
     "J": (153, 153, 153), "L": (102, 102, 102), "M": (255, 0, 0), "P": (17, 0, 0),
     "S": (204, 0, 0), "T": (51, 51, 51), "U": (238, 0, 0), "V": (0, 136, 0),
 })
+
+# The settings page's computers: the same, and the pale blue of a Mac's screen.
+COMPUTER_PALETTE = dict(APPLE_PALETTE, Z=(204, 204, 255))
 
 
 def canvas(name, palette=PALETTE):
@@ -110,13 +114,12 @@ def icons():
 
 
 def computers():
-    """The settings page's pictures of computers (W-1299), as icons() gives a printer's. Drawn
-    here in the system palette, not Apple's icons, and never sent over IPP, so main() leaves
-    them out."""
+    """The settings page's pictures of computers (W-1299), as icons() gives a printer's. They
+    are never sent over IPP, so main() leaves them out."""
     for path in sorted((HERE / "computers").glob("*.txt")):
-        grid = canvas(f"computers/{path.name}", APPLE_PALETTE)
+        grid = canvas(f"computers/{path.name}", COMPUTER_PALETTE)
         used = {c for row in grid for c in row} - {"."}
-        yield path.stem, grid, {k: APPLE_PALETTE[k] for k in used}
+        yield path.stem, grid, {k: COMPUTER_PALETTE[k] for k in used}
 
 
 def main():

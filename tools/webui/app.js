@@ -913,7 +913,7 @@ const cpName=c=>c.name||cpLabel(c)||'Unnamed computer';
 const cpLabel=c=>c.model||(EMU[c.kind]||[])[1]||(c.kind==='computer'?'':KINDS[c.kind])||'';
 /* the link it came in on, by the name its card has in Printer Sharing */
 const cpWhere=c=>({cable:twoPorts()&&c.port?'LocalTalk on port '+c.port:'AppleTalk port',network:'EtherTalk',
-  port:twoPorts()&&c.port?'Printer cable on port '+c.port:'Printer port'})[c.where]||WHERE[c.where]||'';
+  port:twoPorts()&&c.port?'Serial on port '+c.port:'Serial'})[c.where]||WHERE[c.where]||'';
 const cpAgo=s=>s<3600?Math.max(1,Math.round(s/60))+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago';
 const cpIcon=c=>'<img class="ic pr" src="'+ICONS[(EMU[c.kind]||[c.kind||'computer'])[0]]+'" alt="">';
 // the small line: what it is, unless that is its name, then how it's connected
