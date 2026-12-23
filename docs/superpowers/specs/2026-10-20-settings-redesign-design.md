@@ -199,11 +199,11 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
     `{id, remove:true}`. `/computers` and `/computers/2` still need adding to `webui_paths.h`.
   - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),
     all-in-one, desktop, tower and PowerBook, from Apple's system software
-    (`tools/icon/mkicons.py` names each file). The IIe, IIc and IIGS are drawn in the same style,
-    since Apple's own don't match, each around what sets it apart, with a pale green screen where
-    a Mac's is lavender: the IIe is beige with two Disk IIs, the IIc white with its monitor up on
-    a stand, the IIGS has color on its screen, a separate keyboard and a mouse. The unknown
-    computer is drawn too. Basilisk II and Infinite Mac
+    (`tools/icon/mkicons.py` names each file). The IIe, IIc and IIGS are drawn, since Apple's own
+    don't match: plain shapes at the PowerBook icon's angle, with a pale green screen where a
+    Mac's is lavender. The IIe is a beige wedge with a dark keyboard, the IIc a thin white slab
+    with its small monitor up on a stand, the IIGS a gray box with a separate keyboard. The
+    unknown computer is drawn too. Basilisk II and Infinite Mac
     show their own logos.
 
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job

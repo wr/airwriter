@@ -5,7 +5,7 @@
 Each icon is a pixel grid, one character per pixel ('.' is transparent). All of
 them are Apple's and are not covered by this repository's licences (LICENSE.md),
 except four of computers/, the settings page's pictures of computers: apple-iie, apple-iic,
-apple-iigs and computer are drawn for AirWriter, the Apple IIs in the style of Apple's Macs.
+apple-iigs and computer are drawn for AirWriter, the Apple IIs at the PowerBook's angle.
 The Macs are from Apple's system software:
 
     mac-compact     cicn -20020, Mac OS 8.1's System file, without its smile
