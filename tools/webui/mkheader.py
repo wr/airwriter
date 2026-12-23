@@ -20,6 +20,8 @@ LOGO = HERE / "wells-workshop.svg"
 AIRWRITER = HERE / "airwriter.webp"
 # Infinite Mac's card icon (LICENSE.md, third-party material)
 INFINITEMAC = HERE / "infinite-mac.png"
+# Basilisk II's own icon, a computer's picture in Computers (LICENSE.md)
+BASILISK = HERE / "basilisk-ii.png"
 
 def bluenoise_js():
     """The firmware's 64 x 64 blue-noise tile, as a base64 string for the
@@ -87,6 +89,7 @@ def icons_js():
     spec.loader.exec_module(mkicons)
     uris = {name: "data:image/png;base64," + base64.b64encode(mkicons.png(grid, 32, palette)).decode()
             for name, grid, palette in [*mkicons.icons(), *mkicons.computers()]}
+    uris["basilisk-ii"] = png_uri(BASILISK)
     return "const ICONS=%s;\n" % json.dumps(uris, separators=(",", ":"))
 
 def png_uri(path):

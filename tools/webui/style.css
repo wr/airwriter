@@ -224,6 +224,7 @@ body:not(.ready) .sw span,body:not(.ready) .sw span:after{transition:none}
 .prow .ic svg{width:19px;height:19px}
 /* a printer's own icon: its 32 px grid at whole multiples, nothing around it */
 .ic.pr{border-radius:0;image-rendering:pixelated}
+.ic.pr.smooth{image-rendering:auto}
 .prow .ic.pr{width:32px;height:32px}
 .hero .ic.pr{width:64px;height:64px}
 #pd-ic,#cd-ic{display:contents}

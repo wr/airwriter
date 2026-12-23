@@ -4,16 +4,15 @@
 
 Each icon is a pixel grid, one character per pixel ('.' is transparent). All of
 them are Apple's and are not covered by this repository's licences (LICENSE.md),
-except computers/computer.txt, which is drawn for AirWriter. The others in computers/, the
-settings page's pictures of computers, are from Apple's system software:
+except four of computers/, the settings page's pictures of computers: apple-iie, apple-iic,
+apple-iigs and computer are drawn for AirWriter, the Apple IIs in the style of Apple's Macs.
+The Macs are from Apple's system software:
 
-    mac-compact     cicn -20020, Mac OS 8.1's System file
+    mac-compact     cicn -20020, Mac OS 8.1's System file, without its smile
     mac-modular     icl8 -16611, System Enabler 065 (the LC 475)
     mac-all-in-one  icl8 -16568, System Enabler 065 (the LC 575)
     mac-tower       icl8 -16456, Workgroup Server Enabler
     powerbook       icl8 -20024, PowerBook 5300 Enabler
-    apple-iie       ICN# 301, the Apple IIe Card's IIe Startup
-    apple-iigs      the General control panel, Apple IIGS System Software 5.0.4
 
 imagewriter.txt is Apple's colour ImageWriter icon, redrawn pixel for pixel.
 stylewriter.txt is the Color StyleWriter 2500's Chooser icon, written by
@@ -65,11 +64,9 @@ APPLE_PALETTE = dict(STYLEWRITER_PALETTE, **{
     "S": (204, 0, 0), "T": (51, 51, 51), "U": (238, 0, 0), "V": (0, 136, 0),
 })
 
-# The settings page's computers: the same, the blues of a Mac's screen, and the IIGS's own
-# colours (the 16 of its Finder icons).
+# The settings page's computers: the same, and the blues of a Mac's screen.
 COMPUTER_PALETTE = dict(APPLE_PALETTE, **{
     "Z": (204, 204, 255), "X": (153, 153, 255),
-    "i": (0, 0, 255), "n": (119, 136, 255), "o": (255, 170, 153), "p": (119, 34, 204),
 })
 
 
