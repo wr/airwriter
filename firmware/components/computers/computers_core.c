@@ -170,6 +170,26 @@ static int make(cp_list_t *l, uint32_t now_s)
     return l->n++;
 }
 
+// The kind of the same Mac's row on the other sort of link, for a Mac that gives its name there
+// and not its model: an SE/30 does on EtherTalk (board 1, 2026-12-24). Its name
+// is all there is to go by, so not the name any Mac may have, nor a row that was heard after this
+// one was, which is another Mac.
+static int same_mac(const cp_list_t *l, const cp_rec_t *me)
+{
+    int kind = CP_KIND_NONE;
+    if ((me->where != CP_CABLE && me->where != CP_NETWORK) || !(me->flags & CP_NAMED) ||
+        !strcmp(me->name, "Macintosh")) return kind;
+    for (int i = 0; i < l->n; i++) {
+        const cp_rec_t *r = &l->r[i];
+        if (r->where != (me->where == CP_CABLE ? CP_NETWORK : CP_CABLE) || !r->kind ||
+            r->flags & CP_KNOWN || !(r->flags & CP_NAMED) || strcmp(r->name, me->name)) continue;
+        if ((r->heard && (int32_t)(r->heard_s - me->since_s) > 0) || (kind && kind != r->kind))
+            return CP_KIND_NONE;
+        kind = r->kind;
+    }
+    return kind;
+}
+
 static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_t *it, uint32_t at_s)
 {
     cp_rec_t *r = &l->r[i];
@@ -207,6 +227,7 @@ static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_
     }
     // A Mac's own word for its model, unless a person picked one.
     kind = cp_mac_kind(it->rom, it->model);
+    if (!kind && !r->kind) kind = same_mac(l, r);
     if (kind && !(r->flags & CP_KNOWN) && (!r->kind || r->flags & CP_READ) && r->kind != kind) {
         r->kind = (uint8_t)kind;
         r->flags |= CP_READ;

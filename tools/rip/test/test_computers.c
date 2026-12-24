@@ -467,8 +467,40 @@ static void test_blob(void)
     CHECK(cp_load(&L, b, n));
 }
 
+// A Mac that gives its model on LocalTalk and only its name on EtherTalk (an SE/30, board 1).
+static void test_other_link(void)
+{
+    cp_item_t se = item(69, "SE/30", 0);
+    se.rom = 0x7C;
+    se.model = 9;
+    for (int back = 0; back < 2; back++) {
+        cp_where_t a = back ? CP_NETWORK : CP_CABLE, b = back ? CP_CABLE : CP_NETWORK;
+        fresh();
+        hear1(a, 0, se, 100);
+        hear1(b, 0, item(7, "LC", 0), 200);                 // another name
+        CHECK_EQ_INT(L.r[1].kind, CP_KIND_NONE);
+        hear1(b, 0, item(8, "SE/30", 0), 200);
+        CHECK_EQ_INT(L.n, 3);
+        CHECK_EQ_INT(L.r[2].kind, CP_MAC_COMPACT);
+        CHECK(!(L.r[2].flags & (CP_KNOWN | CP_KEPT)));      // a person may pick another
+        CHECK(!post("{\"id\":3,\"kind\":\"lisa\"}", 210));
+        hear1(b, 0, item(8, "SE/30", 0), 220);
+        CHECK_EQ_INT(L.r[2].kind, CP_LISA);
+    }
+    fresh();                                                // both talking: two Macs
+    hear1(CP_CABLE, 0, se, 300);
+    hear1(CP_NETWORK, 0, item(8, "SE/30", 50), 300);
+    CHECK_EQ_INT(L.r[1].kind, CP_KIND_NONE);
+    fresh();                                                // the name any Mac may have
+    snprintf(se.name, sizeof se.name, "Macintosh");
+    hear1(CP_CABLE, 0, se, 100);
+    hear1(CP_NETWORK, 0, item(8, "Macintosh", 0), 200);
+    CHECK_EQ_INT(L.r[1].kind, CP_KIND_NONE);
+}
+
 int main(void)
 {
+    test_other_link();
     test_json();
     test_cable();
     test_restart_node();
