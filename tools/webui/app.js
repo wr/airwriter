@@ -956,7 +956,7 @@ function cdDraw(){
   $('cd-name').textContent=$('cr-name').textContent=cpName(c); $('cd-label').textContent=cpLabel(c);
   $('cd-label').classList.toggle('hide',!cpLabel(c)||cpLabel(c)===cpName(c));
   lamp($('cd-lamp'),c.here?'g':''); $('cd-lamp').classList.toggle('hide',!('here' in c));
-  $('cd-state').textContent=c.here?'Connected':c.ago!==undefined?'Last heard '+cpAgo(c.ago):'here' in c?'Not connected':'Not heard since AirWriter restarted';
+  $('cd-state').textContent=c.here?'Connected':c.ago!==undefined?'Last active '+cpAgo(c.ago):'here' in c?'Not connected':'No activity since AirWriter restarted';
   $('cd-where').textContent=cpWhere(c);
   $('cd-addr-row').classList.toggle('hide',!c.addr); $('cd-addr').textContent=c.addr||'';
   $('cd-set').classList.toggle('hide',!!c.named&&!!c.known);

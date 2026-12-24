@@ -189,7 +189,7 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   the pane stays hidden without one. See the `computers` states in the preview: `computers`
   has every kind of row, `computers-heard` the list before any computer has answered a check.
   - A pane under Printers, laid out as Printers is: a row per computer with its picture, name,
-    model and link, and how long ago it was last heard. Rows stay until **Remove Computer…**.
+    model and link, and how long ago it was last active. Rows stay until **Remove Computer…**.
     A green light while a computer answers the board's checks, gray once it stops. One that has
     never answered has no light, and nothing on the page says it is off or disconnected.
   - An empty list has a row for each way in: **Connecting via LocalTalk port** (AppleTalk port on

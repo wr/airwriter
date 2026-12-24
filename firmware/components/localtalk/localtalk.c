@@ -557,7 +557,7 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     xTaskNotifyGive(s_task);
     ESP_LOGI(TAG, "LocalTalk node starting as a %s (UART%d, tx IO%d rx IO%d cts IO%d, hint %u)%s",
              cfg->type, sd->uart, cfg->tx_pin, cfg->rx_pin, cfg->cts_pin, hint,
-             sd->hold ? ", listening" : "");
+             sd->hold ? ", waiting" : "");
     return ESP_OK;
 }
 
@@ -651,7 +651,7 @@ void localtalk_set_hold(int sock, int hold)
         int on = !sd->quiet;
         sd->hold = 1;                            // first: a job cut short sends nothing either
         if (sd->open) {                          // parked, want_on is already kept
-            quiet_now(sd, 1, "listening: sending nothing for now");
+            quiet_now(sd, 1, "waiting: sending nothing for now");
             sd->want_on = on;
         }
     } else if (hold != sd->hold) {

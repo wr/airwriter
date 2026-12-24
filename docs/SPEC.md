@@ -2906,7 +2906,7 @@ mutex and in NVS (namespace `computers`).
 - **The light.** A link sends a computer quiet for a minute an AppleTalk echo, twice more 5 s apart
   while unanswered, then every 5 minutes (`LT_CHECK_*`). One that has answered a check has `here`:
   true while it was heard in the last 80 s. One that never has gets no `here` and no light, since
-  its silence says nothing; the page says when it was last heard and never that it is off. That
+  its silence says nothing; the page says when it was last active and never that it is off. That
   it answers is kept in flash, so a Mac's goes dark a minute after a restart that doesn't find it.
   An SE/30 quiet for 11 minutes answered three echoes of three, in 6 to 7 ms (board 1,
   2026-12-23). **Checked** there: found 4 s after a

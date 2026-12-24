@@ -983,7 +983,7 @@ static void laser_task(void *arg)
         }
         look_step(&step, &step_at, cable_only, now);
         if (tell) {
-            ESP_LOGI(TAG, "heard a %s on the %s",
+            ESP_LOGI(TAG, "found a %s on the %s",
                      tell_type[1] == 'I' ? "ImageWriter" : "LaserWriter", link_name(tell_link));
             if (s_cfg.found) s_cfg.found(tell_link, tell_name, tell_type, tell_twin);
         }
@@ -1191,7 +1191,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
     pc.title = name;
     if (!ok || s_use != USE_NONE) {
         ESP_LOGW(TAG, "job for printer %d: %s", id,
-                 !g ? "not in the list" : link < 0 ? "not heard" : !ok ? "not shared" : "busy");
+                 !g ? "not in the list" : link < 0 ? "not found" : !ok ? "not shared" : "busy");
         if (ok) {
             lock();
             s_job_id = s_job_slot = -1;
