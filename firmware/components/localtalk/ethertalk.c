@@ -668,7 +668,7 @@ static void apply_pending(void)
             s_tun.active = 0;
         }
         xSemaphoreGive(s_lock);
-        if (s_tun.active) note("tunnel", "listening for Basilisk II");
+        if (s_tun.active) note("tunnel", "waiting for Basilisk II");
     }
     // The radio follows the setting and the station's address; its MAC is the
     // station's own, so a new IP changes nothing but whether it can talk.
@@ -679,7 +679,7 @@ static void apply_pending(void)
         if (s_radio.active && !was) et_link_set_mac(&s_radio.link, s_sta_mac, now);   // acquire again
         if (!s_radio.active && was) et_link_down(&s_radio.link, now);
         xSemaphoreGive(s_lock);
-        if (want_r >= 0) note("radio", s_radio.active ? "listening for Macs on this network" : "off");
+        if (want_r >= 0) note("radio", s_radio.active ? "waiting for Macs on this network" : "off");
     }
     if (want_z) {
         zone_stop();
@@ -988,12 +988,12 @@ esp_err_t ethertalk_start(const ethertalk_cfg_t *cfg)
     side_init(&s_zone, s_zone_mac);
     side_init(&s_radio, s_sta_mac);
     s_radio.active = radio_wanted() && s_ip;
-    if (s_radio.active) note("radio", "listening for Macs on this network");
+    if (s_radio.active) note("radio", "waiting for Macs on this network");
 
     if (tun_wanted()) {
         tunnel_open();
         s_tun.active = s_sock >= 0 && s_ip;
-        if (s_tun.active) note("tunnel", "listening for Basilisk II");
+        if (s_tun.active) note("tunnel", "waiting for Basilisk II");
     }
     s_running = 1;
     if (s_zone_on && s_zone_name[0]) zone_start(s_zone_name);

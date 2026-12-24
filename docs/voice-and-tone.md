@@ -91,6 +91,7 @@ These apply to the product, docs and Wells voices.
 | test button | test dot |
 | settings page | web UI, dashboard, the page |
 | switch on, switch off | power on, power up |
+| last active, connected, found | heard, seen, listening: AirWriter has no ears or eyes |
 | ImageWriter, LaserWriter | IW, LW |
 
 ## Mechanics
