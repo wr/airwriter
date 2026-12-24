@@ -62,6 +62,17 @@ int et_zone_name_ok(const char *zone)
     return 1;
 }
 
+int et_zone_off_ok(int minutes)
+{
+    return minutes == 0 || minutes == 30 || minutes == 60 || minutes == 720 || minutes == 1440;
+}
+
+int et_zone_timed_out(uint64_t ran_ms, int minutes, int printing)
+{
+    if (minutes <= 0) return 0;
+    return ran_ms >= (uint64_t)(minutes + (printing ? ET_ZONE_JOB_MIN : 0)) * 60000;
+}
+
 static void mac_str(char out[18], const uint8_t mac[ETH_ALEN])
 {
     snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);

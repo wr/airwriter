@@ -705,6 +705,26 @@ static void test_send_patiently(void)
     CHECK_EQ_INT(waited_ms, 0);
 }
 
+// The relay's timeout: only the page's choices, and never early.
+static void test_zone_timeout(void)
+{
+    static const int ok[] = { 0, 30, 60, 720, 1440 }, bad[] = { -1, 1, 29, 61, 1441, 65536 + 30 };
+    for (size_t i = 0; i < sizeof ok / sizeof *ok; i++) CHECK_EQ_INT(et_zone_off_ok(ok[i]), 1);
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) CHECK_EQ_INT(et_zone_off_ok(bad[i]), 0);
+    CHECK_EQ_INT(et_zone_off_ok(ET_ZONE_OFF_DEFAULT), 1);
+    const uint64_t m = 60000, h = 60 * m;
+    CHECK_EQ_INT(et_zone_timed_out(0, 60, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h - 1, 60, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h, 60, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(30 * m, 30, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(24 * h - 1, 1440, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(24 * h, 1440, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(2000 * h, 0, 0), 0);          // never
+    CHECK_EQ_INT(et_zone_timed_out(h, 60, 1), 0);                // a job gets time to finish
+    CHECK_EQ_INT(et_zone_timed_out(h + ET_ZONE_JOB_MIN * m - 1, 60, 1), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h + ET_ZONE_JOB_MIN * m, 60, 1), 1);   // and no more
+}
+
 static void test_zone_name_ok(void)
 {
     char x32[33], x33[34];
@@ -1187,6 +1207,7 @@ int main(void)
     test_tunnel();
     test_send_patiently();
     test_zone_name_ok();
+    test_zone_timeout();
     test_zone_json();
     test_zone_parse();
     test_zone_pong();

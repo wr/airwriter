@@ -53,6 +53,15 @@ void   et_zone_mac(const uint8_t base[ETH_ALEN], uint8_t mac[ETH_ALEN]);
 // 1 for 1 to ET_ZONE_MAX of A-Z a-z 0-9 - _ . (what goes into the relay's
 // URL as it is), else 0.
 int    et_zone_name_ok(const char *zone);
+// The relay's timeout: it switches off this many minutes after it was switched on, whoever is
+// using it, since anyone on the internet with the zone's name can print until then. 1 for one the
+// settings page offers (30, 60, 720, 1440, or 0 for never), else 0.
+#define ET_ZONE_OFF_DEFAULT 60
+int    et_zone_off_ok(int minutes);
+// Whether it has been on (ran_ms) long enough. A job printing from the zone when the time is up
+// gets ET_ZONE_JOB_MIN minutes to finish, and no more.
+#define ET_ZONE_JOB_MIN 10
+int    et_zone_timed_out(uint64_t ran_ms, int minutes, int printing);
 // The JSON for init and send, NUL-terminated; its length, or 0 when it does
 // not fit cap.
 size_t et_zone_init_json(char *out, size_t cap, const uint8_t mac[ETH_ALEN]);

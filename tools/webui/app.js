@@ -882,7 +882,9 @@ async function refresh(){
     draw(s.status);
     if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
     if(sel!==null) lwtPoll();
-    if(!ETS&&!setup&&!document.hidden) etsLoad();
+    // asked again when Infinite Mac's switch moved without this page: its timeout, or another browser
+    const z=ETS&&ETS.zone&&ET&&ET.on&&ET.zone;
+    if((!ETS||z&&(z.state!=='off')!==!!ETS.infinite)&&!setup&&!document.hidden) etsLoad();
     if(s.update) fwGot(s.update);
   }
   else if(++misses>=2){ stale=true; if($('d-wait').open) tabIcon(); else setLost(true); }
@@ -1200,9 +1202,6 @@ function prDraw(){
       +'<small>'+esc(whereOf(p))+(p.shared?'':' · Not shared')+'</small></span><i class="lamp '+cls+'"></i><span class=chev aria-hidden=true>›</span></button>'; }).join('')+unk+off
     :'<p class=empty>No printers yet. Connect your printer and switch it on, then Look for Printers.</p>';
   if($('pr-list')._h!==h){ $('pr-list')._h=h; $('pr-list').innerHTML=h; }
-  // AppleTalk: what vintage Macs see, in the names their Chooser shows (W-1116: the board's list)
-  const old=PR.chooser||[];
-  $('oldmacs').textContent=old.length?'In the Chooser on vintage Macs: '+old.join(', '):'No printers in the Chooser yet.';
   if($('d-add').open) addDraw();
   if(sel!==null) pdDraw();
   suDraw();
@@ -1739,6 +1738,8 @@ const IM='https://infinitemac.org/1998/Mac%20OS%208.1?appleTalk=';
 function zoneLink(){ $('imopen').href=IM+encodeURIComponent($('zone').value.trim()); }
 document.querySelector('[data-dlg=d-inf]').onclick=()=>{
   $('zone').value=(ETS&&ETS.zone)||zoneName();
+  $('zoneoff').value=ETS&&ETS.infinite_off!==undefined?ETS.infinite_off:60;
+  $('imopen').textContent=ETS&&ETS.infinite?'Open Infinite Mac':'Enable and Open Infinite Mac';
   zoneLink(); say('zone-say',''); $('d-inf').showModal();
 };
 $('zone').oninput=zoneLink;
@@ -1754,12 +1755,26 @@ function zoneName(){
   return ADJ[r[0]%ADJ.length]+'-'+NOUN[r[1]%NOUN.length]+'-'+(1000+r[2]%9000);
 }
 $('newzone').onclick=()=>{ $('zone').value=zoneName(); zoneLink(); };
-$('zonedone').onclick=async()=>{
-  const z=$('zone').value.trim();
-  if(!z||(ETS&&z===ETS.zone)){ $('d-inf').close(); return; }
-  const r=await postJSON('/api/et/settings',{zone:z});
-  if(r.error){ say('zone-say','Use up to 32 letters, digits, dashes, underscores or dots.',1); return; }
-  ETS=r; atDraw(); setTimeout(refresh,1500); $('d-inf').close();
+/* Saves what the sheet changed, and with `on` switches Infinite Mac on too. */
+async function zoneSave(on){
+  const z=$('zone').value.trim(), off=+$('zoneoff').value, body={};
+  if(z&&!(ETS&&z===ETS.zone)) body.zone=z;
+  if(!ETS||off!==ETS.infinite_off) body.infinite_off=off;
+  if(on&&!(ETS&&ETS.infinite)) body.infinite=true;
+  if(Object.keys(body).length){
+    const r=await postJSON('/api/et/settings',body);
+    if(r.error){ say('zone-say',z&&zoneBad(z)||r.error,1); return; }
+    ETS=r; atDraw(); setTimeout(refresh,1500);
+  }
+  $('d-inf').close();
+}
+const zoneBad=z=>/^[\w.-]{1,32}$/.test(z)?'':'Use up to 32 letters, digits, dashes, underscores or dots.';
+$('zonedone').onclick=()=>zoneSave(false);
+// a link, so the browser opens the tab itself while the settings are saved
+$('imopen').onclick=e=>{
+  const bad=zoneBad($('zone').value.trim());
+  if(bad){ e.preventDefault(); say('zone-say',bad,1); return; }
+  zoneSave(true);
 };
 
 /* ── setup ───────────────────────────────────────────────────────── */
