@@ -2024,6 +2024,14 @@ static void test_checks(void)
     lt_node_rx(&n, f, echo_reply(f, 83), t + 380000);     // woken up
     lt_node_seen(&n, t + 380000, LT_SEEN_MS, s, 2);
     CHECK(s[0].about.answers && !s[0].about.mute && s[0].ago_s == 0);
+    CHECK_EQ_INT(s[0].about.said_s, 380 + 1200);          // it answered a check, and no more
+    uint64_t w = t + 380000 + LT_SEEN_MS + 200000;        // off for longer than the list looks back
+    for (uint64_t u = t + 380000; u < w; u += 100) lt_node_tick(&n, u);
+    while (reset_fake(), lt_node_tick(&n, w), !nsent) w += 100;
+    lt_node_rx(&n, f, echo_reply(f, 83), w + 20);
+    CHECK_EQ_INT(lt_node_seen(&n, w + 20, LT_SEEN_MS, s, 2), 1);
+    CHECK(s[0].about.said_s > 1500 && s[0].about.first_s == 0);
+    t = w - 380000;
     const uint8_t rts2[] = { 150, 12, LLAP_RTS };         // one that never answers a check
     lt_node_rx(&n, rts2, sizeof rts2, t + 380000);
     for (uint64_t u = t + 380000; u < t + 460000; u += 100) lt_node_tick(&n, u);

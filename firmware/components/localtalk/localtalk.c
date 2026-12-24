@@ -901,6 +901,13 @@ size_t localtalk_macs(int sock, at_mac_t *out, size_t max)
         out[i].about = seen[i].about;
         if (seen[i].name) nbp_utf8(out[i].name, sizeof out[i].name, seen[i].name);
     }
+    uint8_t pr[LT_SEEN_SLOTS];
+    size_t np = lt_node_printers(&sd->mem->node, now_ms(), pr, max - n < LT_SEEN_SLOTS ? max - n : LT_SEEN_SLOTS);
+    for (size_t i = 0; i < np; i++, n++) {
+        memset(&out[n], 0, sizeof out[n]);
+        out[n].node = pr[i];
+        out[n].printer = 1;
+    }
     xSemaphoreGive(s_lock);
     return n;
 }

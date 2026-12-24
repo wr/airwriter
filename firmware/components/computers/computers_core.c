@@ -175,6 +175,7 @@ static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_
     cp_rec_t *r = &l->r[i];
     int moved = r->port != port || memcmp(r->key, it->key, CP_KEY);
     if (!r->heard || moved) r->since_s = at_s;
+    if (moved) l->dirty |= CP_DIRTY_HEARD;          // where it is, is stored
     if (r->heard && moved) {
         r->moved = 1;
         r->was_port = r->port;
@@ -234,24 +235,40 @@ static void fold(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, 
     l->dirty |= CP_DIRTY_HEARD;
 }
 
+static void gone_add(cp_list_t *l, uint8_t where, uint8_t port, const uint8_t *key, uint32_t now_s, int by)
+{
+    int k = 0;                                      // one entry to an address, the newest last
+    while (k < l->n_gone && (l->gone[k].where != where || l->gone[k].port != port ||
+                             memcmp(l->gone[k].key, key, CP_KEY))) k++;
+    if (k == CP_GONE_MAX) k = 0;
+    if (k < l->n_gone)
+        memmove(&l->gone[k], &l->gone[k + 1], (size_t)(--l->n_gone - k) * sizeof l->gone[0]);
+    k = l->n_gone++;
+    l->gone[k].where = where;
+    l->gone[k].port = port;
+    l->gone[k].by = (uint8_t)by;
+    memcpy(l->gone[k].key, key, CP_KEY);
+    l->gone[k].at_s = now_s;
+}
+
 static void forget(cp_list_t *l, int i, uint32_t now_s, int by)
 {
     const cp_rec_t *r = &l->r[i];
-    if (r->heard) {
-        int k = 0;                                  // one entry to an address, the newest last
-        while (k < l->n_gone && (l->gone[k].where != r->where || l->gone[k].port != r->port ||
-                                 memcmp(l->gone[k].key, r->key, CP_KEY))) k++;
-        if (k == l->n_gone && k == CP_GONE_MAX) k = 0;
-        if (k < l->n_gone)
-            memmove(&l->gone[k], &l->gone[k + 1], (size_t)(--l->n_gone - k) * sizeof l->gone[0]);
-        k = l->n_gone++;
-        l->gone[k].where = r->where;
-        l->gone[k].port = r->port;
-        l->gone[k].by = (uint8_t)by;
-        memcpy(l->gone[k].key, r->key, CP_KEY);
-        l->gone[k].at_s = now_s;
-    }
+    if (r->heard) gone_add(l, r->where, r->port, r->key, now_s, by);
+    if (r->heard && r->moved) gone_add(l, r->where, r->was_port, r->was, now_s, by);
     drop(l, i);
+}
+
+// What was listed here before its link knew it for a printer.
+static void not_printer(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it)
+{
+    for (int i = l->n - 1; i >= 0; i--) {
+        const cp_rec_t *r = &l->r[i];
+        if (!on_link(r, where, port) || memcmp(r->key, it->key, CP_KEY) || !r->heard ||
+            r->flags & (CP_NAMED | CP_KNOWN | CP_KEPT)) continue;
+        drop(l, i);
+        l->dirty |= CP_DIRTY_HEARD;
+    }
 }
 
 // A Mac starting up can take one node, go quiet and come back at another before it gives its
@@ -280,13 +297,18 @@ void cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int 
     for (int i = 0; i < l->n; i++) l->r[i].taken = 0;
     // The surest first: every name, then every address, then the rest.
     uint32_t done = 0;
+    for (int k = 0; k < n && k < 32; k++)
+        if (it[k].printer) {
+            not_printer(l, where, port, &it[k]);
+            done |= 1u << k;
+        }
     for (int pass = 0; pass < 3; pass++) {
         for (int k = 0; k < n && k < 32; k++) {
             if (done & (1u << k)) continue;
             uint32_t at_s = now_s - it[k].ago_s;
             int i = pass == 0 ? by_name(l, where, port, &it[k], at_s)
                   : pass == 1 ? by_key(l, where, port, &it[k], now_s) : by_zone(l, where, &it[k]);
-            if (i < 0 && pass == 2 && !it[k].called && !gone(l, where, port, &it[k], at_s, now_s) &&
+            if (i < 0 && pass == 2 && !it[k].called && (!it[k].fresh || it[k].name[0] || it[k].iigs) && !gone(l, where, port, &it[k], at_s, now_s) &&
                 !left(l, where, port, &it[k], at_s)) {
                 i = make(l, now_s);
                 if (i >= 0) l->dirty |= CP_DIRTY_HEARD;

@@ -325,6 +325,17 @@ void et_link_set_mac(et_link_t *l, const uint8_t mac[ETH_ALEN], uint64_t now)
     l->probe_at = now;
 }
 
+size_t et_link_printers(const et_link_t *l, uint64_t now, uint32_t within_ms, uint8_t (*hw)[ETH_ALEN], size_t max)
+{
+    size_t k = 0;
+    for (int i = 0; i < ET_MAP_SLOTS && k < max; i++) {
+        const et_map_t *m = &l->map[i];
+        if (m->node && now - m->at <= within_ms && lt_node_is_printer(&l->node, m->net, m->node))
+            memcpy(hw[k++], m->hw, ETH_ALEN);
+    }
+    return k;
+}
+
 size_t et_link_peers(const et_link_t *l, uint64_t now, uint32_t within_ms, et_peer_t *out, size_t max)
 {
     et_peer_t all[ET_MAP_SLOTS];

@@ -211,6 +211,7 @@ typedef struct {
     uint8_t  answers, mute;    // it has answered a check (below); or LT_CHECK_TRIES went unanswered
     uint8_t  called;           // heard only because the node called for names: never by itself
     uint32_t said_s;           // seconds since it last said something unasked
+    uint32_t first_s;          // and since it was first heard
 } lt_about_t;
 typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs; lt_about_t about; } lt_seen_t;
 
@@ -241,6 +242,7 @@ struct lt_macs {
     struct {                   // s[i] is seen[i]'s
         uint64_t at;           // when its model is next asked
         uint64_t check_at;     // when an unanswered check is repeated
+        uint64_t checked;      // the last check
         uint64_t first, said;  // when it was first heard, and last said something unasked
         uint8_t  tries, rom, model, misses, answers, called;
     } s[LT_SEEN_SLOTS];
@@ -398,6 +400,8 @@ int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
 int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
 // lt_seen_t's about for net.node; 0s for none.
 lt_about_t lt_node_about(const lt_node_t *n, uint16_t net, uint8_t node, uint64_t now);
+// The printers among the nodes heard in the last LT_SEEN_MS (the cable's: no network).
+size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t max);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It
 // points into the node's table: valid until the node next changes.
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);

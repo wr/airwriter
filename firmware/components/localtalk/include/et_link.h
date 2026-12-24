@@ -101,3 +101,5 @@ void et_link_down(et_link_t *l, uint64_t now);
 // The peers heard in the last within_ms, newest first, one per MAC (its newest
 // address), at most max of them, printers aside (lt_node_is_printer).
 size_t et_link_peers(const et_link_t *l, uint64_t now, uint32_t within_ms, et_peer_t *out, size_t max);
+// And the printers it leaves out, by MAC alone.
+size_t et_link_printers(const et_link_t *l, uint64_t now, uint32_t within_ms, uint8_t (*hw)[ETH_ALEN], size_t max);

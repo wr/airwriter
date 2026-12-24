@@ -2901,7 +2901,8 @@ mutex and in NVS (namespace `computers`).
 
 - **What it hears.** Once a second the main task reads what each link has heard in the last 10
   minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
-  relay). A computer that only ever answered the board isn't added.
+  relay). A computer that only ever answered the board isn't added, and one with no name
+  waits 30 s, since a printer starting up is heard before the board knows it for one.
 - **The light.** A link sends a computer quiet for a minute an AppleTalk echo, twice more 5 s apart
   while unanswered, then every 5 minutes (`LT_CHECK_*`). One that has answered a check has `here`:
   true while it was heard in the last 80 s. One that never has gets no `here` and no light, since

@@ -14,6 +14,8 @@
 #define CP_KEY       6
 #define CP_HERE_S    80             // quiet longer, past a check and its repeats: not there
 #define CP_START_S   60             // the links find the ones that are there in this
+#define CP_SETTLE_S  30             // one with no name waits this long: a printer starting up is
+                                    // heard before the board knows it for one
 #define CP_LIVE_S    600            // a link's own "lately" (LT_SEEN_MS)
 // Room for cp_json's longest answer, every byte of each name escaped.
 #define CP_JSON_MAX  (CP_MAX * (2 * CP_NAME_MAX + CP_ADDR_MAX + 176) + 64)
@@ -44,6 +46,8 @@ typedef struct {
     uint8_t  rom, model;            // a Mac's ROM version and Gestalt machine type, or 0s
     // Its link checks one that goes quiet, about once a minute:
     uint8_t  answers, mute;         // it has answered; or the last few checks went unanswered
+    uint8_t  printer;               // not a computer after all: address alone
+    uint8_t  fresh;                 // first heard under CP_SETTLE_S ago
     uint8_t  called;                // only answers have come from it since the board started
     uint8_t  asked;                 // its last word was an answer, and its last unasked one
     uint32_t said_s;                //   this long ago

@@ -64,6 +64,8 @@ static void hear(cp_where_t where, int port, size_t n)
         c->answers = m->about.answers;
         c->mute = m->about.mute;
         c->called = m->about.called;
+        c->fresh = !m->printer && m->about.first_s < CP_SETTLE_S;
+        c->printer = m->printer;
         c->said_s = m->about.said_s;
         c->asked = m->about.said_s > m->ago_s;
         snprintf(c->name, sizeof c->name, "%s", m->name);

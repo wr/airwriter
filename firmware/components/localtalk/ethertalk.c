@@ -1056,6 +1056,13 @@ size_t ethertalk_macs(int link, at_mac_t *out, size_t max)
         out[i].about = lt_node_about(&s->link.node, peers[i].net, peers[i].node, now_ms());
         if (peers[i].name) nbp_utf8(out[i].name, sizeof out[i].name, peers[i].name);
     }
+    uint8_t pr[AT_MACS_MAX][ETH_ALEN];
+    size_t np = et_link_printers(&s->link, now_ms(), LT_SEEN_MS, pr, max - n < AT_MACS_MAX ? max - n : AT_MACS_MAX);
+    for (size_t i = 0; i < np; i++, n++) {
+        memset(&out[n], 0, sizeof out[n]);
+        memcpy(out[n].hw, pr[i], ETH_ALEN);
+        out[n].printer = 1;
+    }
     xSemaphoreGive(s_lock);
     return n;
 }

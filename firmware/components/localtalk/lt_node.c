@@ -841,16 +841,20 @@ static void seen_note(lt_node_t *n, uint16_t net, uint8_t node, uint64_t now)
         for (int i = 1; i < LT_SEEN_SLOTS; i++)
             if (n->seen[i].at_s < n->seen[k].at_s) k = i;
     }
-    if (n->seen[k].node != node || n->seen[k].net != net) n->seen[k].printer = 0;
+    int same = n->seen[k].node == node && n->seen[k].net == net;
+    if (!same) n->seen[k].printer = 0;
     // New here, or back after a quiet spell: someone new until it says otherwise.
-    if (n->seen[k].node != node || n->seen[k].net != net || !seen_live(n, k, now)) {
+    if (!same || !seen_live(n, k, now)) {
         n->seen[k].tries = 0;
         n->iigs &= (uint16_t)~(1u << k);
         n->seen[k].ask_at = now + LT_NAME_DELAY_MS;
         if (n->names) n->names[k][0] = 0;
         if (n->macs) {
+            // Back after a long quiet only to answer a check: it still said nothing unasked.
+            uint64_t said = same && now - n->macs->s[k].checked < 1000 ? n->macs->s[k].said : now;
             memset(&n->macs->s[k], 0, sizeof n->macs->s[k]);
-            n->macs->s[k].first = n->macs->s[k].said = now;
+            n->macs->s[k].first = now;
+            n->macs->s[k].said = said;
         }
     }
     if (n->macs) {
@@ -879,6 +883,14 @@ static void printer_note(lt_node_t *n, const ddp_t *d, const lt_addr_t *a)
     n->printers[a->node / 8] |= (uint8_t)(1u << (a->node % 8));
     int i = seen_find(n, d->src.net, a->node);
     if (i >= 0) n->seen[i].printer = 1;
+}
+
+size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t max)
+{
+    size_t k = 0;
+    for (int i = 0; i < LT_SEEN_SLOTS && k < max; i++)
+        if (seen_live(n, i, now) && seen_printer(n, i)) nodes[k++] = n->seen[i].node;
+    return k;
 }
 
 size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_seen_t *out, size_t max)
@@ -932,7 +944,7 @@ static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q)
 
 static lt_about_t about(const lt_node_t *n, int i, uint64_t now)
 {
-    lt_about_t a = { 0 };
+    lt_about_t a = { .first_s = UINT32_MAX };
     if (i < 0 || !n->macs) return a;
     a.rom = n->macs->s[i].rom;
     a.model = n->macs->s[i].model;
@@ -940,6 +952,7 @@ static lt_about_t about(const lt_node_t *n, int i, uint64_t now)
     a.mute = n->macs->s[i].misses >= LT_CHECK_TRIES;
     a.called = n->macs->s[i].called;
     a.said_s = (uint32_t)((now - n->macs->s[i].said) / 1000);
+    a.first_s = (uint32_t)((now - n->macs->s[i].first) / 1000);
     return a;
 }
 
@@ -970,6 +983,7 @@ static void checks_tick(lt_node_t *n, uint64_t now)
         lt_route_t to = { { n->seen[i].net ? n->seen[i].net : n->net, n->seen[i].node, SOCK_AEP },
                           n->seen[i].node, n->link == LT_LINK_ELAP };
         send_ddp(n, &to, LT_SOCK_MACS, DDP_AEP, ask, sizeof ask);
+        m->s[i].checked = now;
         if (m->s[i].misses < LT_CHECK_TRIES) m->s[i].misses++;
         m->s[i].check_at = now + (m->s[i].misses < LT_CHECK_TRIES ? LT_CHECK_RETRY_MS : LT_CHECK_LOST_MS);
         return;                                    // one a tick

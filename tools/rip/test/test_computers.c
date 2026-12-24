@@ -246,6 +246,52 @@ static void test_remove_all(void)
     CHECK_EQ_INT(L.n_gone, CP_MAX);
 }
 
+// A printer starting up is heard before its link knows it for one.
+static void test_printer(void)
+{
+    fresh();
+    cp_item_t it = item(140, "", 0), pr = { .key = { 140 }, .printer = 1 };
+    it.fresh = 1;
+    hear1(CP_CABLE, 0, it, 100);
+    CHECK_EQ_INT(L.n, 0);
+    it.fresh = 0;                                       // known for one late, all the same
+    hear1(CP_CABLE, 0, it, 130);
+    CHECK_EQ_INT(L.n, 1);
+    L.dirty = 0;
+    hear1(CP_CABLE, 0, pr, 131);
+    CHECK_EQ_INT(L.n, 0);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);
+    it = item(12, "", 0);                               // a name, or a IIGS, needn't wait
+    it.fresh = it.iigs = 1;
+    hear1(CP_CABLE, 0, it, 140);
+    it = item(69, "SE/30", 0);
+    it.fresh = 1;
+    hear1(CP_CABLE, 0, it, 141);
+    CHECK_EQ_INT(L.n, 2);
+    pr.key[0] = 69;                                     // a computer that shares one stays
+    hear1(CP_CABLE, 0, pr, 142);
+    CHECK_EQ_INT(L.n, 2);
+}
+
+// A Mac moved to the other port is stored there, and removed, isn't back from the port it left.
+static void test_moved(void)
+{
+    fresh();
+    hear1(CP_CABLE, 1, item(9, "SE/30", 0), 100);
+    L.dirty = 0;
+    hear1(CP_CABLE, 2, item(9, "SE/30", 0), 200);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);
+    CHECK(!post("{\"id\":1,\"remove\":true}", 210));
+    for (uint32_t t = 211; t < 700; t += 20) {
+        hear1(CP_CABLE, 1, item(9, "SE/30", t - 100), t);
+        hear1(CP_CABLE, 2, item(9, "SE/30", t - 200), t);
+        CHECK_EQ_INT(L.n, 0);
+    }
+    hear1(CP_CABLE, 1, item(9, "SE/30", 0), 700);
+    CHECK_EQ_INT(L.n, 1);
+}
+
 static void test_ports(void)
 {
     fresh();
@@ -409,6 +455,9 @@ static void test_blob(void)
     CHECK(!strstr(B, "ago") && !strstr(B, "addr"));             // not heard since start-up
     hear1(CP_CABLE, 2, item(90, "Wells\xE2\x80\x99s SE/30", 0), 20);
     CHECK_EQ_INT(L.n, 2);                                       // the same Mac after the restart
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);                      // at another node: stored
+    L.dirty = 0;
+    hear1(CP_CABLE, 2, item(90, "Wells\xE2\x80\x99s SE/30", 0), 21);
     CHECK_EQ_INT(L.dirty, 0);
     for (size_t k = 0; k < n; k++) {                            // cut anywhere: whole records or none
         int rc = cp_load(&L, b, k);
@@ -427,6 +476,8 @@ int main(void)
     test_here();
     test_asked();
     test_remove_all();
+    test_printer();
+    test_moved();
     test_ports();
     test_ethertalk();
     test_post();
