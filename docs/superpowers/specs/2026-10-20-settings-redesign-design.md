@@ -200,10 +200,11 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),
     all-in-one, desktop, tower and PowerBook, from Apple's system software
     (`tools/icon/mkicons.py` names each file). The IIe, IIc and IIGS are drawn, since Apple's own
-    don't match: plain shapes at the PowerBook icon's angle, with a pale green screen where a
-    Mac's is lavender. The IIe is a beige wedge with a dark keyboard, the IIc a thin white slab
-    with its small monitor up on a stand, the IIGS a gray box with a separate keyboard. The
-    unknown computer is drawn too. Basilisk II and Infinite Mac
+    don't match: from the front, from photos, with few details and a pale green screen where a Mac's
+    is lavender. The IIe is beige, its monitor and a drive unit as wide stacked on the keyboard
+    wedge. The IIc is the smallest icon, a little monitor held clear of a thin slab. The IIGS has
+    a monitor slightly wider than its tall box, and the box's chin. The unknown computer is drawn
+    too. Basilisk II and Infinite Mac
     show their own logos.
 
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
