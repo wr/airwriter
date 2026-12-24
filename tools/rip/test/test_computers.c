@@ -78,7 +78,7 @@ static void test_cable(void)
     CHECK_EQ_INT(L.n, 2);
 }
 
-// Board 1, 2026-12-24: a Mac heard at 83, then at 69, where it gave its name. One row.
+// Board 1, 2026-12-23: a Mac heard at 83, then at 69, where it gave its name. One row.
 static void test_restart_node(void)
 {
     fresh();

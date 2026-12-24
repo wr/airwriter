@@ -2902,8 +2902,9 @@ mutex and in NVS (namespace `computers`).
 - **It listens.** Once a second the main task reads what each link has heard in the last 10
   minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
   relay). Nothing is sent to find a computer or to see if it is still there. So the list says when a computer was last heard, and
-  never that it is there now. A Mac quiet for 4 minutes answered three AppleTalk echoes of
-  three, in 6 to 7 ms (board 1, 2026-12-24); whether a IIGS does is untested.
+  never that it is there now. An SE/30 quiet for 11 minutes answered three AppleTalk
+  echoes of three, in 6 to 7 ms (board 1, 2026-12-23); whether a IIGS does is untested. A Mac
+  that says nothing after a restart is not asked its name or model until it speaks.
 - **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
   names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
   board 1 (2026-12-21). What a computer or its link gave can't be changed; a person names one
@@ -2914,7 +2915,8 @@ mutex and in NVS (namespace `computers`).
   name is asked what it registers, then its Responder what it is, up to four times and never again
   once it answers. `cp_mac_kind` turns that into the shape of its case, and leaves the model for
   the person where the number doesn't settle it, as for the Power Mac 7200, 7500 and 8500 and
-  every G3 and later. A person may pick another, which then stays. **Host-tested only.**
+  every G3 and later. A person may pick another, which then stays. **Checked** on board 1, 2026-12-23: an
+  SE/30 on LocalTalk gave machine 9 (ROM 7C, Responder 2.0.4) and is a compact Mac.
 - **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
   since a Mac may come back at another node or on the other port, then the address. A computer
   heard before it gives its name has a row that joins its own once it does; so does one a Mac
@@ -2939,7 +2941,7 @@ a job there says nothing of who sent it, so each port has one row. Its call
 `{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
 
 Not built: the light for a computer that still answers, asking a computer for everything it has
-registered, and a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-24:
+registered, and a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-23:
 a Mac on LocalTalk is listed with its name. Its earlier node left a second row, which is fixed since
 and host-tested only, as is the rest.
 

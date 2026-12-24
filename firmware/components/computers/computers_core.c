@@ -240,7 +240,7 @@ static void forget(cp_list_t *l, int i, uint32_t now_s)
 }
 
 // A Mac starting up can take one node, go quiet and come back at another before it gives its
-// name (board 1, 2026-12-24: 83, then 69). The first left a row nobody will speak for again: it
+// name (board 1, 2026-12-23: 83, then 69). The first left a row nobody will speak for again: it
 // goes, unless a person set something on it. Were it another computer, its next word lists it.
 static void tidy(cp_list_t *l, uint32_t now_s)
 {
