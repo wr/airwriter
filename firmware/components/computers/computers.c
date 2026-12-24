@@ -59,8 +59,13 @@ static void hear(cp_where_t where, int port, size_t n)
         memset(c, 0, sizeof *c);
         c->ago_s = m->ago_s;
         c->iigs = m->iigs;
-        c->rom = m->rom;
-        c->model = m->model;
+        c->rom = m->about.rom;
+        c->model = m->about.model;
+        c->answers = m->about.answers;
+        c->mute = m->about.mute;
+        c->called = m->about.called;
+        c->said_s = m->about.said_s;
+        c->asked = m->about.said_s > m->ago_s;
         snprintf(c->name, sizeof c->name, "%s", m->name);
         if (where == CP_CABLE) {
             c->key[0] = m->node;

@@ -137,8 +137,11 @@ static int by_zone(const cp_list_t *l, cp_where_t where, const cp_item_t *it)
 }
 
 // Removed by a person, and not a word from it since.
-static int gone(const cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, uint32_t at_s)
+// Its answers to its link's checks are no reason to list it again.
+static int gone(const cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, uint32_t at_s,
+                uint32_t now_s)
 {
+    if (it->asked) at_s = now_s - it->said_s;
     for (int i = 0; i < l->n_gone; i++)
         if (l->gone[i].where == where && l->gone[i].port == port &&
             !memcmp(l->gone[i].key, it->key, CP_KEY) && (int32_t)(at_s - l->gone[i].at_s) <= 0)
@@ -187,6 +190,10 @@ static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_
         int was = r->flags & CP_NAMED;
         r->flags |= CP_NAMED;
         if (put(r->name, sizeof r->name, it->name) || !was) l->dirty |= CP_DIRTY_HEARD;
+    }
+    if (it->answers ? !(r->flags & CP_ANSWERS) : it->mute && r->flags & CP_ANSWERS) {
+        r->flags ^= CP_ANSWERS;
+        l->dirty |= CP_DIRTY_HEARD;
     }
     int kind = where == CP_TUNNEL ? CP_BASILISK : where == CP_ZONE ? CP_INFINITE_MAC
              : it->iigs ? CP_IIGS : CP_KIND_NONE;
@@ -246,7 +253,7 @@ static void tidy(cp_list_t *l, uint32_t now_s)
 {
     for (int i = l->n - 1; i >= 0; i--) {
         const cp_rec_t *y = &l->r[i];
-        if (y->where != CP_CABLE || y->flags || !y->heard) continue;
+        if (y->where != CP_CABLE || y->flags & ~CP_ANSWERS || !y->heard) continue;
         for (int k = 0; k < l->n; k++) {
             const cp_rec_t *r = &l->r[k];
             if (r->where != CP_CABLE || r->port != y->port || !(r->flags & CP_NAMED) || !r->heard) continue;
@@ -270,7 +277,7 @@ void cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int 
             uint32_t at_s = now_s - it[k].ago_s;
             int i = pass == 0 ? by_name(l, where, port, &it[k], at_s)
                   : pass == 1 ? by_key(l, where, port, &it[k], now_s) : by_zone(l, where, &it[k]);
-            if (i < 0 && pass == 2 && !gone(l, where, port, &it[k], at_s) &&
+            if (i < 0 && pass == 2 && !it[k].called && !gone(l, where, port, &it[k], at_s, now_s) &&
                 !left(l, where, port, &it[k], at_s)) {
                 i = make(l, now_s);
                 if (i >= 0) l->dirty |= CP_DIRTY_HEARD;
@@ -333,6 +340,10 @@ int cp_json(const cp_list_t *l, uint32_t now_s, char *out, size_t cap)
             outs(&o, r->addr);
             outf(&o, ",\"ago\":%lu", (unsigned long)(now_s - r->heard_s));
         }
+        // After a restart the links call for real Macs; an emulator is found when it next speaks.
+        int called = r->where == CP_CABLE || r->where == CP_NETWORK;
+        if (r->flags & CP_ANSWERS && (r->heard || (called && now_s >= CP_START_S)))
+            outf(&o, ",\"here\":%s", r->heard && now_s - r->heard_s < CP_HERE_S ? "true" : "false");
         outf(&o, ",\"named\":%s,\"known\":%s}", r->flags & CP_NAMED ? "true" : "false",
              r->flags & CP_KNOWN ? "true" : "false");
     }

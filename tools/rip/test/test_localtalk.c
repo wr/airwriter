@@ -1871,7 +1871,7 @@ static size_t model_reply(uint8_t *f, uint8_t id, const char *type)
         memcpy(nbp + k, one + 2, ol - 2);
         k += ol - 2;
     }
-    lt_addr_t dst = { 0, 150, LT_SOCK_MODEL }, src = { 0, 83, SOCK_NIS };
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, 83, SOCK_NIS };
     return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_NBP, nbp, k);
 }
 
@@ -1880,7 +1880,7 @@ static size_t responder(uint8_t *f, uint16_t tid, const uint8_t ver[2], uint8_t 
     uint8_t user[4] = { 1, 0, ver[0], ver[1] }, a[64];
     const uint8_t data[] = { 0, 58, rom, model, 0x01, 0xFC, 0x3F, 0xFF };
     size_t al = atp_build(a, sizeof a, ATP_TRESP | ATP_EOM, 0, tid, user, data, sizeof data);
-    lt_addr_t dst = { 0, 150, LT_SOCK_MODEL }, src = { 0, 83, 252 };
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, 83, 252 };
     return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_ATP, a, al);
 }
 
@@ -1890,7 +1890,7 @@ static void test_model(void)
         { "Macintosh SE/30", { 0x02, 0x04 }, 10 }, { " Macintosh", { 0x02, 0x03 }, 10 },
         { "Macintosh SE/30", { 0x00, 0x10 }, 9 },
     };
-    static lt_models_t mdl;
+    static lt_macs_t mdl;
     uint8_t f[LLAP_MAX];
     ddp_t d;
     atp_t a;
@@ -1898,7 +1898,8 @@ static void test_model(void)
     for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
         lt_node_t n;
         uint64_t t = online_named(&n, 150);
-        lt_node_models(&n, &mdl);
+        lt_node_macs(&n, &mdl, 1);
+        mdl.calls = LT_CALLS;
         const uint8_t rts[] = { 150, 83, LLAP_RTS };
         lt_node_rx(&n, rts, sizeof rts, t);
         t = mac_named_from(&n, t, t + 60000, 0) + 20;
@@ -1909,25 +1910,25 @@ static void test_model(void)
         CHECK_EQ_INT(nsent, 1);
         CHECK(!ddp_parse(sent[0], sent_len[0], &d) && !nbp_parse(d.data, d.len, &q));
         CHECK(sent[0][0] == 83 && d.dst.sock == SOCK_NIS && q.fn == NBP_LKUP);
-        CHECK(q.t.addr.sock == LT_SOCK_MODEL && q.t.obj[1] == '=' && q.t.type[1] == '=');
+        CHECK(q.t.addr.sock == LT_SOCK_MACS && q.t.obj[1] == '=' && q.t.type[1] == '=');
         size_t fl = model_reply(f, q.id, V[v].type);
         lt_node_rx(&n, f, fl, t + 1100);
         CHECK_EQ_INT(nsent, 2);
         CHECK(!ddp_parse(sent[1], sent_len[1], &d) && !atp_parse(d.data, d.len, &a));
-        CHECK(d.dst.node == 83 && d.dst.sock == 252 && d.src.sock == LT_SOCK_MODEL && a.user[3] == 1);
+        CHECK(d.dst.node == 83 && d.dst.sock == 252 && d.src.sock == LT_SOCK_MACS && a.user[3] == 1);
         CHECK_EQ_INT(a.len, 0);
         fl = responder(f, (uint16_t)(a.tid + 1), V[v].ver, 0x78, V[v].raw);
         lt_node_rx(&n, f, fl, t + 1150);                  // not its answer
         lt_seen_t s[1];
         CHECK_EQ_INT(lt_node_seen(&n, t + 1150, LT_SEEN_MS, s, 1), 1);
-        CHECK_EQ_INT(s[0].model, 0);
+        CHECK_EQ_INT(s[0].about.model, 0);
         fl = responder(f, a.tid, V[v].ver, 0x78, V[v].raw);
         lt_node_rx(&n, f, fl, t + 1200);
         CHECK_EQ_INT(lt_node_seen(&n, t + 1200, LT_SEEN_MS, s, 1), 1);
-        CHECK_EQ_INT(s[0].rom, 0x78);
-        CHECK_EQ_INT(s[0].model, 9);
+        CHECK_EQ_INT(s[0].about.rom, 0x78);
+        CHECK_EQ_INT(s[0].about.model, 9);
         CHECK(!lt_node_is_printer(&n, 0, 83));
-        for (uint64_t u = t + 1200; u < t + 500000; u += 100) lt_node_tick(&n, u);
+        for (uint64_t u = t + 1200; u < t + 50000; u += 100) lt_node_tick(&n, u);
         CHECK_EQ_INT(nsent, 2);                           // known: not asked again
     }
 }
@@ -1935,10 +1936,11 @@ static void test_model(void)
 // One that registers no model is asked LT_MODEL_TRIES times, and one with no name never.
 static void test_model_none(void)
 {
-    static lt_models_t mdl;
+    static lt_macs_t mdl;
     lt_node_t n;
     uint64_t t = online_named(&n, 150);
-    lt_node_models(&n, &mdl);
+    lt_node_macs(&n, &mdl, 1);
+    mdl.calls = LT_CALLS;
     const uint8_t rts[] = { 150, 83, LLAP_RTS };
     lt_node_rx(&n, rts, sizeof rts, t);
     t = mac_named_from(&n, t, t + 60000, 0) + 20;
@@ -1954,7 +1956,7 @@ static void test_model_none(void)
             if (is_name_ask(done, 83, 150)) {
                 size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
                 lt_node_rx(&n, f, fl, s);
-            } else if (!ddp_parse(sent[done], sent_len[done], &d) && d.src.sock == LT_SOCK_MODEL) {
+            } else if (!ddp_parse(sent[done], sent_len[done], &d) && d.src.sock == LT_SOCK_MACS) {
                 asks++;
                 CHECK_EQ_INT(d.type, DDP_NBP);
                 size_t fl = model_reply(f, d.data[1], "Netatalk");
@@ -1963,6 +1965,105 @@ static void test_model_none(void)
         }
     }
     CHECK_EQ_INT(asks, LT_MODEL_TRIES);
+}
+
+// W-1299: one that goes quiet is checked, and an answer resets the clock.
+static size_t echo_reply(uint8_t *f, uint8_t from)
+{
+    const uint8_t d[] = { 2, 'A' };
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, from, SOCK_AEP };
+    return ddp_build(f, LLAP_MAX, 150, from, 0, &dst, &src, DDP_AEP, d, sizeof d);
+}
+
+static int is_check(int i, uint8_t node)
+{
+    ddp_t d;
+    return !ddp_parse(sent[i], sent_len[i], &d) && d.type == DDP_AEP && d.dst.node == node &&
+           d.dst.sock == SOCK_AEP && d.src.sock == LT_SOCK_MACS && d.data[0] == 1;
+}
+
+static void test_checks(void)
+{
+    static lt_macs_t mdl;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    lt_seen_t s[2];
+    uint64_t t = online(&n, 150);
+    t = (t / 1000 + 1) * 1000;
+    lt_node_macs(&n, &mdl, 0);                            // an emulator's link: checks alone
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    for (int k = 1; k <= 20; k++) {                       // it answers: once a minute, for good
+        for (uint64_t u = t; u < t + LT_CHECK_MS; u += 100) lt_node_tick(&n, u);
+        CHECK_EQ_INT(nsent, 0);
+        t += LT_CHECK_MS;
+        lt_node_tick(&n, t);
+        CHECK_EQ_INT(nsent, 1);
+        CHECK(is_check(0, 83));
+        lt_node_rx(&n, f, echo_reply(f, 83), t + 7);
+        CHECK_EQ_INT(lt_node_seen(&n, t + 10, LT_SEEN_MS, s, 2), 1);
+        CHECK(s[0].ago_s == 0 && s[0].about.answers && !s[0].about.mute);
+        CHECK_EQ_INT(s[0].about.said_s, 60 * k);          // and has said nothing by itself
+        reset_fake();
+    }
+    CHECK_EQ_INT(n.st.echoes, 0);                         // the bench's echo alone is logged
+    for (uint64_t u = t + 100; u < t + LT_CHECK_MS + 60000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, LT_CHECK_TRIES);                  // gone: three, then a long wait
+    CHECK_EQ_INT(lt_node_seen(&n, t + 120000, LT_SEEN_MS, s, 2), 1);
+    CHECK(s[0].about.answers && s[0].about.mute && s[0].ago_s == 120);
+    for (uint64_t u = t + 120000; u < t + 80000 + LT_CHECK_LOST_MS; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, LT_CHECK_TRIES + 1);
+    lt_node_rx(&n, f, echo_reply(f, 83), t + 380000);     // woken up
+    lt_node_seen(&n, t + 380000, LT_SEEN_MS, s, 2);
+    CHECK(s[0].about.answers && !s[0].about.mute && s[0].ago_s == 0);
+    const uint8_t rts2[] = { 150, 12, LLAP_RTS };         // one that never answers a check
+    lt_node_rx(&n, rts2, sizeof rts2, t + 380000);
+    for (uint64_t u = t + 380000; u < t + 460000; u += 100) lt_node_tick(&n, u);
+    lt_about_t a = lt_node_about(&n, 0, 12, t + 460000);
+    CHECK(!a.answers && a.mute);
+}
+
+// After a restart the node calls for names, and one heard only so is marked until it speaks.
+static void test_calls(void)
+{
+    static lt_macs_t mdl;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    nbp_t q;
+    uint64_t t = online_named(&n, 150);
+    lt_node_macs(&n, &mdl, 1);
+    for (uint64_t u = t; u < t + 2000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, 0);
+    lt_node_tick(&n, t + 2000);
+    CHECK_EQ_INT(nsent, 1);
+    CHECK(!ddp_parse(sent[0], sent_len[0], &d) && !nbp_parse(d.data, d.len, &q));
+    CHECK(sent[0][0] == LLAP_BCAST && q.fn == NBP_LKUP && !memcmp(q.t.type + 1, "Workstation", 11));
+    size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
+    lt_node_rx(&n, f, fl, t + 2050);
+    CHECK(seen_name(&n, 83, t + 2050) != NULL);
+    lt_about_t a = lt_node_about(&n, 0, 83, t + 2050);
+    CHECK(a.called);
+    lt_node_tick(&n, t + 2050 + LT_MODEL_DELAY_MS);
+    CHECK_EQ_INT(nsent, 2);                               // and its model is asked
+    uint8_t nbp[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+    nbp_tuple_t l = { .addr = { 0, 83, 0xFB }, .enumerator = 0 };
+    l.obj[0] = l.zone[0] = 1;
+    l.obj[1] = '=';
+    l.zone[1] = '*';
+    nbp_name(l.type, "LaserWriter");
+    size_t k = nbp_build(nbp, sizeof nbp, NBP_LKUP, 7, &l);
+    lt_node_rx(&n, f, mac_ddp(f, 0xFF, SOCK_NIS, DDP_NBP, nbp, k), t + 5000);
+    a = lt_node_about(&n, 0, 83, t + 5000);
+    CHECK(!a.called && !a.said_s);
+    int calls = 1;
+    reset_fake();
+    for (uint64_t u = t + 5000; u < t + 400000; u += 100) {
+        lt_node_tick(&n, u);
+        for (int i = 0; i < nsent; i++) calls += sent[i][0] == LLAP_BCAST;
+        reset_fake();
+    }
+    CHECK_EQ_INT(calls, LT_CALLS);
 }
 
 static void test_names_off(void)
@@ -2508,6 +2609,8 @@ int main(void)
     test_name_paced();
     test_model();
     test_model_none();
+    test_checks();
+    test_calls();
     test_names_off();
     test_printer_not_a_mac();
     test_serve_off();

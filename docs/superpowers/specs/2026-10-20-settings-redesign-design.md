@@ -186,12 +186,12 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
 
 - **2026-12-24, Computers** (SPEC §3.23, `W-1299 Settings page: a Computers section that lists the
   vintage computers AirWriter hears, with a picture of each`). Older firmware sends no list, and
-  the pane stays hidden without one. See the `computers` states in the preview: `computers-heard`
-  is the list as the board sends it, the others have the light it can't give yet.
+  the pane stays hidden without one. See the `computers` states in the preview: `computers`
+  has every kind of row, `computers-heard` the list before any computer has answered a check.
   - A pane under Printers, laid out as Printers is: a row per computer with its picture, name,
     model and link, and how long ago it was last heard. Rows stay until **Remove Computer…**.
-    A green light while a computer still answers waits on whether an idle Mac and IIGS answer at
-    all; until then the page never says one is connected.
+    A green light while a computer answers the board's checks, gray once it stops. One that has
+    never answered has no light, and nothing on the page says it is off or disconnected.
   - An empty list has a row for each way in: **Connecting via LocalTalk port** (AppleTalk port on
     rev A) and **Connecting via serial port**, each with what to do. The serial row shows only
     when the board sends `"serial":true` beside `computers`, which waits on W-1241.

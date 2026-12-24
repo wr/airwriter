@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The settings page's Computers (W-1299), the board's side: computers_core.h's list in PSRAM
-// behind a mutex, filled from what the AppleTalk links have already heard. It sends nothing.
+// behind a mutex, filled from what the AppleTalk links have heard. It sends nothing itself.
 #pragma once
 #include "computers_core.h"
 

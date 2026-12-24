@@ -898,8 +898,8 @@ setTimeout(()=>document.body.classList.add('ready'),1500);
 /* ── computers ─────────────────────────────────────────────────────── */
 /* W-1299: every vintage computer AirWriter has heard (/api/state's computers), kept until a
    person removes it. `ago` is the seconds since it was last heard, none after a restart. `here`
-   would be the board's word that it still answers: no firmware sends that yet, and without it the
-   page has no light and says only when. `kind` names its picture; `known` is a kind the computer
+   says whether it still answers the board's checks. One that has never answered has none: the
+   board can't tell if it's on, so it gets no light and the page says only when it was heard. `kind` names its picture; `known` is a kind the computer
    or its link gave, and `named` a name it gave: whatever is missing the person sets. Older
    firmware sends no list, and the pane stays hidden. */
 let CP=null, cpSel=null;
@@ -927,7 +927,7 @@ function cpDraw(){
   document.querySelector('.nav [data-go=computers]').classList.toggle('hide',!CP||setup);
   if(!CP) return;
   const all=CP.computers, far=c=>c.ago===undefined?Infinity:c.ago, here=all.filter(c=>c.here).length;
-  $('v-computers').textContent=all.length?all.some(c=>'here' in c)?here?here+' connected':'':String(all.length):'None';
+  $('v-computers').textContent=all.length?here?here+' connected':all.every(c=>'here' in c)?'':String(all.length):'None';
   // the ones about first, in the order they came so that no row moves as they talk, then the
   // rest by when they were last heard
   const about=c=>'here' in c?c.here:far(c)<600;
@@ -1541,8 +1541,8 @@ function macList(list,where,port){
   // W-1299: with Computers in the sidebar, the card has only how many, and the way there
   if(CP){
     const mine=CP.computers.filter(c=>where.includes(c.where)&&(!port||c.port===port)), k=mine.filter(c=>c.here).length;
-    return '<button class="count golink" type=button data-computers>'+(mine.some(c=>'here' in c)
-      ?k?plural(k,'computer','computers')+' connected':'No computers connected'
+    return '<button class="count golink" type=button data-computers>'+(k
+      ?plural(k,'computer','computers')+' connected':mine.length&&mine.every(c=>'here' in c)?'No computers connected'
       :mine.length?plural(mine.length,'computer','computers'):'No computers yet')+'</button>';
   }
   const n=list.length;

@@ -141,6 +141,72 @@ static void test_model(void)
     CHECK_EQ_INT(L.r[0].flags & (CP_KEPT | CP_READ), CP_KEPT);
 }
 
+static const char *json(uint32_t now) { cp_json(&L, now, B, sizeof B); return B; }
+
+// The light: only for one that has answered a check, and never a word on one that hasn't.
+static void test_here(void)
+{
+    fresh();
+    cp_item_t it = item(69, "SE/30", 0), gs = item(12, "", 0);
+    gs.iigs = 1;
+    hear1(CP_CABLE, 0, it, 1000);
+    CHECK(!strstr(json(1000), "\"here\""));
+    it.answers = 1;
+    hear1(CP_CABLE, 0, it, 1060);
+    CHECK(strstr(json(1060), "\"here\":true") != NULL);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);
+    it.ago_s = CP_HERE_S - 1;
+    hear1(CP_CABLE, 0, it, 1060 + CP_HERE_S - 1);
+    CHECK(strstr(json(1060 + CP_HERE_S - 1), "\"here\":true") != NULL);
+    CHECK(strstr(json(1060 + CP_HERE_S), "\"here\":false") != NULL);
+    static uint8_t b[CP_BLOB_MAX];                      // a restart: known to answer, then not there
+    size_t n = cp_save(&L, b, sizeof b);
+    CHECK(!cp_load(&L, b, n));
+    CHECK(!strstr(json(CP_START_S - 1), "\"here\""));
+    CHECK(strstr(json(CP_START_S), "\"here\":false") != NULL);
+    L.r[0].where = CP_TUNNEL;                           // an emulator isn't called for
+    CHECK(!strstr(json(CP_START_S), "\"here\""));
+    L.r[0].where = CP_CABLE;
+    it.ago_s = 0;
+    it.called = 1;                                      // it answers the board's call: its own row
+    hear1(CP_CABLE, 0, it, 70);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK(strstr(json(70), "\"here\":true") != NULL);
+    // One that never answers a check has no light, however long it is quiet.
+    fresh();
+    gs.mute = 1;
+    gs.ago_s = 300;
+    hear1(CP_CABLE, 0, gs, 1000);
+    CHECK(!strstr(json(5000), "\"here\""));
+    L.r[0].flags |= CP_ANSWERS;                         // the last one at its node did
+    hear1(CP_CABLE, 0, gs, 1001);
+    CHECK(!strstr(json(1001), "\"here\""));
+}
+
+// Heard only because the board called: a server, say, that never looked for a printer. And one
+// a person removed stays so while it only answers.
+static void test_asked(void)
+{
+    fresh();
+    cp_item_t it = item(40, "netatalk", 0);
+    it.called = 1;
+    hear1(CP_CABLE, 0, it, 100);
+    CHECK_EQ_INT(L.n, 0);
+    it.called = 0;
+    hear1(CP_CABLE, 0, it, 200);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK(!post("{\"id\":1,\"remove\":true}", 210));
+    it.answers = it.asked = 1;
+    for (uint32_t t = 211; t < 2000; t += 30) {
+        it.said_s = t - 200;
+        hear1(CP_CABLE, 0, it, t);
+        CHECK_EQ_INT(L.n, 0);
+    }
+    it.asked = 0;
+    hear1(CP_CABLE, 0, it, 2000);
+    CHECK_EQ_INT(L.n, 1);
+}
+
 static void test_ports(void)
 {
     fresh();
@@ -319,6 +385,8 @@ int main(void)
     test_cable();
     test_restart_node();
     test_model();
+    test_here();
+    test_asked();
     test_ports();
     test_ethertalk();
     test_post();

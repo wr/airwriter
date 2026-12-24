@@ -538,7 +538,7 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     sd->open = 1;                                  // lt_node_init clears TashTalk's node bitmap
     lt_node_init(&sd->mem->node, &sd->nc, &sd->ops, now_ms());
-    lt_node_models(&sd->mem->node, heap_caps_calloc(1, sizeof(lt_models_t), MALLOC_CAP_SPIRAM));
+    lt_node_macs(&sd->mem->node, heap_caps_calloc(1, sizeof(lt_macs_t), MALLOC_CAP_SPIRAM), 1);
     sd->serve = s_serve;
     lt_node_set_serve(&sd->mem->node, s_serve);
     offers_put(sd);
@@ -897,8 +897,7 @@ size_t localtalk_macs(int sock, at_mac_t *out, size_t max)
         out[i].node = seen[i].node;
         out[i].ago_s = seen[i].ago_s;
         out[i].iigs = seen[i].iigs;
-        out[i].rom = seen[i].rom;
-        out[i].model = seen[i].model;
+        out[i].about = seen[i].about;
         if (seen[i].name) nbp_utf8(out[i].name, sizeof out[i].name, seen[i].name);
     }
     xSemaphoreGive(s_lock);

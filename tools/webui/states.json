@@ -8309,7 +8309,7 @@
    }
   },
   "computers": {
-   "about": "W-1299 Computers with a light for the ones that still answer, which no firmware sends yet: two on LocalTalk, one on EtherTalk, Basilisk II, and two that are off",
+   "about": "W-1299 Computers: a light for each that answers AirWriter's checks, two of them gone, and an Apple IIGS that has never answered one, so it has no light",
    "patch": {
     "GET /api/status": {
      "board": "2026.11"
@@ -8412,7 +8412,6 @@
        "name": "Apple IIGS",
        "where": "cable",
        "kind": "apple-iigs",
-       "here": true,
        "ago": 31,
        "addr": "Node 12",
        "port": 2,
@@ -8471,7 +8470,7 @@
    }
   },
   "computers-heard": {
-   "about": "W-1299 Computers as the board sends it today: no word on who still answers, so no lights, only when each was last heard",
+   "about": "W-1299 Computers before any has answered a check: no lights, only when each was last heard",
    "patch": {
     "GET /api/status": {
      "board": "2026.11"
@@ -8731,7 +8730,6 @@
        "name": "",
        "where": "port",
        "kind": "",
-       "here": true,
        "ago": 600,
        "port": 1
       },
@@ -8740,7 +8738,6 @@
        "name": "Den IIe",
        "where": "port",
        "kind": "apple-iie",
-       "here": false,
        "ago": 86400,
        "port": 1
       },
@@ -8749,7 +8746,6 @@
        "name": "Kitchen IIc",
        "where": "port",
        "kind": "apple-iic",
-       "here": false,
        "ago": 1209600,
        "port": 1
       }
@@ -8860,7 +8856,6 @@
        "name": "Apple IIGS",
        "where": "cable",
        "kind": "apple-iigs",
-       "here": false,
        "addr": "Node 12",
        "port": 2,
        "named": true,
@@ -9232,7 +9227,7 @@
    }
   },
   "computers-none": {
-   "about": "W-1299: no computer heard yet, as the board sends it today",
+   "about": "W-1299: no computer heard yet",
    "patch": {
     "GET /api/status": {
      "board": "2026.11"
@@ -9441,7 +9436,6 @@
        "name": "Apple IIGS",
        "where": "cable",
        "kind": "apple-iigs",
-       "here": true,
        "ago": 31,
        "addr": "Node 12",
        "named": true,

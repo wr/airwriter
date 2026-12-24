@@ -2899,12 +2899,19 @@ keeps it until a person removes it. The `computers` component holds the list: `c
 pure and host-tested (`test_computers.c`), and `computers.c`, which keeps it in PSRAM under a
 mutex and in NVS (namespace `computers`).
 
-- **It listens.** Once a second the main task reads what each link has heard in the last 10
+- **What it hears.** Once a second the main task reads what each link has heard in the last 10
   minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
-  relay). Nothing is sent to find a computer or to see if it is still there. So the list says when a computer was last heard, and
-  never that it is there now. An SE/30 quiet for 11 minutes answered three AppleTalk
-  echoes of three, in 6 to 7 ms (board 1, 2026-12-23); whether a IIGS does is untested. A Mac
-  that says nothing after a restart is not asked its name or model until it speaks.
+  relay). A computer that only ever answered the board isn't added.
+- **The light.** A link sends a computer quiet for a minute an AppleTalk echo, twice more 5 s apart
+  while unanswered, then every 5 minutes (`LT_CHECK_*`). One that has answered a check has `here`:
+  true while it was heard in the last 80 s. One that never has gets no `here` and no light, since
+  its silence says nothing; the page says when it was last heard and never that it is off. That
+  it answers is kept in flash, so a Mac's goes dark a minute after a restart that doesn't find it.
+  An SE/30 quiet for 11 minutes answered three echoes of three, in 6 to 7 ms (board 1,
+  2026-12-23). **Whether an Apple IIGS answers is untested.**
+- **After a restart** a link of real Macs calls for every name (`=:Workstation@*`) 2, 10, 30 and
+  120 s after it is up, so an idle Mac gives its name, then its model. A computer with no name, or
+  an emulator, is found when it next says something, and has no light until then.
 - **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
   names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
   board 1 (2026-12-21). What a computer or its link gave can't be changed; a person names one
@@ -2929,10 +2936,10 @@ mutex and in NVS (namespace `computers`).
   written when the list changes, not when a computer is heard again: at most once a minute, or
   at once after a person's change, and never while a job prints. The names are people's: they
   are in flash, on the page and nowhere else, and erasing all settings erases them.
-- **Removed** computers come back when they are next heard, under a new number.
+- **Removed** computers come back when they next say something unasked, under a new number.
 
 `GET /api/computers`, also `computers` in `/api/state`: `{"computers":[{"id","name","kind","where",
-"port","addr","ago","named","known"}]}`. `where` is `cable`, `network`, `tunnel` or `zone`, with
+"port","addr","ago","here","named","known"}]}`. `where` is `cable`, `network`, `tunnel` or `zone`, with
 `"port":1` or `2` for a cable on rev 2026.11. The list also has a `where` of `port`, a serial cable:
 a job there says nothing of who sent it, so each port has one row. Its call
 (`computers_serial_job`), and `"serial":true` beside `computers`, wait on W-1241.
@@ -2940,8 +2947,7 @@ a job there says nothing of who sent it, so each port has one row. Its call
 `named` and `known` say the computer or its link gave the name or kind. `POST /api/computers` takes
 `{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
 
-Not built: the light for a computer that still answers, asking a computer for everything it has
-registered, and a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-23:
+Not built: a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-23:
 a Mac on LocalTalk is listed with its name. Its earlier node left a second row, which is fixed since
 and host-tested only, as is the rest.
 
