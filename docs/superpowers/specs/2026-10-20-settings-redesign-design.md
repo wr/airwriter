@@ -209,7 +209,7 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
     The IIc is the smallest icon, a little monitor held clear of a thin slab. The IIGS has a
     monitor slightly wider than its tall box, and the box's chin. The Lisa is
     drawn too, beige, with a Mac's lavender screen, and so is the unknown computer. A Mac goes by
-    the shape of its case, and choosing a model lists the ones it covers. Basilisk II and Infinite Mac show their own logos.
+    the shape of its case. Basilisk II and Infinite Mac show their own logos.
 
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
   printing, with **Cancel**, then **Recent**, with **Clear** under it. Each row has a plain page

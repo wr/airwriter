@@ -122,6 +122,7 @@ img.ic{background:none;box-shadow:none}
 .box{background:var(--group);border-radius:var(--r-box);box-shadow:var(--shadow);overflow:hidden}
 .row{display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 14px;position:relative}
 .row+.row:before{content:'';position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--line)}
+.row.hide:first-child+.row:before{content:none}
 .row .txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .row .val{min-width:0;color:var(--fg2);text-align:right;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:7px}
 .row .lamp,.row .btn,.row .glyphs,.row .sw,.row select{flex-shrink:0}

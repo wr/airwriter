@@ -36,7 +36,7 @@ static void drop(cp_list_t *l, int i)
 
 // ------------------------------------------------------------- models
 
-// Gestalt's machine types by the shape of the case (the page's COVERS). The Responder sends one
+// Gestalt's machine types by the shape of the case. The Responder sends one
 // byte, less 1, so a Power Macintosh past 255 can look like an older one: with a Power
 // Macintosh's ROM only the types no later one shares count, and none that came in two cases (the
 // 7200 and 8200) or that a reading put in doubt (the 7500 and 8500).

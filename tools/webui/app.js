@@ -906,12 +906,6 @@ let CP=null, cpSel=null;
 const KINDS={'mac-compact':'Compact Mac','mac-all-in-one':'All-in-One Mac','mac-modular':'Desktop Mac',
   'mac-tower':'Tower Mac',powerbook:'PowerBook',lisa:'Lisa','apple-iigs':'Apple IIGS',
   'apple-iie':'Apple IIe','apple-iic':'Apple IIc',computer:'Other'};
-// a Mac goes by its case, so the ones each of these covers, under the menu
-const COVERS={'mac-compact':'128K, 512K, Plus, SE, SE/30, Classic, Classic II, Performa 200',
-  'mac-all-in-one':'Color Classic, LC and Performa 500s, Macintosh TV, Power Mac 5200 to 5500, G3 All-in-One, iMac',
-  'mac-modular':'Mac II family, LC to LC 475, LC 630, Centris, Quadra 605 to 660AV, Power Mac 4400, 6100 to 6300, 7100 to 7600, G3 desktop',
-  'mac-tower':'Quadra 700, 800, 840AV, 900 and 950, Power Mac 6400, 6500, 8100 to 9600, G3 tower, G4, G5',
-  powerbook:'every PowerBook and Duo, Macintosh Portable, iBook',lisa:'Lisa, Lisa 2, Macintosh XL'};
 const EMU={basilisk:['basilisk-ii','Basilisk II'],'infinite-mac':['infinite-mac','Infinite Mac']};
 ICONS['infinite-mac']=document.querySelector('#c-zone img').src;
 $('ckind').append(new Option('Choose…',''),...Object.entries(KINDS).map(([k,n])=>new Option(n,k)));
@@ -970,7 +964,6 @@ function cdDraw(){
   $('cd-kind-row').classList.toggle('hide',!!c.known);
   if(document.activeElement!==$('cname')) $('cname').value=c.name||'';
   if(document.activeElement!==$('ckind')) $('ckind').value=c.kind||'';
-  $('cd-covers').textContent=!c.known&&COVERS[c.kind]?KINDS[c.kind]+': '+COVERS[c.kind]:'';
 }
 async function cpPost(body){
   const r=await postJSON('/api/computers',body);
