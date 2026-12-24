@@ -184,19 +184,18 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - Where the system forces its own colours on the page (Windows' contrast themes), every theme
     has the browser's own checkbox, since the themes' boxes are drawn with backgrounds.
 
-- **2026-12-23, Computers, a mock-up** (`W-1299 Settings page: a Computers section that lists the
-  vintage computers AirWriter hears, with a picture of each`). In `tools/webui` only: no firmware
-  sends the list, and the pane stays hidden without one. See the `computers` states in the preview.
+- **2026-12-24, Computers** (SPEC §3.23, `W-1299 Settings page: a Computers section that lists the
+  vintage computers AirWriter hears, with a picture of each`). Older firmware sends no list, and
+  the pane stays hidden without one. See the `computers` states in the preview: `computers-heard`
+  is the list as the board sends it, the others have the light it can't give yet.
   - A pane under Printers, laid out as Printers is: a row per computer with its picture, name,
-    model and link, a green light while it still answers, and how long ago it was last heard once
-    it doesn't. Rows stay until **Remove Computer…**.
+    model and link, and how long ago it was last heard. Rows stay until **Remove Computer…**.
+    A green light while a computer still answers waits on whether an idle Mac and IIGS answer at
+    all; until then the page never says one is connected.
   - A name or model the computer gave can't be changed. Whatever it didn't give, the person sets
     on its page: a computer on a serial cable (W-1241) gives neither.
-  - Printer Sharing's cards keep how many are connected, as a link to Computers; the names move
-    there, and the sidebar's count with them.
-  - `/api/state` would carry `computers`: `{"computers":[{id, name, model, kind, where, port, addr,
-    here, ago, named, known}]}`, and `POST /api/computers` take `{id, name}`, `{id, kind}` and
-    `{id, remove:true}`. `/computers` and `/computers/2` still need adding to `webui_paths.h`.
+  - Printer Sharing's cards have how many computers the list has for each link, as a link to
+    Computers; the names move there, and the sidebar's count with them.
   - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),
     all-in-one, desktop, tower and PowerBook, from Apple's system software (`tools/icon/mkicons.py`
     names each file). The IIe, IIc and IIGS are drawn, since Apple's own don't match: from the

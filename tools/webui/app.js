@@ -897,10 +897,11 @@ setTimeout(()=>document.body.classList.add('ready'),1500);
 
 /* ── computers ─────────────────────────────────────────────────────── */
 /* W-1299: every vintage computer AirWriter has heard (/api/state's computers), kept until a
-   person removes it. `here` is the board's word that it still answers and `ago` the seconds since
-   it last did, none after a restart. `kind` names its picture; `known` is a kind the computer or
-   its link gave, and `named` a name it gave: whatever is missing the person sets. No firmware
-   sends the list yet, and without one the pane stays hidden. */
+   person removes it. `ago` is the seconds since it was last heard, none after a restart. `here`
+   would be the board's word that it still answers: no firmware sends that yet, and without it the
+   page has no light and says only when. `kind` names its picture; `known` is a kind the computer
+   or its link gave, and `named` a name it gave: whatever is missing the person sets. Older
+   firmware sends no list, and the pane stays hidden. */
 let CP=null, cpSel=null;
 const KINDS={'mac-compact':'Compact Mac','mac-all-in-one':'All-in-One Mac','mac-modular':'Desktop Mac',
   'mac-tower':'Tower Mac',powerbook:'PowerBook',lisa:'Lisa','apple-iigs':'Apple IIGS',
@@ -929,12 +930,14 @@ function cpDraw(){
   document.querySelector('.nav [data-go=computers]').classList.toggle('hide',!CP||setup);
   if(!CP) return;
   const all=CP.computers, far=c=>c.ago===undefined?Infinity:c.ago, here=all.filter(c=>c.here).length;
-  $('v-computers').textContent=all.length?here?here+' connected':'':'None';
-  // the ones here first, in the order they came, then the rest by when they were last heard
-  const rows=[...all.filter(c=>c.here),...all.filter(c=>!c.here).sort((a,b)=>far(a)===far(b)?0:far(a)-far(b))];
+  $('v-computers').textContent=all.length?all.some(c=>'here' in c)?here?here+' connected':'':String(all.length):'None';
+  // the ones about first, in the order they came so that no row moves as they talk, then the
+  // rest by when they were last heard
+  const about=c=>'here' in c?c.here:far(c)<600;
+  const rows=[...all.filter(about),...all.filter(c=>!about(c)).sort((a,b)=>far(a)===far(b)?0:far(a)-far(b))];
   const h=rows.length?rows.map(c=>'<button class="row link prow" type=button data-cp='+c.id+'>'+cpIcon(c)+'<span class=txt>'+esc(cpName(c))
       +'<small>'+esc(cpLine(c))+'</small></span>'+(!c.here&&c.ago!==undefined?'<span class="val seen">'+cpAgo(c.ago)+'</span>':'')
-      +'<i class="lamp '+(c.here?'g':'')+'"></i><span class=chev aria-hidden=true>›</span></button>').join('')
+      +('here' in c?'<i class="lamp '+(c.here?'g':'')+'"></i>':'')+'<span class=chev aria-hidden=true>›</span></button>').join('')
     :'<p class=empty>No computers yet. On a vintage Mac, turn on AppleTalk and open the Chooser.</p>';
   if($('cp-list')._h!==h){ $('cp-list')._h=h; $('cp-list').innerHTML=h; }
   if(cpSel!==null) cdDraw();
@@ -954,8 +957,8 @@ function cdDraw(){
   { const h=cpIcon(c); if($('cd-ic')._h!==h){ $('cd-ic')._h=h; $('cd-ic').innerHTML=h; } }
   $('cd-name').textContent=$('cr-name').textContent=cpName(c); $('cd-label').textContent=cpLabel(c);
   $('cd-label').classList.toggle('hide',!cpLabel(c)||cpLabel(c)===cpName(c));
-  lamp($('cd-lamp'),c.here?'g':'');
-  $('cd-state').textContent=c.here?'Connected':c.ago!==undefined?'Last seen '+cpAgo(c.ago):'Not connected';
+  lamp($('cd-lamp'),c.here?'g':''); $('cd-lamp').classList.toggle('hide',!('here' in c));
+  $('cd-state').textContent=c.here?'Connected':c.ago!==undefined?'Last heard '+cpAgo(c.ago):'here' in c?'Not connected':'Not heard since AirWriter restarted';
   $('cd-where').textContent=cpWhere(c);
   $('cd-addr-row').classList.toggle('hide',!c.addr); $('cd-addr').textContent=c.addr||'';
   $('cd-set').classList.toggle('hide',!!c.named&&!!c.known);
@@ -1540,8 +1543,10 @@ const macsOf=(macs,ic,addr)=>(macs||[]).map(m=>({name:m.name,addr:addr(m),ago:m.
 function macList(list,where,port){
   // W-1299: with Computers in the sidebar, the card has only how many, and the way there
   if(CP){
-    const k=CP.computers.filter(c=>c.here&&where.includes(c.where)&&(!port||c.port===port)).length;
-    return '<button class="count golink" type=button data-computers>'+(k?plural(k,'computer','computers')+' connected':'No computers connected')+'</button>';
+    const mine=CP.computers.filter(c=>where.includes(c.where)&&(!port||c.port===port)), k=mine.filter(c=>c.here).length;
+    return '<button class="count golink" type=button data-computers>'+(mine.some(c=>'here' in c)
+      ?k?plural(k,'computer','computers')+' connected':'No computers connected'
+      :mine.length?plural(mine.length,'computer','computers'):'No computers yet')+'</button>';
   }
   const n=list.length;
   let h='<span class=count>'+(n?plural(n,'Mac','Macs')+' connected':'No Macs connected')+'</span>';

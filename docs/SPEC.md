@@ -2892,6 +2892,44 @@ Color StyleWriter 2500 on the printer port and an ImageWriter on AppleTalk, jobs
 the page, a stale cancel refused, Clear. Not yet on a board: a vintage Mac's job, a
 LaserWriter's, a failed one.
 
+### 3.23 Computers (W-1299)
+
+The settings page's **Computers** lists every vintage computer an AppleTalk link has heard, and
+keeps it until a person removes it. The `computers` component holds the list: `computers_core.c`,
+pure and host-tested (`test_computers.c`), and `computers.c`, which keeps it in PSRAM under a
+mutex and in NVS (namespace `computers`).
+
+- **It only listens.** Once a second the main task reads what each link has heard in the last 10
+  minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
+  relay). Nothing new is sent to a computer. So the list says when a computer was last heard, and
+  never that it is there now: whether an idle Mac or IIGS answers a call is untested.
+- **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
+  names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
+  board 1 (2026-12-21). A Mac never gives its model, so the person picks one, and names a
+  computer that gave no name. What a computer or its link gave can't be changed.
+- **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
+  since a Mac may come back at another node or on the other port, then the address. A computer
+  heard before it gives its name has a row that joins its own once it does. Two of one name that
+  are both talking have a row each. One with no name is known only by its node, so another
+  nameless computer that takes the node takes the row. Infinite Mac makes up an address each
+  time it starts, so its Macs with no name share rows.
+- **Room and flash.** 24 computers. A new one takes the place of the one heard longest ago, unless
+  a person named that one or picked its model, or it was heard in the last 10 minutes. NVS is
+  written when the list changes, not when a computer is heard again: at most once a minute, or
+  at once after a person's change, and never while a job prints. The names are people's: they
+  are in flash, on the page and nowhere else, and erasing all settings erases them.
+- **Removed** computers come back when they are next heard, under a new number.
+
+`GET /api/computers`, also `computers` in `/api/state`: `{"computers":[{"id","name","kind","where",
+"port","addr","ago","named","known"}]}`. `where` is `cable`, `network`, `tunnel` or `zone`, with
+`port` for a cable on rev 2026.11. `ago` and `addr` are left out for one not heard since start-up.
+`named` and `known` say the computer or its link gave the name or kind. `POST /api/computers` takes
+`{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
+
+Not built: the light for a computer that still answers, asking a computer for everything it has
+registered, and a computer on a serial socket (W-1241). **Host-tested only**: nothing has run on a
+board.
+
 ---
 
 ## 4. Unverified assumptions

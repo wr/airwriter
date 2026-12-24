@@ -137,18 +137,19 @@ Where things are (`firmware/components/` unless a path is given):
 | Password and sign-in, the bench | `auth`, `webui_auth.c`; `tools/bench` | SPEC §3.20, setup-password design |
 | Statistics: the counts, the daily report, its server | `stats`; `fw_update` sends it (`FWU_STATS`); `stats-worker/` | SPEC §3.21, statistics design |
 | Print Jobs: the job printing, the last 20, who sent them, Cancel | `jobs`; main's `jobs_open*`, `jobs_ended`, `web_jobs_post` | SPEC §3.22 |
+| Computers: every vintage computer heard, kept until removed | `computers`; `localtalk`'s `at_macs.h` | SPEC §3.23, settings-redesign design |
 | Rev 2026.11's sockets: each one's job, what's plugged in, the port sense | `ports` (`port_detect_core.c`); main's `psock_t` | SPEC §3.19, rev 2026.11 board design, port-sense design |
 
 The web UI and API are on port 80: `/api/state` (the page's one poll: status, printers, lt, et,
-update and jobs in one reply), `/api/status`, `/api/general` (settings), `/update` (OTA
-upload), `/api/update` (GitHub releases), `/api/printers`, `/api/jobs`, `/api/lt`, `/api/et`, `/api/log`,
+update, jobs and computers in one reply), `/api/status`, `/api/general` (settings), `/update` (OTA
+upload), `/api/update` (GitHub releases), `/api/printers`, `/api/jobs`, `/api/computers`, `/api/lt`, `/api/et`, `/api/log`,
 `/api/laser`, `/api/cable`, `/api/test`, `/api/restart`, `/api/erase`, `/api/localtalk/flash`,
 `/api/lt/job` and `/api/sw/job` (the last vintage Mac's job as captured, an ImageWriter's or a
 StyleWriter's, whichever came last),
 `/api/mem`, `/api/panel` (the LED frame: 37 × RGB, little-endian 8.8) and `/api/auth/*`. On a
 board with a password every route but the page and `/api/auth/*` answers 401 until the browser
 signs in (`tools/webui/signin.py` for curl). The page's own addresses
-(`/about`, `/about/log`, `/printers/2`) are listed in `webui_paths.h` and, for the preview,
+(`/about`, `/about/log`, `/printers/2`, `/computers/2`) are listed in `webui_paths.h` and, for the preview,
 `tools/webui/preview.py`. Some settings have no control on the
 page: Top margin (`{"top_margin":N}`, 1/144 in, -216 to 144, default -144), dot gain
 (`{"gain":N}`, 0–45, default 0) and, on rev 2026.11, each socket's job (`{"port1":"auto"}`,

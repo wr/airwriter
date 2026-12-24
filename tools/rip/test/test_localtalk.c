@@ -1197,6 +1197,31 @@ static void test_seen(void)
     CHECK_EQ_INT(s[0].ago_s, 0);
 }
 
+// W-1299: a IIGS looks for the type Apple IIgs, and nothing else does.
+static void test_iigs(void)
+{
+    lt_node_t n;
+    uint64_t t = online(&n, 150);
+    static const char *const type[] = { "ImageWriter", LT_IIGS_TYPE };
+    for (int i = 0; i < 2; i++) {
+        nbp_tuple_t q = { .addr = { 0, 83, 0xFB }, .enumerator = 0 };
+        nbp_name(q.obj, "=");
+        nbp_name(q.type, type[i]);
+        nbp_name(q.zone, "*");
+        uint8_t nbp[2 + 5 + 3 * (NBP_NAME_MAX + 1)], f[LLAP_MAX];
+        size_t k = nbp_build(nbp, sizeof nbp, NBP_LKUP, 7, &q);
+        lt_node_rx(&n, f, mac_ddp(f, 0xFF, SOCK_NIS, DDP_NBP, nbp, k), t + 1000);
+        lt_seen_t s[LT_SEEN_SLOTS];
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1000, LT_SEEN_MS, s, LT_SEEN_SLOTS), 1);
+        CHECK_EQ_INT(s[0].iigs, i);
+        CHECK_EQ_INT(lt_node_is_iigs(&n, 0, 83), i);
+    }
+    // Quiet for longer than a computer is listed: whoever takes the node next is someone new.
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t + 1000 + LT_SEEN_MS);
+    CHECK_EQ_INT(lt_node_is_iigs(&n, 0, 83), 0);
+}
+
 // NBP names are MacRoman; the settings page wants UTF-8.
 // ------------------------------------------------------------- W-1088: several names
 
@@ -2355,6 +2380,7 @@ int main(void)
     test_cable_no_idle_hold();
     test_idle_hold_waits_for_room();
     test_seen();
+    test_iigs();
     test_nbp_utf8();
     test_register_two();
     test_open_on_reg();

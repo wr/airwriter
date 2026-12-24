@@ -4,6 +4,7 @@
 // decoder and node; s_lock covers them all against the web UI's reads and status updates from
 // other tasks. W-1186: a side per socket, as ethertalk.c keeps one per link.
 #include "localtalk.h"
+#include "at_macs.h"
 #include "sdkconfig.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -881,6 +882,24 @@ static char *json_macs(char *p, char *end, const lt_node_t *n)
     }
     if (p < end) *p++ = ']';
     return p;
+}
+
+size_t localtalk_macs(int sock, at_mac_t *out, size_t max)
+{
+    lt_side_t *sd = side(sock);
+    if (!up(sd) || sd->hold || sd->quiet) return 0;
+    lt_seen_t seen[LT_SEEN_SLOTS];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t n = lt_node_seen(&sd->mem->node, now_ms(), LT_SEEN_MS, seen, max < LT_SEEN_SLOTS ? max : LT_SEEN_SLOTS);
+    for (size_t i = 0; i < n; i++) {
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].node = seen[i].node;
+        out[i].ago_s = seen[i].ago_s;
+        out[i].iigs = seen[i].iigs;
+        if (seen[i].name) nbp_utf8(out[i].name, sizeof out[i].name, seen[i].name);
+    }
+    xSemaphoreGive(s_lock);
+    return n;
 }
 
 size_t localtalk_json_port(int sock, char *buf, size_t cap)

@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE))
 import mkheader  # noqa: E402
 
 STATES = HERE / "states.json"
-PAGES = re.compile(r"/|/printers(/\d+)?|/computers(/\d+)?|/jobs|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h, and /computers
+PAGES = re.compile(r"/|/printers(/\d+)?|/computers(/\d+)?|/jobs|/sharing|/airprint|/appletalk|/wifi|/about(/log)?|/setup")  # as webui_paths.h
 clock = {"loaded": 0.0, "down_until": 0.0, "override": None, "seen": {}, "computers": None}
 
 # W-1156: a state with "_signin": {"label": true|false} answers every /api/

@@ -8309,7 +8309,7 @@
    }
   },
   "computers": {
-   "about": "W-1299 Computers, a mock-up: two on LocalTalk, one on EtherTalk, Basilisk II, and two that are off",
+   "about": "W-1299 Computers with a light for the ones that still answer, which no firmware sends yet: two on LocalTalk, one on EtherTalk, Basilisk II, and two that are off",
    "patch": {
     "GET /api/status": {
      "board": "2026.11"
@@ -8465,6 +8465,157 @@
        "port": 2,
        "named": true,
        "known": true
+      }
+     ]
+    }
+   }
+  },
+  "computers-heard": {
+   "about": "W-1299 Computers as the board sends it today: no word on who still answers, so no lights, only when each was last heard",
+   "patch": {
+    "GET /api/status": {
+     "board": "2026.11"
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "port": 1,
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600",
+       "port": 2
+      }
+     ],
+     "port_on": 1,
+     "port2_on": 0
+    },
+    "GET /api/lt": {
+     "port": 2
+    },
+    "GET /api/et/settings": {
+     "infinite": true
+    },
+    "GET /api/et": {
+     "zone": {
+      "state": "online",
+      "address": "65280.142"
+     },
+     "relay": {
+      "connected": true
+     }
+    },
+    "GET /api/computers": {
+     "computers": [
+      {
+       "id": 1,
+       "name": "Wells’s SE/30",
+       "where": "cable",
+       "kind": "",
+       "ago": 8,
+       "addr": "Node 83",
+       "port": 2,
+       "named": true,
+       "known": false
+      },
+      {
+       "id": 2,
+       "name": "Apple IIGS",
+       "where": "cable",
+       "kind": "apple-iigs",
+       "ago": 31,
+       "addr": "Node 12",
+       "port": 2,
+       "named": true,
+       "known": true
+      },
+      {
+       "id": 3,
+       "name": "Quadra 650",
+       "where": "network",
+       "kind": "mac-modular",
+       "ago": 3,
+       "addr": "65284.12",
+       "named": true,
+       "known": false
+      },
+      {
+       "id": 4,
+       "name": "Basilisk",
+       "where": "tunnel",
+       "kind": "basilisk",
+       "ago": 22,
+       "addr": "10.0.1.12",
+       "named": true,
+       "known": true
+      },
+      {
+       "id": 5,
+       "name": "Macintosh",
+       "where": "zone",
+       "kind": "infinite-mac",
+       "ago": 5400,
+       "addr": "65280.12",
+       "named": true,
+       "known": true
+      },
+      {
+       "id": 6,
+       "name": "PowerBook 180",
+       "where": "cable",
+       "kind": "powerbook",
+       "port": 2,
+       "named": true,
+       "known": false
       }
      ]
     }

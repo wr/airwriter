@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Host test for the settings page's Computers (computers_core).
+#include <stdio.h>
+#include <string.h>
+#include "computers_core.h"
+#include "test_util.h"
+
+static cp_list_t L;
+static char B[CP_JSON_MAX], E[96];
+
+static cp_item_t item(uint8_t key, const char *name, uint32_t ago)
+{
+    cp_item_t it = { .key = { key }, .ago_s = ago };
+    snprintf(it.name, sizeof it.name, "%s", name);
+    snprintf(it.addr, sizeof it.addr, "Node %u", key);
+    return it;
+}
+static void hear1(cp_where_t w, int port, cp_item_t it, uint32_t now) { cp_hear(&L, w, port, &it, 1, now); }
+static int post(const char *body, uint32_t now) { E[0] = 0; return cp_post(&L, body, now, E, sizeof E); }
+static void fresh(void) { memset(&L, 0, sizeof L); }
+
+static void test_json(void)
+{
+    fresh();
+    CHECK(cp_json(&L, 0, B, sizeof B) > 0);
+    CHECK(!strcmp(B, "{\"computers\":[]}"));
+    hear1(CP_CABLE, 2, item(83, "A \"b\"\\", 5), 100);
+    cp_json(&L, 110, B, sizeof B);
+    CHECK(!strcmp(B, "{\"computers\":[{\"id\":1,\"name\":\"A \\\"b\\\"\\\\\",\"kind\":\"\",\"where\":\"cable\","
+                     "\"port\":2,\"addr\":\"Node 83\",\"ago\":15,\"named\":true,\"known\":false}]}"));
+    CHECK_EQ_INT(cp_json(&L, 110, B, 40), -1);
+    // The longest list there can be fits.
+    fresh();
+    char big[CP_NAME_MAX];
+    memset(big, '"', sizeof big - 1);
+    big[sizeof big - 1] = 0;
+    for (int i = 0; i < CP_MAX; i++) {
+        big[0] = (char)('A' + i);
+        hear1(CP_CABLE, 2, item((uint8_t)(i + 1), big, 0), 4000000000u);
+    }
+    CHECK_EQ_INT(L.n, CP_MAX);
+    CHECK(cp_json(&L, 4000000000u, B, sizeof B) > 0);
+    static uint8_t blob[CP_BLOB_MAX];
+    CHECK_EQ_INT(cp_save(&L, blob, sizeof blob), sizeof blob);
+}
+
+// A Mac restarted at another node is heard before it gives its name: one row in the end.
+static void test_cable(void)
+{
+    fresh();
+    hear1(CP_CABLE, 0, item(83, "SE/30", 0), 100);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);
+    L.dirty = 0;
+    for (uint32_t t = 101; t < 200; t++) hear1(CP_CABLE, 0, item(83, "SE/30", t - 100), t);
+    CHECK_EQ_INT(L.dirty, 0);                           // heard again writes nothing
+    CHECK_EQ_INT(L.r[0].heard_s, 100);
+    cp_item_t two[2] = { item(12, "", 0), item(83, "SE/30", 200) };
+    cp_hear(&L, CP_CABLE, 0, two, 2, 300);
+    CHECK_EQ_INT(L.n, 2);
+    CHECK(!post("{\"id\":2,\"kind\":\"mac-compact\"}", 300));
+    two[0] = item(12, "SE/30", 0);
+    two[1].ago_s = 260;                                 // its old node, still listed by the link
+    cp_hear(&L, CP_CABLE, 0, two, 2, 360);
+    CHECK_EQ_INT(L.r[0].id, 1);
+    CHECK_EQ_INT(L.r[0].kind, CP_MAC_COMPACT);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.r[0].key[0], 12);
+
+    // Its name lapses while it is still heard: the same row. Another name at its node: another.
+    hear1(CP_CABLE, 0, item(12, "", 0), 500);
+    CHECK_EQ_INT(L.n, 1);
+    hear1(CP_CABLE, 0, item(12, "LC", 0), 600);
+    CHECK_EQ_INT(L.n, 2);
+    // Long quiet, then someone nameless there: not the SE/30.
+    fresh();
+    hear1(CP_CABLE, 0, item(83, "SE/30", 0), 100);
+    hear1(CP_CABLE, 0, item(83, "", 0), 5000);
+    CHECK_EQ_INT(L.n, 2);
+}
+
+static void test_ports(void)
+{
+    fresh();
+    hear1(CP_CABLE, 1, item(83, "SE/30", 0), 100);
+    hear1(CP_CABLE, 2, item(83, "", 0), 150);           // the same node on the other cable
+    CHECK_EQ_INT(L.n, 2);
+    hear1(CP_CABLE, 2, item(83, "SE/30", 0), 200);      // the Mac, moved
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.r[0].port, 2);
+    hear1(CP_CABLE, 1, item(83, "SE/30", 110), 210);    // port 1 still lists it: it stays moved
+    for (int i = 0; i < L.n; i++) if (L.r[i].id == 1) CHECK_EQ_INT(L.r[i].port, 2);
+    CHECK_EQ_INT(L.n, 1);
+}
+
+static void test_ethertalk(void)
+{
+    fresh();
+    hear1(CP_NETWORK, 0, item(7, "Quadra", 0), 100);
+    hear1(CP_NETWORK, 0, item(7, "Quadra 650", 0), 200);        // renamed: its address is its own
+    CHECK_EQ_INT(L.n, 1);
+    CHECK(!strcmp(L.r[0].name, "Quadra 650"));
+    hear1(CP_NETWORK, 0, item(7, "", 0), 9000);
+    CHECK_EQ_INT(L.n, 1);
+    hear1(CP_TUNNEL, 0, item(7, "", 0), 9000);
+    CHECK_EQ_INT(L.n, 2);
+    CHECK_EQ_INT(L.r[1].kind, CP_BASILISK);
+    CHECK(L.r[1].flags & CP_KNOWN);
+    // Infinite Mac: a new address each time, and one row for all with no name.
+    for (uint8_t k = 20; k < 30; k++) hear1(CP_ZONE, 0, item(k, "", 0), 9000u + k);
+    CHECK_EQ_INT(L.n, 3);
+    cp_item_t two[2] = { item(29, "", 0), item(40, "", 0) };
+    cp_hear(&L, CP_ZONE, 0, two, 2, 9100);
+    CHECK_EQ_INT(L.n, 4);
+    CHECK_EQ_INT(L.r[2].kind, CP_INFINITE_MAC);
+}
+
+static void test_post(void)
+{
+    fresh();
+    hear1(CP_CABLE, 0, item(12, "", 0), 100);
+    L.dirty = 0;
+    CHECK(!post("{\"id\":1,\"name\":\"The \\\"id\\\":9 \\u00e9\",\"kind\":\"apple-iie\"}", 100));
+    CHECK(!strcmp(L.r[0].name, "The \"id\":9 \xC3\xA9"));
+    CHECK_EQ_INT(L.r[0].kind, CP_IIE);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_PERSON);
+    CHECK_EQ_INT(L.r[0].flags, CP_KEPT);
+    CHECK(post("{\"id\":1,\"kind\":\"basilisk\"}", 100) && post("{\"id\":1,\"kind\":\"\"}", 100));
+    CHECK(post("{\"id\":1,\"kind\":7}", 100) && post("{\"id\":1}", 100) && post("{\"id\":2,\"name\":\"x\"}", 100));
+    CHECK(post("{\"id\":1,\"name\":\"x", 100) && post("{\"id\":1,\"name\":\"\\u00", 100) && post("", 100) && post("{\"id", 100));
+    CHECK_EQ_INT(L.r[0].kind, CP_IIE);
+    // A IIGS says so: the board's word stands from then on.
+    cp_item_t gs = item(12, "", 0);
+    gs.iigs = 1;
+    hear1(CP_CABLE, 0, gs, 200);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.r[0].kind, CP_IIGS);
+    CHECK(post("{\"id\":1,\"kind\":\"apple-iie\"}", 200) && E[0]);
+    hear1(CP_CABLE, 0, item(12, "Mine", 0), 210);
+    CHECK(post("{\"id\":1,\"name\":\"x\"}", 210) && !strcmp(L.r[0].name, "Mine"));
+}
+
+// Two Macs with one name, both talking: a row each, and steady. By their addresses on EtherTalk.
+static void test_same_name(void)
+{
+    for (int w = CP_CABLE; w <= CP_ZONE; w++) {
+        fresh();
+        for (uint32_t t = 0; t < 600; t++) {
+            uint32_t a = t % 20, b = (t + 10) % 20;     // each speaks every 20 s
+            cp_item_t x = item(5, "Macintosh", a), y = item(6, "Macintosh", b);
+            cp_item_t two[2] = { a < b ? x : y, a < b ? y : x };
+            cp_hear(&L, (cp_where_t)w, 0, two, 2, 1000 + t);
+        }
+        CHECK_EQ_INT(L.n, 2);
+        CHECK_EQ_INT(L.last_id, 2);
+    }
+}
+
+// The link lists a removed computer for minutes yet: it is back only once it speaks again.
+static void test_remove(void)
+{
+    fresh();
+    hear1(CP_CABLE, 0, item(12, "LC", 0), 100);
+    CHECK(!post("{\"id\":1,\"remove\":true}", 130));
+    for (uint32_t t = 130; t < 200; t++) hear1(CP_CABLE, 0, item(12, "LC", t - 100), t);
+    CHECK_EQ_INT(L.n, 0);
+    hear1(CP_CABLE, 0, item(12, "LC", 1), 202);
+    CHECK_EQ_INT(L.n, 1);
+    CHECK_EQ_INT(L.r[0].id, 2);                         // never the old number
+    for (uint32_t i = 0; i < 3 * CP_GONE_MAX; i++) {
+        char b[48];
+        hear1(CP_CABLE, 0, item((uint8_t)(20 + i), "", 0), 300 + i);
+        snprintf(b, sizeof b, "{\"id\":%lu,\"remove\":true}", (unsigned long)L.last_id);
+        CHECK(!post(b, 300 + i));
+    }
+    CHECK_EQ_INT(L.n_gone, CP_GONE_MAX);
+}
+
+static void test_full(void)
+{
+    fresh();
+    char nm[8];
+    for (int i = 0; i < CP_MAX; i++) {
+        snprintf(nm, sizeof nm, "m%d", i);
+        hear1(CP_CABLE, 0, item((uint8_t)(i + 1), nm, 0), 1000u + (uint32_t)i);
+    }
+    hear1(CP_CABLE, 0, item(99, "late", 0), 1100);      // everyone is here: no room
+    CHECK_EQ_INT(L.n, CP_MAX);
+    CHECK_EQ_INT(L.last_id, CP_MAX);
+    CHECK(!post("{\"id\":1,\"kind\":\"lisa\"}", 1100) );
+    hear1(CP_CABLE, 0, item(99, "late", 0), 5000);      // the quietest nobody set anything on goes
+    CHECK_EQ_INT(L.n, CP_MAX);
+    CHECK_EQ_INT(L.r[0].id, 1);
+    CHECK_EQ_INT(L.r[1].id, 3);
+    CHECK(!strcmp(L.r[CP_MAX - 1].name, "late"));
+}
+
+static void test_blob(void)
+{
+    fresh();
+    static uint8_t b[CP_BLOB_MAX];
+    hear1(CP_CABLE, 2, item(83, "Wells\xE2\x80\x99s SE/30", 0), 100);
+    hear1(CP_TUNNEL, 0, item(9, "", 0), 100);
+    size_t n = cp_save(&L, b, sizeof b);
+    CHECK(n > 0);
+    CHECK_EQ_INT(cp_save(&L, b, n - 1), 0);
+    n = cp_save(&L, b, sizeof b);
+    cp_list_t was = L;
+    CHECK(!cp_load(&L, b, n));
+    CHECK_EQ_INT(L.n, 2);
+    CHECK_EQ_INT(L.last_id, was.last_id);
+    CHECK(!strcmp(L.r[0].name, was.r[0].name) && L.r[0].flags == was.r[0].flags && !L.r[0].heard);
+    cp_json(&L, 5, B, sizeof B);
+    CHECK(!strstr(B, "ago") && !strstr(B, "addr"));             // not heard since start-up
+    hear1(CP_CABLE, 2, item(90, "Wells\xE2\x80\x99s SE/30", 0), 20);
+    CHECK_EQ_INT(L.n, 2);                                       // the same Mac after the restart
+    CHECK_EQ_INT(L.dirty, 0);
+    for (size_t k = 0; k < n; k++) {                            // cut anywhere: whole records or none
+        int rc = cp_load(&L, b, k);
+        CHECK(rc ? L.n == 0 : L.n < 2);
+    }
+    b[1] = 2;
+    CHECK(cp_load(&L, b, n));
+}
+
+int main(void)
+{
+    test_json();
+    test_cable();
+    test_ports();
+    test_ethertalk();
+    test_post();
+    test_same_name();
+    test_remove();
+    test_full();
+    test_blob();
+    TEST_END;
+}

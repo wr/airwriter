@@ -200,7 +200,9 @@ typedef enum { LT_ACQUIRING = 0, LT_ONLINE } lt_phase_t;
 #define LT_SEEN_SLOTS 16
 #define LT_SEEN_MS    600000      // the page's "connected": heard in the last 10 minutes
 // name: its Macintosh name while the node is unchanged, or NULL.
-typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; } lt_seen_t;
+// iigs: it looked for LT_IIGS_TYPE, as an Apple IIGS does (board 1, 2026-12-21).
+#define LT_IIGS_TYPE  "Apple IIgs"
+typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs; } lt_seen_t;
 
 // Macintosh names. System 7 and later register the name from Sharing Setup
 // with NBP as <name>:Workstation. A node given room for names (cfg->names)
@@ -299,6 +301,7 @@ typedef struct {
     lt_name_t *names;          // names[i] is seen[i]'s, or NULL: names off
     uint64_t   name_at;        // the last name ask, for LT_NAME_GAP_MS
     uint8_t    name_id;
+    uint16_t   iigs;           // bit i: seen[i] is an Apple IIGS (lt_seen_t)
     uint64_t   echo_at;        // when lt_node_echo last asked
     uint8_t    link;           // LT_LINK_*
     uint8_t    rx_node;
@@ -343,6 +346,8 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
 // net.node answered a printer lookup and gave no Macintosh name: a printer,
 // not a Mac (net is ignored on the cable).
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
+// lt_seen_t's iigs for net.node (W-1299).
+int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It
 // points into the node's table: valid until the node next changes.
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);

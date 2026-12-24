@@ -6,6 +6,7 @@
 // so the handler only queues what it receives and sets flags, and what the
 // zone link sends is queued under s_lock and written by our task outside it.
 #include "ethertalk.h"
+#include "at_macs.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1034,6 +1035,26 @@ void ethertalk_set_status(uint16_t tunnel_status, uint16_t zone_status, uint16_t
     lt_node_set_status(&s_zone.link.node, zone_status);
     lt_node_set_status(&s_radio.link.node, radio_status);
     xSemaphoreGive(s_lock);
+}
+
+size_t ethertalk_macs(int link, at_mac_t *out, size_t max)
+{
+    if (!s_running) return 0;
+    const et_side_t *s = link == AT_LINK_TUNNEL ? &s_tun : link == AT_LINK_ZONE ? &s_zone : &s_radio;
+    et_peer_t peers[AT_MACS_MAX];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t n = et_link_peers(&s->link, now_ms(), LT_SEEN_MS, peers, max < AT_MACS_MAX ? max : AT_MACS_MAX);
+    for (size_t i = 0; i < n; i++) {
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].net = peers[i].net;
+        out[i].node = peers[i].node;
+        memcpy(out[i].hw, peers[i].hw, sizeof out[i].hw);
+        out[i].ago_s = peers[i].ago_s;
+        out[i].iigs = (uint8_t)lt_node_is_iigs(&s->link.node, peers[i].net, peers[i].node);
+        if (peers[i].name) nbp_utf8(out[i].name, sizeof out[i].name, peers[i].name);
+    }
+    xSemaphoreGive(s_lock);
+    return n;
 }
 
 // ------------------------------------------------------------- /api/et

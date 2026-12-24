@@ -112,6 +112,7 @@ static void respond(lt_node_t *n, const lt_route_t *to, uint8_t src_sock, const 
 static void name_reply(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t now);
 static void name_registering(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t now);
 static void printer_note(lt_node_t *n, const ddp_t *d, const lt_addr_t *a);
+static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q);
 
 static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
 {
@@ -141,6 +142,7 @@ static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
     if (q.fn != NBP_LKUP) return;
     n->st.lookups++;
     name_registering(n, d, &q, now);
+    iigs_note(n, d, &q);
     if (n->ops.name_check && q.t.obj[0] && !(q.t.obj[0] == 1 && q.t.obj[1] == NBP_WILD_ALL) &&
         !memchr(q.t.obj + 1, NBP_WILD_PART, q.t.obj[0]) &&
         !(d->src.node == n->node && d->src.net == n->net))
@@ -819,6 +821,7 @@ static void seen_note(lt_node_t *n, uint16_t net, uint8_t node, uint64_t now)
     // New here, or back after a quiet spell: someone new until it says otherwise.
     if (n->seen[k].node != node || n->seen[k].net != net || !seen_live(n, k, now)) {
         n->seen[k].tries = 0;
+        n->iigs &= (uint16_t)~(1u << k);
         n->seen[k].ask_at = now + LT_NAME_DELAY_MS;
         if (n->names) n->names[k][0] = 0;
     }
@@ -855,7 +858,7 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
         if (!n->seen[i].node || (uint64_t)(t - n->seen[i].at_s) * 1000 >= within_ms ||
             seen_printer(n, i))
             continue;
-        lt_seen_t s = { n->seen[i].node, t - n->seen[i].at_s, seen_name(n, i) };
+        lt_seen_t s = { n->seen[i].node, t - n->seen[i].at_s, seen_name(n, i), n->iigs >> i & 1 };
         size_t j = k++;
         while (j > 0 && all[j - 1].ago_s > s.ago_s) { all[j] = all[j - 1]; j--; }   // newest first
         all[j] = s;
@@ -875,6 +878,21 @@ const uint8_t *lt_node_rx_name(const lt_node_t *n) { return lt_node_name(n, n->r
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node)
 {
     return seen_printer(n, seen_find(n, net, node));
+}
+
+int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node)
+{
+    int i = seen_find(n, net, node);
+    return i >= 0 && n->iigs >> i & 1;
+}
+
+// W-1299: a lookup for the type a IIGS goes by, whatever name it asks for.
+static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q)
+{
+    uint8_t t[NBP_NAME_MAX + 1];
+    nbp_name(t, LT_IIGS_TYPE);
+    int i = nbp_match(t, q->t.type) ? seen_find(n, d->src.net, d->src.node) : -1;
+    if (i >= 0) n->iigs |= (uint16_t)(1u << i);
 }
 
 // ------------------------------------------------------------- names
