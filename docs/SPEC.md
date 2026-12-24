@@ -2908,7 +2908,9 @@ mutex and in NVS (namespace `computers`).
   its silence says nothing; the page says when it was last heard and never that it is off. That
   it answers is kept in flash, so a Mac's goes dark a minute after a restart that doesn't find it.
   An SE/30 quiet for 11 minutes answered three echoes of three, in 6 to 7 ms (board 1,
-  2026-12-23). **Whether an Apple IIGS answers is untested.**
+  2026-12-23). **Checked** there: found 4 s after a
+  restart, and lit over four checks a minute apart. The light going out, and **whether an Apple
+  IIGS answers, are untested.**
 - **After a restart** a link of real Macs calls for every name (`=:Workstation@*`) 2, 10, 30 and
   120 s after it is up, so an idle Mac gives its name, then its model. A computer with no name, or
   an emulator, is found when it next says something, and has no light until then.
