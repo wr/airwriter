@@ -202,7 +202,28 @@ typedef enum { LT_ACQUIRING = 0, LT_ONLINE } lt_phase_t;
 // name: its Macintosh name while the node is unchanged, or NULL.
 // iigs: it looked for LT_IIGS_TYPE, as an Apple IIGS does (board 1, 2026-12-21).
 #define LT_IIGS_TYPE  "Apple IIgs"
-typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs; } lt_seen_t;
+// rom, model: what its Responder says it is (below), 0 until it has.
+typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs, rom, model; } lt_seen_t;
+
+// A Mac's model (W-1299). System 7's Responder, a System 6 extension before that, registers
+// <name>:<model> ("Macintosh SE/30" up to System 7.1, " Macintosh" later) on a socket of its own,
+// and answers an ATP request there, user bytes 00 00 00 01 and no data, as Inter-Poll asks it.
+// Its answer, worked out by the 68kMLA (68kmla.org, "What's the protocol behind the
+// Responder?") and not documented by Apple: user bytes 1, 0, then its version; data the AppleTalk
+// version (2), the ROM version (1), then the model: Gestalt's machine type in version 1.0
+// (00 10), one more than it since. A Mac that has given its name is asked for =:=@*, straight to
+// its NIS, then that socket: LT_MODEL_DELAY_MS after the name, then after LT_MODEL_RETRY_MS,
+// four times that, and so on, LT_MODEL_TRIES in all, and never again once it has answered.
+#define LT_SOCK_MODEL     0x8B
+#define LT_MODEL_DELAY_MS 1000
+#define LT_MODEL_RETRY_MS 20000
+#define LT_MODEL_TRIES    4
+typedef struct {
+    struct { uint64_t at; uint8_t tries, rom, model; } s[LT_SEEN_SLOTS];   // s[i] is seen[i]'s
+    uint64_t sent;
+    uint16_t tid;
+    uint8_t  id;
+} lt_models_t;
 
 // Macintosh names. System 7 and later register the name from Sharing Setup
 // with NBP as <name>:Workstation. A node given room for names (cfg->names)
@@ -303,6 +324,7 @@ typedef struct {
     uint8_t    name_id;
     uint16_t   iigs;           // bit i: seen[i] is an Apple IIGS (lt_seen_t)
     uint64_t   echo_at;        // when lt_node_echo last asked
+    lt_models_t *models;       // or NULL: models off
     uint8_t    link;           // LT_LINK_*
     uint8_t    rx_node;
     uint32_t   idle_hold_ms;
@@ -348,6 +370,10 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
 // lt_seen_t's iigs for net.node (W-1299).
 int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
+// Ask Macs for their models, in m (PSRAM on the ESP), after lt_node_init. NULL asks none.
+void lt_node_models(lt_node_t *n, lt_models_t *m);
+// lt_seen_t's rom and model for net.node; 0s for none.
+void lt_node_model(const lt_node_t *n, uint16_t net, uint8_t node, uint8_t *rom, uint8_t *model);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It
 // points into the node's table: valid until the node next changes.
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);

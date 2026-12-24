@@ -28,7 +28,8 @@ typedef enum { CP_KIND_NONE, CP_MAC_COMPACT, CP_MAC_AIO, CP_MAC_MODULAR, CP_MAC_
 
 enum { CP_NAMED = 1,                // the computer gave its name itself
        CP_KNOWN = 2,                // it or its link gave its kind
-       CP_KEPT  = 4 };              // a person set something: never dropped to make room
+       CP_KEPT  = 4,                // a person set something: never dropped to make room
+       CP_READ  = 8 };              // its kind is from its model, and a person may pick another
 
 // One computer as its link heard it lately.
 typedef struct {
@@ -37,6 +38,7 @@ typedef struct {
     char     name[CP_NAME_MAX];     // its Macintosh name, UTF-8, "" for none
     char     addr[CP_ADDR_MAX];     // for the page
     uint8_t  iigs;                  // it looked for the type Apple IIgs
+    uint8_t  rom, model;            // a Mac's ROM version and Gestalt machine type, or 0s
 } cp_item_t;
 
 typedef struct {
@@ -72,6 +74,8 @@ void   cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, in
 // A job came in on a serial cable. It says nothing of who sent it, so a port has one row, and
 // the person names it and picks its model.
 void   cp_serial(cp_list_t *l, int port, uint32_t now_s);
+// The case a Mac of that ROM and machine type has, or CP_KIND_NONE where that doesn't settle it.
+cp_kind_t cp_mac_kind(uint8_t rom, uint8_t model);
 // {"computers":[..]}, with "serial":true if l->serial. The length, or -1 if cap is short. `ago` is seconds since a computer was
 // last heard, and is left out for one not heard since start-up.
 int    cp_json(const cp_list_t *l, uint32_t now_s, char *out, size_t cap);

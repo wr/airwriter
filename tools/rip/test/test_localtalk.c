@@ -1522,7 +1522,7 @@ static void test_pap_relayed_jobs(void)
 // node given none answers only as itself.
 static void test_register_needs_room(void)
 {
-    CHECK(sizeof(lt_node_t) <= 6160);                     // 6072 before W-1088, 6152 with W-1098 (host)
+    CHECK(sizeof(lt_node_t) <= 6168);                     // 6072 before W-1088, 6152 with W-1098 (host)
     lt_node_t n;
     lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL };
     lt_node_init(&n, &cfg, &OPS_REG, 0);
@@ -1852,6 +1852,117 @@ static void test_name_paced(void)
         for (uint8_t id = 80; id < 84; id++)
             if (is_name_ask(i, id, 150)) asked |= 1 << (id - 80);
     CHECK_EQ_INT(asked, 0xF);
+}
+
+// W-1299: a Mac that gave its name is asked what it registers, then its Responder what it is.
+static size_t model_reply(uint8_t *f, uint8_t id, const char *type)
+{
+    static const char *const ty[3] = { "AFPServer", NULL, "Workstation" };
+    uint8_t nbp[DDP_MAX_DATA] = { NBP_LKUP_REPLY << 4 | 3, id };
+    size_t k = 2;
+    for (int i = 0; i < 3; i++) {
+        nbp_tuple_t t = { .addr = { 0, 83, (uint8_t)(251 + i) }, .enumerator = 0 };
+        memcpy(t.obj, SE30, sizeof SE30);
+        nbp_name(t.type, ty[i] ? ty[i] : type);
+        t.zone[0] = 1;
+        t.zone[1] = '*';
+        uint8_t one[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+        size_t ol = nbp_build(one, sizeof one, NBP_LKUP_REPLY, id, &t);
+        memcpy(nbp + k, one + 2, ol - 2);
+        k += ol - 2;
+    }
+    lt_addr_t dst = { 0, 150, LT_SOCK_MODEL }, src = { 0, 83, SOCK_NIS };
+    return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_NBP, nbp, k);
+}
+
+static size_t responder(uint8_t *f, uint16_t tid, const uint8_t ver[2], uint8_t rom, uint8_t model)
+{
+    uint8_t user[4] = { 1, 0, ver[0], ver[1] }, a[64];
+    const uint8_t data[] = { 0, 58, rom, model, 0x01, 0xFC, 0x3F, 0xFF };
+    size_t al = atp_build(a, sizeof a, ATP_TRESP | ATP_EOM, 0, tid, user, data, sizeof data);
+    lt_addr_t dst = { 0, 150, LT_SOCK_MODEL }, src = { 0, 83, 252 };
+    return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_ATP, a, al);
+}
+
+static void test_model(void)
+{
+    static const struct { const char *type; uint8_t ver[2], raw; } V[] = {
+        { "Macintosh SE/30", { 0x02, 0x04 }, 10 }, { " Macintosh", { 0x02, 0x03 }, 10 },
+        { "Macintosh SE/30", { 0x00, 0x10 }, 9 },
+    };
+    static lt_models_t mdl;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    atp_t a;
+    nbp_t q;
+    for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
+        lt_node_t n;
+        uint64_t t = online_named(&n, 150);
+        lt_node_models(&n, &mdl);
+        const uint8_t rts[] = { 150, 83, LLAP_RTS };
+        lt_node_rx(&n, rts, sizeof rts, t);
+        t = mac_named_from(&n, t, t + 60000, 0) + 20;
+        reset_fake();
+        for (uint64_t s = t; s < t + LT_MODEL_DELAY_MS; s += 100) lt_node_tick(&n, s);
+        CHECK_EQ_INT(nsent, 0);
+        lt_node_tick(&n, t + LT_MODEL_DELAY_MS);
+        CHECK_EQ_INT(nsent, 1);
+        CHECK(!ddp_parse(sent[0], sent_len[0], &d) && !nbp_parse(d.data, d.len, &q));
+        CHECK(sent[0][0] == 83 && d.dst.sock == SOCK_NIS && q.fn == NBP_LKUP);
+        CHECK(q.t.addr.sock == LT_SOCK_MODEL && q.t.obj[1] == '=' && q.t.type[1] == '=');
+        size_t fl = model_reply(f, q.id, V[v].type);
+        lt_node_rx(&n, f, fl, t + 1100);
+        CHECK_EQ_INT(nsent, 2);
+        CHECK(!ddp_parse(sent[1], sent_len[1], &d) && !atp_parse(d.data, d.len, &a));
+        CHECK(d.dst.node == 83 && d.dst.sock == 252 && d.src.sock == LT_SOCK_MODEL && a.user[3] == 1);
+        CHECK_EQ_INT(a.len, 0);
+        fl = responder(f, (uint16_t)(a.tid + 1), V[v].ver, 0x78, V[v].raw);
+        lt_node_rx(&n, f, fl, t + 1150);                  // not its answer
+        lt_seen_t s[1];
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1150, LT_SEEN_MS, s, 1), 1);
+        CHECK_EQ_INT(s[0].model, 0);
+        fl = responder(f, a.tid, V[v].ver, 0x78, V[v].raw);
+        lt_node_rx(&n, f, fl, t + 1200);
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1200, LT_SEEN_MS, s, 1), 1);
+        CHECK_EQ_INT(s[0].rom, 0x78);
+        CHECK_EQ_INT(s[0].model, 9);
+        CHECK(!lt_node_is_printer(&n, 0, 83));
+        for (uint64_t u = t + 1200; u < t + 500000; u += 100) lt_node_tick(&n, u);
+        CHECK_EQ_INT(nsent, 2);                           // known: not asked again
+    }
+}
+
+// One that registers no model is asked LT_MODEL_TRIES times, and one with no name never.
+static void test_model_none(void)
+{
+    static lt_models_t mdl;
+    lt_node_t n;
+    uint64_t t = online_named(&n, 150);
+    lt_node_models(&n, &mdl);
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    t = mac_named_from(&n, t, t + 60000, 0) + 20;
+    int asks = 0, done = 0;
+    reset_fake();
+    for (uint64_t s = t; s < t + 3000000; s += 100) {
+        if (!((s - t) % 60000)) lt_node_rx(&n, rts, sizeof rts, s);
+        lt_node_tick(&n, s);
+        if (nsent > MAXSENT / 2) { reset_fake(); done = 0; }
+        for (; done < nsent; done++) {
+            ddp_t d;
+            uint8_t f[LLAP_MAX];
+            if (is_name_ask(done, 83, 150)) {
+                size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
+                lt_node_rx(&n, f, fl, s);
+            } else if (!ddp_parse(sent[done], sent_len[done], &d) && d.src.sock == LT_SOCK_MODEL) {
+                asks++;
+                CHECK_EQ_INT(d.type, DDP_NBP);
+                size_t fl = model_reply(f, d.data[1], "Netatalk");
+                lt_node_rx(&n, f, fl, s);
+            }
+        }
+    }
+    CHECK_EQ_INT(asks, LT_MODEL_TRIES);
 }
 
 static void test_names_off(void)
@@ -2395,6 +2506,8 @@ int main(void)
     test_name_other_replies();
     test_name_back_after_quiet();
     test_name_paced();
+    test_model();
+    test_model_none();
     test_names_off();
     test_printer_not_a_mac();
     test_serve_off();

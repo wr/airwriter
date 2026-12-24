@@ -195,8 +195,10 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - An empty list has a row for each way in: **Connecting via LocalTalk port** (AppleTalk port on
     rev A) and **Connecting via serial port**, each with what to do. The serial row shows only
     when the board sends `"serial":true` beside `computers`, which waits on W-1241.
-  - A name or model the computer gave can't be changed. Whatever it didn't give, the person sets
-    on its page: a computer on a serial cable (W-1241) gives neither.
+  - A name the computer gave can't be changed, nor an Apple IIGS's or an emulator's model. A Mac's
+    picture is chosen from the model it gives when asked, and the person can pick another. Whatever
+    a computer didn't give, the person sets on its page: one on a serial cable (W-1241) gives
+    neither.
   - Printer Sharing's cards have how many computers the list has for each link, as a link to
     Computers; the names move there, and the sidebar's count with them.
   - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),

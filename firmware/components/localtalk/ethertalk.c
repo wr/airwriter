@@ -56,6 +56,7 @@ typedef struct {
     uint32_t    seen_replies;      // what the panel was last told (W-1049)
     uint8_t     seen_heard[32];
     lt_name_t  *names;             // its Macs' names, in PSRAM (internal RAM is short)
+    lt_models_t *models;           // and the radio's Macs' models
     lt_reg_t   *regs;              // W-1088: its node's registrations, in PSRAM
     lt_offers_t *offers;           // W-1088: what its Macs are offered, in PSRAM
     // W-1193: the StyleWriter adapter riding its node, made when the link is first offered a
@@ -379,6 +380,10 @@ static void side_init(et_side_t *s, const uint8_t mac[ETH_ALEN])
                    op_begin, op_data, op_room, op_end, op_claimed, op_found, op_pap_open,
                    op_reg_status, op_reg_output, op_name_check };
     et_link_init(&s->link, &c, &o, now_ms());
+    if (s == &s_radio) {                           // the other links' computers are emulators
+        if (!s->models) s->models = heap_caps_calloc(1, sizeof *s->models, MALLOC_CAP_SPIRAM);
+        lt_node_models(&s->link.node, s->models);
+    }
     if (s->offers)
         lt_node_offer(&s->link.node, s->offers->own, s->offers->rel, s->offers->n_rel, s->offers->marker);
     swa_put(s, 1);
@@ -1051,6 +1056,7 @@ size_t ethertalk_macs(int link, at_mac_t *out, size_t max)
         memcpy(out[i].hw, peers[i].hw, sizeof out[i].hw);
         out[i].ago_s = peers[i].ago_s;
         out[i].iigs = (uint8_t)lt_node_is_iigs(&s->link.node, peers[i].net, peers[i].node);
+        lt_node_model(&s->link.node, peers[i].net, peers[i].node, &out[i].rom, &out[i].model);
         if (peers[i].name) nbp_utf8(out[i].name, sizeof out[i].name, peers[i].name);
     }
     xSemaphoreGive(s_lock);

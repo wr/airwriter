@@ -34,6 +34,38 @@ static void drop(cp_list_t *l, int i)
     l->n--;
 }
 
+// ------------------------------------------------------------- models
+
+// Gestalt's machine types by the shape of the case (the page's COVERS). The Responder sends one
+// byte, less 1, so a Power Macintosh past 255 can look like an older one: with a Power
+// Macintosh's ROM only the types no later one shares count, and none that came in two cases (the
+// 7200 and 8200) or that a reading put in doubt (the 7500 and 8500).
+cp_kind_t cp_mac_kind(uint8_t rom, uint8_t model)
+{
+    static const struct { uint8_t kind, n, id[22]; } old[] = {
+        { CP_MAC_COMPACT, 6, { 3, 4, 5, 9, 17, 23 } },
+        { CP_LISA, 1, { 2 } },
+        { CP_MAC_MODULAR, 21, { 6, 7, 8, 11, 13, 18, 19, 27, 30, 36, 37, 44, 45, 48, 52, 53, 60, 62,
+                                89, 94, 98 } },
+        { CP_MAC_TOWER, 5, { 20, 22, 26, 35, 78 } },
+        { CP_MAC_AIO, 6, { 49, 56, 80, 88, 92, 99 } },
+        { CP_POWERBOOK, 19, { 10, 21, 24, 25, 29, 32, 33, 34, 38, 50, 54, 71, 72, 77, 84, 85, 102,
+                              103, 115 } },
+    }, ppc[] = {
+        { CP_MAC_MODULAR, 5, { 42, 47, 75, 100, 112 } },     // 6200, 7100, 6100
+        { CP_MAC_TOWER, 4, { 40, 55, 65, 67 } },             // 8100, 9500
+        { CP_MAC_AIO, 1, { 41 } },                           // 5200
+        { CP_POWERBOOK, 2, { 124, 128 } },                   // Duo 2300, 5300
+    };
+    if (!rom || !model) return CP_KIND_NONE;
+    for (size_t i = 0; i < (rom < 0x7D ? sizeof old / sizeof *old : sizeof ppc / sizeof *ppc); i++) {
+        const uint8_t *id = rom < 0x7D ? old[i].id : ppc[i].id;
+        for (int k = 0; k < (rom < 0x7D ? old[i].n : ppc[i].n); k++)
+            if (id[k] == model) return (cp_kind_t)(rom < 0x7D ? old[i].kind : ppc[i].kind);
+    }
+    return CP_KIND_NONE;
+}
+
 // ------------------------------------------------------------- hearing
 
 static int on_link(const cp_rec_t *r, cp_where_t where, int port)
@@ -163,6 +195,13 @@ static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_
         r->flags |= CP_KNOWN;
         l->dirty |= CP_DIRTY_HEARD;
     }
+    // A Mac's own word for its model, unless a person picked one.
+    kind = cp_mac_kind(it->rom, it->model);
+    if (kind && !(r->flags & CP_KNOWN) && (!r->kind || r->flags & CP_READ) && r->kind != kind) {
+        r->kind = (uint8_t)kind;
+        r->flags |= CP_READ;
+        l->dirty |= CP_DIRTY_HEARD;
+    }
 }
 
 // A Mac starting up is heard a while before it gives its name, perhaps at a new node: the record
@@ -177,9 +216,10 @@ static void fold(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, 
                  !memcmp(r->key, it->key, CP_KEY)) from = i;
     }
     if (at < 0 || from < 0) return;
-    if (!l->r[at].kind && l->r[from].kind) {
+    if (l->r[from].kind && (!l->r[at].kind || l->r[at].flags & CP_READ)) {
         l->r[at].kind = l->r[from].kind;
-        l->r[at].flags |= l->r[from].flags & (CP_KNOWN | CP_KEPT);
+        l->r[at].flags &= (uint8_t)~CP_READ;
+        l->r[at].flags |= l->r[from].flags & (CP_KNOWN | CP_KEPT | CP_READ);
     }
     drop(l, from);
     l->dirty |= CP_DIRTY_HEARD;
@@ -382,8 +422,11 @@ int cp_post(cp_list_t *l, const char *body, uint32_t now_s, char *err, size_t ca
         if (k == CP_BASILISK) return no(err, cap, "Unknown model.");       // an emulator's is its link's
     }
     if (pn) put(r->name, sizeof r->name, name);
-    if (pk) r->kind = (uint8_t)k;
-    if (r->name[0] || r->kind) r->flags |= CP_KEPT;
+    if (pk) {
+        r->kind = (uint8_t)k;
+        r->flags &= (uint8_t)~CP_READ;
+    }
+    if (r->name[0] || (r->kind && !(r->flags & CP_READ))) r->flags |= CP_KEPT;
     else r->flags &= (uint8_t)~CP_KEPT;
     l->dirty |= CP_DIRTY_PERSON;
     return 0;

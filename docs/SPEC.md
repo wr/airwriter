@@ -2899,15 +2899,22 @@ keeps it until a person removes it. The `computers` component holds the list: `c
 pure and host-tested (`test_computers.c`), and `computers.c`, which keeps it in PSRAM under a
 mutex and in NVS (namespace `computers`).
 
-- **It only listens.** Once a second the main task reads what each link has heard in the last 10
+- **It listens.** Once a second the main task reads what each link has heard in the last 10
   minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
-  relay). Nothing new is sent to a computer. So the list says when a computer was last heard, and
+  relay). Nothing is sent to find a computer or to see if it is still there. So the list says when a computer was last heard, and
   never that it is there now. A Mac quiet for 4 minutes answered three AppleTalk echoes of
   three, in 6 to 7 ms (board 1, 2026-12-24); whether a IIGS does is untested.
 - **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
   names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
-  board 1 (2026-12-21). A Mac never gives its model, so the person picks one, and names a
-  computer that gave no name. What a computer or its link gave can't be changed.
+  board 1 (2026-12-21). What a computer or its link gave can't be changed; a person names one
+  that gave no name, and picks the model of one that gave none.
+- **A Mac's model.** System 7's Responder, a System 6 extension before it, answers with the ROM
+  version and Gestalt machine type (`lt_node.h` has the packets, which Apple never documented:
+  they are the 68kMLA's reading). A Mac on LocalTalk or EtherTalk over Wi-Fi that has given its
+  name is asked what it registers, then its Responder what it is, up to four times and never again
+  once it answers. `cp_mac_kind` turns that into the shape of its case, and leaves the model for
+  the person where the number doesn't settle it, as for the Power Mac 7200, 7500 and 8500 and
+  every G3 and later. A person may pick another, which then stays. **Host-tested only.**
 - **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
   since a Mac may come back at another node or on the other port, then the address. A computer
   heard before it gives its name has a row that joins its own once it does; so does one a Mac

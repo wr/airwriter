@@ -113,10 +113,13 @@ static void name_reply(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t no
 static void name_registering(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t now);
 static void printer_note(lt_node_t *n, const ddp_t *d, const lt_addr_t *a);
 static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q);
+static void model_names(lt_node_t *n, const ddp_t *d);
+static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a);
 
 static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
 {
     nbp_t q;
+    if (d->dst.sock == LT_SOCK_MODEL) { model_names(n, d); return; }
     if (d->dst.sock != SOCK_NIS || nbp_parse(d->data, d->len, &q)) return;
     if (q.fn == NBP_LKUP_REPLY) {
         uint8_t ws[NBP_NAME_MAX + 1];
@@ -450,6 +453,10 @@ static void on_atp(lt_node_t *n, const ddp_t *d, uint64_t now)
     uint8_t fn = a.ctl & ATP_FN_MASK;
     lt_pap_t *p = &n->pap;
 
+    if (d->dst.sock == LT_SOCK_MODEL) {
+        if (fn == ATP_TRESP) model_answer(n, d, &a);
+        return;
+    }
     // W-1082: the PAP client's sockets are its own, retransmits included.
     if (d->dst.sock == LT_SOCK_PAPC || d->dst.sock == LT_SOCK_PAPC_ST) {
         if (n->client) papc_rx(n->client, d, &a, &from, now);
@@ -824,6 +831,7 @@ static void seen_note(lt_node_t *n, uint16_t net, uint8_t node, uint64_t now)
         n->iigs &= (uint16_t)~(1u << k);
         n->seen[k].ask_at = now + LT_NAME_DELAY_MS;
         if (n->names) n->names[k][0] = 0;
+        if (n->models) memset(&n->models->s[k], 0, sizeof n->models->s[k]);
     }
     n->seen[k].net = net;
     n->seen[k].node = node;
@@ -858,7 +866,8 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
         if (!n->seen[i].node || (uint64_t)(t - n->seen[i].at_s) * 1000 >= within_ms ||
             seen_printer(n, i))
             continue;
-        lt_seen_t s = { n->seen[i].node, t - n->seen[i].at_s, seen_name(n, i), n->iigs >> i & 1 };
+        lt_seen_t s = { n->seen[i].node, t - n->seen[i].at_s, seen_name(n, i), n->iigs >> i & 1,
+                        n->models ? n->models->s[i].rom : 0, n->models ? n->models->s[i].model : 0 };
         size_t j = k++;
         while (j > 0 && all[j - 1].ago_s > s.ago_s) { all[j] = all[j - 1]; j--; }   // newest first
         all[j] = s;
@@ -893,6 +902,90 @@ static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q)
     nbp_name(t, LT_IIGS_TYPE);
     int i = nbp_match(t, q->t.type) ? seen_find(n, d->src.net, d->src.node) : -1;
     if (i >= 0) n->iigs |= (uint16_t)(1u << i);
+}
+
+// ------------------------------------------------------------- models
+
+void lt_node_models(lt_node_t *n, lt_models_t *m)
+{
+    if (m) memset(m, 0, sizeof *m);
+    n->models = m;
+}
+
+void lt_node_model(const lt_node_t *n, uint16_t net, uint8_t node, uint8_t *rom, uint8_t *model)
+{
+    int i = n->models ? seen_find(n, net, node) : -1;
+    *rom = i >= 0 ? n->models->s[i].rom : 0;
+    *model = i >= 0 ? n->models->s[i].model : 0;
+}
+
+// Ask one Mac that has a name what it registers.
+static void models_tick(lt_node_t *n, uint64_t now)
+{
+    lt_models_t *m = n->models;
+    if (!m || now - m->sent < LT_NAME_GAP_MS) return;
+    for (int i = 0; i < LT_SEEN_SLOTS; i++) {
+        if (!seen_name(n, i) || !seen_live(n, i, now) || m->s[i].model ||
+            m->s[i].tries >= LT_MODEL_TRIES || now < m->s[i].at)
+            continue;
+        nbp_tuple_t q = { .addr = { n->net, n->node, LT_SOCK_MODEL }, .enumerator = 0 };
+        q.obj[0] = q.type[0] = q.zone[0] = 1;
+        q.obj[1] = q.type[1] = NBP_WILD_ALL;
+        q.zone[1] = '*';
+        uint8_t pkt[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+        size_t pl = nbp_build(pkt, sizeof pkt, NBP_LKUP, ++m->id, &q);
+        lt_route_t to = { { n->seen[i].net, n->seen[i].node, SOCK_NIS }, n->seen[i].node,
+                          n->link == LT_LINK_ELAP };
+        if (pl) send_ddp(n, &to, LT_SOCK_MODEL, DDP_NBP, pkt, pl);
+        m->s[i].at = now + ((uint64_t)LT_MODEL_RETRY_MS << (2 * m->s[i].tries++));
+        m->sent = now;
+        return;
+    }
+}
+
+// Its type holds the word Macintosh, whatever stands around it.
+static int model_type(const uint8_t *t)
+{
+    static const char w[] = "macintosh";
+    const size_t wl = sizeof w - 1;
+    for (size_t i = 1; i + wl <= (size_t)t[0] + 1; i++) {
+        size_t k = 0;
+        while (k < wl && (t[i + k] | 0x20) == w[k]) k++;
+        if (k == wl) return 1;
+    }
+    return 0;
+}
+
+// What a Mac registers: its Responder's socket is asked for the model.
+static void model_names(lt_node_t *n, const ddp_t *d)
+{
+    lt_models_t *m = n->models;
+    int i = m ? seen_find(n, d->src.net, d->src.node) : -1;
+    if (i < 0 || m->s[i].model || d->len < 2 || d->data[0] >> 4 != NBP_LKUP_REPLY || d->data[1] != m->id)
+        return;
+    const uint8_t *p = d->data + 2, *end = d->data + d->len;
+    nbp_tuple_t t;
+    for (int k = d->data[0] & 0x0F; k > 0 && (p = nbp_tuple(p, end, &t)); k--) {
+        if (t.addr.node != d->src.node || !model_type(t.type)) continue;
+        static const uint8_t ask[4] = { 0, 0, 0, 1 };
+        lt_route_t to = { { d->src.net, d->src.node, t.addr.sock }, d->llap_src, d->is_long };
+        m->tid = next_tid(n);
+        send_atp(n, &to, LT_SOCK_MODEL, ATP_TREQ, 0x01, m->tid, ask, NULL, 0);
+        return;
+    }
+}
+
+static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a)
+{
+    lt_models_t *m = n->models;
+    int i = m ? seen_find(n, d->src.net, d->src.node) : -1;
+    if (i < 0 || m->s[i].model || a->tid != m->tid || a->user[0] != 1 || a->len < 4) return;
+    int first = a->user[2] == 0x00 && a->user[3] == 0x10;    // Responder 1.0
+    if (a->data[3] < 2) return;
+    m->s[i].rom = a->data[2];
+    m->s[i].model = (uint8_t)(a->data[3] - !first);
+    say(n, "node %u gave its model: ROM %02X, machine %u (Responder %02X%02X)", d->src.node,
+        m->s[i].rom, m->s[i].model, a->user[2], a->user[3]);
 }
 
 // ------------------------------------------------------------- names
@@ -962,6 +1055,10 @@ static void name_reply(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t no
     n->seen[i].ask_at = now + LT_NAME_REFRESH_MS;
     if (!memcmp(n->names[i], q->t.obj, 1 + (size_t)q->t.obj[0])) return;
     memcpy(n->names[i], q->t.obj, 1 + (size_t)q->t.obj[0]);
+    if (n->models) {                               // a new name: perhaps another Mac
+        memset(&n->models->s[i], 0, sizeof n->models->s[i]);
+        n->models->s[i].at = now + LT_MODEL_DELAY_MS;
+    }
     if (n->link == LT_LINK_ELAP) say(n, "%u.%u gave its name", net, node);
     else say(n, "node %u gave its name", node);
 }
@@ -1023,6 +1120,7 @@ void lt_node_tick(lt_node_t *n, uint64_t now)
     if (n->phase == LT_ONLINE) {
         pap_tick(n, now);
         names_tick(n, now);
+        models_tick(n, now);
         if (n->client) papc_tick(n->client, now);
         if (n->swa) swa_tick(n->swa, now);
         return;

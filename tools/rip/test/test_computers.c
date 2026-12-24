@@ -107,6 +107,40 @@ static void test_restart_node(void)
     CHECK_EQ_INT(L.n, 4);
 }
 
+// The kind a Mac's Responder gives, which a person may change and it then leaves alone.
+static void test_model(void)
+{
+    CHECK_EQ_INT(cp_mac_kind(0x78, 9), CP_MAC_COMPACT);      // SE/30
+    CHECK_EQ_INT(cp_mac_kind(0x78, 6), CP_MAC_MODULAR);      // II
+    CHECK_EQ_INT(cp_mac_kind(0x7C, 22), CP_MAC_TOWER);       // Quadra 700
+    CHECK_EQ_INT(cp_mac_kind(0x7C, 49), CP_MAC_AIO);         // Color Classic
+    CHECK_EQ_INT(cp_mac_kind(0x7D, 67), CP_MAC_TOWER);       // Power Mac 9500
+    CHECK_EQ_INT(cp_mac_kind(0x7D, 56), CP_KIND_NONE);       // a PowerBook G3's 312, not an LC 520
+    CHECK_EQ_INT(cp_mac_kind(0x7D, 150), CP_KIND_NONE);      // any New World Mac
+    CHECK_EQ_INT(cp_mac_kind(0, 0), CP_KIND_NONE);
+    fresh();
+    cp_item_t it = item(69, "SE/30", 0);
+    hear1(CP_CABLE, 0, it, 100);                             // its name first, as on board 1
+    CHECK_EQ_INT(L.r[0].kind, CP_KIND_NONE);
+    L.dirty = 0;
+    it.rom = 0x78, it.model = 9;
+    hear1(CP_CABLE, 0, it, 102);
+    CHECK_EQ_INT(L.r[0].kind, CP_MAC_COMPACT);
+    CHECK_EQ_INT(L.dirty, CP_DIRTY_HEARD);
+    cp_json(&L, 102, B, sizeof B);
+    CHECK(strstr(B, "\"kind\":\"mac-compact\"") && strstr(B, "\"known\":false"));
+    static uint8_t b[CP_BLOB_MAX];
+    size_t n = cp_save(&L, b, sizeof b);
+    CHECK(!cp_load(&L, b, n));
+    it.model = 6;                                            // another Mac took the name
+    hear1(CP_CABLE, 0, it, 5);
+    CHECK_EQ_INT(L.r[0].kind, CP_MAC_MODULAR);
+    CHECK(!post("{\"id\":1,\"kind\":\"mac-tower\"}", 6));
+    hear1(CP_CABLE, 0, it, 7);
+    CHECK_EQ_INT(L.r[0].kind, CP_MAC_TOWER);
+    CHECK_EQ_INT(L.r[0].flags & (CP_KEPT | CP_READ), CP_KEPT);
+}
+
 static void test_ports(void)
 {
     fresh();
@@ -284,6 +318,7 @@ int main(void)
     test_json();
     test_cable();
     test_restart_node();
+    test_model();
     test_ports();
     test_ethertalk();
     test_post();

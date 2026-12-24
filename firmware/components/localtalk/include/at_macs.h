@@ -13,6 +13,7 @@ typedef struct {
     uint8_t  node;
     uint8_t  hw[6];                         // EtherTalk only: its MAC
     uint8_t  iigs;                          // it looked for the type Apple IIgs
+    uint8_t  rom, model;                    // what its Responder says it is (lt_seen_t), or 0s
     uint32_t ago_s;
     char     name[3 * NBP_NAME_MAX + 1];    // its Macintosh name, UTF-8, "" for none
 } at_mac_t;
