@@ -14,11 +14,12 @@
 #define CP_KEY       6
 #define CP_LIVE_S    600            // a link's own "lately" (LT_SEEN_MS)
 // Room for cp_json's longest answer, every byte of each name escaped.
-#define CP_JSON_MAX  (CP_MAX * (2 * CP_NAME_MAX + CP_ADDR_MAX + 160) + 32)
+#define CP_JSON_MAX  (CP_MAX * (2 * CP_NAME_MAX + CP_ADDR_MAX + 160) + 64)
 #define CP_BLOB_MAX  (6 + CP_MAX * (15 + CP_NAME_MAX - 1))
 
-// The link a computer came in on, and (rev 2026.11) the port: the page's `where`. Stored.
-typedef enum { CP_CABLE, CP_NETWORK, CP_TUNNEL, CP_ZONE, CP_WHERE_N } cp_where_t;
+// The link a computer came in on, and (rev 2026.11) the port: the page's `where`. Stored: add at
+// the end only. CP_PORT is a serial cable (W-1241).
+typedef enum { CP_CABLE, CP_NETWORK, CP_TUNNEL, CP_ZONE, CP_PORT, CP_WHERE_N } cp_where_t;
 
 // Its picture, as the page's `kind`. Stored: add at the end only.
 typedef enum { CP_KIND_NONE, CP_MAC_COMPACT, CP_MAC_AIO, CP_MAC_MODULAR, CP_MAC_TOWER, CP_POWERBOOK,
@@ -62,12 +63,16 @@ typedef struct {
     // Removed, and not heard since: a link lists a computer for 10 minutes after its last word.
     struct { uint8_t where, port, key[CP_KEY]; uint32_t at_s; } gone[CP_GONE_MAX];
     int      n_gone;
+    uint8_t  serial;                // this firmware takes a computer's jobs on a serial cable
 } cp_list_t;
 enum { CP_DIRTY_HEARD = 1, CP_DIRTY_PERSON = 2 };
 
 // What one link has heard lately, all of it, at uptime now_s.
 void   cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int n, uint32_t now_s);
-// {"computers":[..]}. The length, or -1 if cap is short. `ago` is seconds since a computer was
+// A job came in on a serial cable. It says nothing of who sent it, so a port has one row, and
+// the person names it and picks its model.
+void   cp_serial(cp_list_t *l, int port, uint32_t now_s);
+// {"computers":[..]}, with "serial":true if l->serial. The length, or -1 if cap is short. `ago` is seconds since a computer was
 // last heard, and is left out for one not heard since start-up.
 int    cp_json(const cp_list_t *l, uint32_t now_s, char *out, size_t cap);
 // POST /api/computers: {"id":N} with "name", "kind" or "remove":true. 0, or -1 with a sentence

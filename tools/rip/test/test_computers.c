@@ -204,6 +204,34 @@ static void test_remove(void)
     CHECK_EQ_INT(L.n_gone, CP_GONE_MAX);
 }
 
+// W-1241: a job on a serial cable. One row to a port, whoever sent it.
+static void test_serial(void)
+{
+    fresh();
+    cp_serial(&L, 0, 100);
+    cp_json(&L, 130, B, sizeof B);
+    CHECK(!strcmp(B, "{\"computers\":[{\"id\":1,\"name\":\"\",\"kind\":\"\",\"where\":\"port\","
+                     "\"addr\":\"\",\"ago\":30,\"named\":false,\"known\":false}]}"));
+    CHECK(!post("{\"id\":1,\"name\":\"Kitchen IIc\",\"kind\":\"apple-iic\"}", 130));
+    L.dirty = 0;
+    cp_serial(&L, 0, 9000);
+    hear1(CP_CABLE, 0, item(0, "", 0), 9000);
+    CHECK_EQ_INT(L.n, 2);
+    CHECK_EQ_INT(L.r[0].kind, CP_IIC);
+    CHECK_EQ_INT(L.r[0].heard_s, 9000);
+    static uint8_t b[CP_BLOB_MAX];
+    size_t n = cp_save(&L, b, sizeof b);
+    CHECK(!cp_load(&L, b, n));
+    cp_serial(&L, 0, 5);                                // after a restart, still its row
+    CHECK_EQ_INT(L.n, 2);
+    CHECK(!strcmp(L.r[0].name, "Kitchen IIc"));
+    CHECK(!post("{\"id\":1,\"remove\":true}", 10));
+    cp_serial(&L, 0, 60);
+    CHECK_EQ_INT(L.last_id, 3);
+    L.serial = 1;
+    CHECK(cp_json(&L, 60, B, sizeof B) > 0 && strstr(B, "],\"serial\":true}"));
+}
+
 static void test_full(void)
 {
     fresh();
@@ -261,6 +289,7 @@ int main(void)
     test_post();
     test_same_name();
     test_remove();
+    test_serial();
     test_full();
     test_blob();
     TEST_END;

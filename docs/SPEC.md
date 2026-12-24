@@ -2924,7 +2924,10 @@ mutex and in NVS (namespace `computers`).
 
 `GET /api/computers`, also `computers` in `/api/state`: `{"computers":[{"id","name","kind","where",
 "port","addr","ago","named","known"}]}`. `where` is `cable`, `network`, `tunnel` or `zone`, with
-`port` for a cable on rev 2026.11. `ago` and `addr` are left out for one not heard since start-up.
+`"port":1` or `2` for a cable on rev 2026.11. The list also has a `where` of `port`, a serial cable:
+a job there says nothing of who sent it, so each port has one row. Its call
+(`computers_serial_job`), and `"serial":true` beside `computers`, wait on W-1241.
+`ago` and `addr` are left out for one not heard since start-up.
 `named` and `known` say the computer or its link gave the name or kind. `POST /api/computers` takes
 `{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
 

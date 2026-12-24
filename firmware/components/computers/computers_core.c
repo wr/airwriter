@@ -8,7 +8,7 @@
 
 #define CP_ABOUT_S 120              // two heard this close together are two computers
 
-static const char *const k_where[CP_WHERE_N] = { "cable", "network", "tunnel", "zone" };
+static const char *const k_where[CP_WHERE_N] = { "cable", "network", "tunnel", "zone", "port" };
 static const char *const k_kind[CP_KIND_N] = {
     "", "mac-compact", "mac-all-in-one", "mac-modular", "mac-tower", "powerbook", "lisa",
     "apple-iigs", "apple-iie", "apple-iic", "computer", "basilisk", "infinite-mac",
@@ -245,6 +245,12 @@ void cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int 
     if (where == CP_CABLE) tidy(l, now_s);
 }
 
+void cp_serial(cp_list_t *l, int port, uint32_t now_s)
+{
+    const cp_item_t it = { .ago_s = 0 };
+    cp_hear(l, CP_PORT, port, &it, 1, now_s);
+}
+
 // ------------------------------------------------------------- the page
 
 typedef struct { char *p; size_t cap, n; int bad; } out_t;
@@ -290,7 +296,7 @@ int cp_json(const cp_list_t *l, uint32_t now_s, char *out, size_t cap)
         outf(&o, ",\"named\":%s,\"known\":%s}", r->flags & CP_NAMED ? "true" : "false",
              r->flags & CP_KNOWN ? "true" : "false");
     }
-    outf(&o, "]}");
+    outf(&o, l->serial ? "],\"serial\":true}" : "]}");
     if (o.bad) { out[0] = '\0'; return -1; }
     return (int)o.n;
 }

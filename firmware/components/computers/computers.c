@@ -117,6 +117,20 @@ void computers_tick(int busy)
     if ((dirty & CP_DIRTY_PERSON) || (dirty && now_s() - s_saved_s >= SAVE_GAP_S)) save();
 }
 
+void computers_takes_serial(void)
+{
+    if (!lock()) return;
+    s_b->list.serial = 1;
+    unlock();
+}
+
+void computers_serial_job(int port)
+{
+    if (!lock()) return;
+    cp_serial(&s_b->list, port, now_s());
+    unlock();
+}
+
 void computers_web_json(char *out, size_t cap)
 {
     if (cap) out[0] = '\0';
