@@ -4,6 +4,7 @@
 // decoder and node; s_lock covers them all against the web UI's reads and status updates from
 // other tasks. W-1186: a side per socket, as ethertalk.c keeps one per link.
 #include "localtalk.h"
+#include "at_macs.h"
 #include "sdkconfig.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -527,7 +528,9 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     sd->nc = (lt_cfg_t){ .object = cfg->object, .type = cfg->type, .status = cfg->status,
                          .hint = hint, .seed = esp_random() | 1,
                          .names = heap_caps_calloc(LT_SEEN_SLOTS, sizeof(lt_name_t), MALLOC_CAP_SPIRAM),
-                         .regs = heap_caps_calloc(LT_REG_MAX, sizeof(lt_reg_t), MALLOC_CAP_SPIRAM) };
+                         .regs = heap_caps_calloc(LT_REG_MAX, sizeof(lt_reg_t), MALLOC_CAP_SPIRAM),
+                         .macs = heap_caps_calloc(1, sizeof(lt_macs_t), MALLOC_CAP_SPIRAM),
+                         .real = 1 };
     sd->ops = (lt_ops_t){ .ctx = sd, .send = op_send, .claim = op_claim, .log = op_log,
                           .job_begin = op_job_begin, .job_data = op_job_data,
                           .job_room = op_job_room, .job_end = op_job_end, .found = op_found,
@@ -881,6 +884,32 @@ static char *json_macs(char *p, char *end, const lt_node_t *n)
     }
     if (p < end) *p++ = ']';
     return p;
+}
+
+size_t localtalk_macs(int sock, at_mac_t *out, size_t max)
+{
+    lt_side_t *sd = side(sock);
+    if (!up(sd) || sd->hold || sd->quiet) return 0;
+    lt_seen_t seen[LT_SEEN_SLOTS];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t n = lt_node_seen(&sd->mem->node, now_ms(), LT_SEEN_MS, seen, max < LT_SEEN_SLOTS ? max : LT_SEEN_SLOTS);
+    for (size_t i = 0; i < n; i++) {
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].node = seen[i].node;
+        out[i].ago_s = seen[i].ago_s;
+        out[i].iigs = seen[i].iigs;
+        out[i].about = seen[i].about;
+        if (seen[i].name) nbp_utf8(out[i].name, sizeof out[i].name, seen[i].name);
+    }
+    uint8_t pr[LT_SEEN_SLOTS];
+    size_t np = lt_node_printers(&sd->mem->node, now_ms(), pr, max - n < LT_SEEN_SLOTS ? max - n : LT_SEEN_SLOTS);
+    for (size_t i = 0; i < np; i++, n++) {
+        memset(&out[n], 0, sizeof out[n]);
+        out[n].node = pr[i];
+        out[n].printer = 1;
+    }
+    xSemaphoreGive(s_lock);
+    return n;
 }
 
 size_t localtalk_json_port(int sock, char *buf, size_t cap)

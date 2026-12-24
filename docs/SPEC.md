@@ -2892,6 +2892,68 @@ Color StyleWriter 2500 on the printer port and an ImageWriter on AppleTalk, jobs
 the page, a stale cancel refused, Clear. Not yet on a board: a vintage Mac's job, a
 LaserWriter's, a failed one.
 
+### 3.23 Computers (W-1299)
+
+The settings page's **Computers** lists every vintage computer an AppleTalk link has heard, and
+keeps it until a person removes it. The `computers` component holds the list: `computers_core.c`,
+pure and host-tested (`test_computers.c`), and `computers.c`, which keeps it in PSRAM under a
+mutex and in NVS (namespace `computers`).
+
+- **What it hears.** Once a second the main task reads what each link has heard in the last 10
+  minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
+  relay). A computer that only ever answered the board isn't added, and one with no name
+  waits 30 s, since a printer starting up is heard before the board knows it for one.
+- **The light.** A link sends a computer quiet for a minute an AppleTalk echo, twice more 5 s apart
+  while unanswered, then every 5 minutes (`LT_CHECK_*`). One that has answered a check has `here`:
+  true while it was heard in the last 80 s. One that never has gets no `here` and no light, since
+  its silence says nothing; the page says when it was last heard and never that it is off. That
+  it answers is kept in flash, so a Mac's goes dark a minute after a restart that doesn't find it.
+  An SE/30 quiet for 11 minutes answered three echoes of three, in 6 to 7 ms (board 1,
+  2026-12-23). **Checked** there: found 4 s after a
+  restart, and lit over four checks a minute apart. The light going out, and **whether an Apple
+  IIGS answers, are untested.**
+- **After a restart** a link of real Macs calls for every name (`=:Workstation@*`) 2, 10, 30 and
+  120 s after it is up, so an idle Mac gives its name, then its model. A computer with no name, or
+  an emulator, is found when it next says something, and has no light until then.
+- **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
+  names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
+  board 1 (2026-12-21). What a computer or its link gave can't be changed; a person names one
+  that gave no name, and picks the model of one that gave none.
+- **A Mac's model.** System 7's Responder, a System 6 extension before it, answers with the ROM
+  version and Gestalt machine type (`lt_node.h` has the packets, which Apple never documented:
+  they are the 68kMLA's reading). A Mac on LocalTalk or EtherTalk over Wi-Fi that has given its
+  name is asked what it registers, then its Responder what it is, up to four times and never again
+  once it answers. `cp_mac_kind` turns that into the shape of its case, and leaves the model for
+  the person where the number doesn't settle it, as for the Power Mac 7200, 7500 and 8500 and
+  every G3 and later. A person may pick another, which then stays. **Checked** on board 1, 2026-12-23: an
+  SE/30 on LocalTalk gave machine 9 (ROM 7C, Responder 2.0.4) and is a compact Mac.
+- **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
+  since a Mac may come back at another node or on the other port, then the address. A computer
+  heard before it gives its name has a row that joins its own once it does; one a Mac leaves at
+  another node as it starts up goes, once checks there go unanswered. Two of one name that
+  are both talking have a row each. One with no name is known only by its node, so another
+  nameless computer that takes the node takes the row. Infinite Mac makes up an address each
+  time it starts, so its Macs with no name share rows.
+- **Room and flash.** 24 computers. A new one takes the place of the one heard longest ago, unless
+  a person named that one or picked its model, or it was heard in the last 10 minutes. NVS is
+  written when the list changes, not when a computer is heard again: at most once a minute, or
+  at once after a person's change, and never while a job prints. The names are people's: they
+  are in flash, on the page and nowhere else, and erasing all settings erases them.
+- **Removed** computers come back when they next say something unasked, under a new number.
+
+`GET /api/computers`, also `computers` in `/api/state`: `{"computers":[{"id","name","kind","where",
+"port","addr","ago","here","named","known"}]}`. `where` is `cable`, `network`, `tunnel` or `zone`, with
+`"port":1` or `2` for a cable on rev 2026.11. The list also has a `where` of `port`, a serial cable:
+a job there says nothing of who sent it, so each port has one row. Its call
+(`computers_serial_job`), and `"serial":true` beside `computers`, wait on W-1241.
+`ago` and `addr` are left out for one not heard since start-up.
+`named` and `known` say the computer or its link gave the name or kind. `POST /api/computers` takes
+`{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
+
+Not built: a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-23:
+a Mac on LocalTalk is listed with its name. Its earlier node left a second row, which is fixed since
+and host-tested only, as is the rest.
+
 ---
 
 ## 4. Unverified assumptions

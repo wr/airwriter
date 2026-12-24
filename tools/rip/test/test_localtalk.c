@@ -60,7 +60,7 @@ static void reset_fake(void) { nsent = 0; nlogs = 0; lastlog[0] = 0; }
 // Bring a node online at `id` with no clash: 120 enquiries 10 ms apart.
 static uint64_t online(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, NULL, NULL, 0 };
     lt_node_init(n, &cfg, &OPS, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -257,7 +257,7 @@ static void test_nbp_match(void)
 static void test_acquire(void)
 {
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 12345, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 12345, NULL, NULL, NULL, 0 };
     claimed = -1;
     reset_fake();
     lt_node_init(&n, &cfg, &OPS, 0);
@@ -839,7 +839,7 @@ static void test_pap_fixture(void)
     ops.job_data = sp_data;
     ops.job_room = sp_room;
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -908,7 +908,7 @@ static void test_pap_fixture(void)
 
 static uint64_t elap_online(lt_node_t *n, uint32_t idle_hold_ms)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL, NULL, 0 };
     lt_node_init_elap(n, &cfg, &OPS, idle_hold_ms, 0);
     lt_node_set_address(n, ENET, ENODE, 1000);
     reset_fake();
@@ -949,7 +949,7 @@ static void test_elap_init_quiet(void)
     lt_node_t n;
     claimed = -1;
     reset_fake();
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL, NULL, 0 };
     lt_node_init_elap(&n, &cfg, &OPS, 0, 0);
     for (uint64_t t = 0; t <= 2000; t += 10) lt_node_tick(&n, t);
     CHECK_EQ_INT(nsent, 0);                               // no ENQs: AARP is et_link's
@@ -1197,6 +1197,31 @@ static void test_seen(void)
     CHECK_EQ_INT(s[0].ago_s, 0);
 }
 
+// W-1299: a IIGS looks for the type Apple IIgs, and nothing else does.
+static void test_iigs(void)
+{
+    lt_node_t n;
+    uint64_t t = online(&n, 150);
+    static const char *const type[] = { "ImageWriter", LT_IIGS_TYPE };
+    for (int i = 0; i < 2; i++) {
+        nbp_tuple_t q = { .addr = { 0, 83, 0xFB }, .enumerator = 0 };
+        nbp_name(q.obj, "=");
+        nbp_name(q.type, type[i]);
+        nbp_name(q.zone, "*");
+        uint8_t nbp[2 + 5 + 3 * (NBP_NAME_MAX + 1)], f[LLAP_MAX];
+        size_t k = nbp_build(nbp, sizeof nbp, NBP_LKUP, 7, &q);
+        lt_node_rx(&n, f, mac_ddp(f, 0xFF, SOCK_NIS, DDP_NBP, nbp, k), t + 1000);
+        lt_seen_t s[LT_SEEN_SLOTS];
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1000, LT_SEEN_MS, s, LT_SEEN_SLOTS), 1);
+        CHECK_EQ_INT(s[0].iigs, i);
+        CHECK_EQ_INT(lt_node_is_iigs(&n, 0, 83), i);
+    }
+    // Quiet for longer than a computer is listed: whoever takes the node next is someone new.
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t + 1000 + LT_SEEN_MS);
+    CHECK_EQ_INT(lt_node_is_iigs(&n, 0, 83), 0);
+}
+
 // NBP names are MacRoman; the settings page wants UTF-8.
 // ------------------------------------------------------------- W-1088: several names
 
@@ -1218,7 +1243,7 @@ static int reg_next;
 
 static uint64_t online_reg(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4] };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4], NULL, 0 };
     lt_node_init(n, &cfg, &OPS_REG, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1368,7 +1393,7 @@ static const lt_ops_t OPS_RELAYED = { NULL, f_send, f_claim, f_log, f_begin, f_d
 
 static uint64_t online_relayed(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4] };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4], NULL, 0 };
     lt_node_init(n, &cfg, &OPS_RELAYED, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1497,9 +1522,9 @@ static void test_pap_relayed_jobs(void)
 // node given none answers only as itself.
 static void test_register_needs_room(void)
 {
-    CHECK(sizeof(lt_node_t) <= 6160);                     // 6072 before W-1088, 6152 with W-1098 (host)
+    CHECK(sizeof(lt_node_t) <= 6168);                     // 6072 before W-1088, 6152 with W-1098 (host)
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &OPS_REG, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -1570,9 +1595,17 @@ static void test_nbp_utf8(void)
 static lt_name_t names[LT_SEEN_SLOTS];
 static const uint8_t SE30[] = { 13, 'W','e','l','l','s',0xD5,'s',' ','S','E','/','3','0' };
 
+// Room given with the node, as the board gives it, for one already online.
+static void macs_on(lt_node_t *n, lt_macs_t *m, uint8_t real)
+{
+    memset(m, 0, sizeof *m);
+    m->real = real;
+    n->macs = m;
+}
+
 static uint64_t online_named(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, names, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, names, NULL, NULL, 0 };
     lt_node_init(n, &cfg, &OPS, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1829,6 +1862,341 @@ static void test_name_paced(void)
     CHECK_EQ_INT(asked, 0xF);
 }
 
+// W-1299: a Mac that gave its name is asked what it registers, then its Responder what it is.
+static size_t model_reply(uint8_t *f, uint8_t id, const char *type)
+{
+    static const char *const ty[3] = { "AFPServer", NULL, "Workstation" };
+    uint8_t nbp[DDP_MAX_DATA] = { NBP_LKUP_REPLY << 4 | 3, id };
+    size_t k = 2;
+    for (int i = 0; i < 3; i++) {
+        nbp_tuple_t t = { .addr = { 0, 83, (uint8_t)(251 + i) }, .enumerator = 0 };
+        memcpy(t.obj, SE30, sizeof SE30);
+        nbp_name(t.type, ty[i] ? ty[i] : type);
+        t.zone[0] = 1;
+        t.zone[1] = '*';
+        uint8_t one[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+        size_t ol = nbp_build(one, sizeof one, NBP_LKUP_REPLY, id, &t);
+        memcpy(nbp + k, one + 2, ol - 2);
+        k += ol - 2;
+    }
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, 83, SOCK_NIS };
+    return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_NBP, nbp, k);
+}
+
+static size_t responder(uint8_t *f, uint16_t tid, const uint8_t ver[2], uint8_t rom, uint8_t model)
+{
+    uint8_t user[4] = { 1, 0, ver[0], ver[1] }, a[64];
+    const uint8_t data[] = { 0, 58, rom, model, 0x01, 0xFC, 0x3F, 0xFF };
+    size_t al = atp_build(a, sizeof a, ATP_TRESP | ATP_EOM, 0, tid, user, data, sizeof data);
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, 83, 252 };
+    return ddp_build(f, LLAP_MAX, 150, 83, 0, &dst, &src, DDP_ATP, a, al);
+}
+
+static void test_model(void)
+{
+    static const struct { const char *type; uint8_t ver[2], raw; } V[] = {
+        { "Macintosh SE/30", { 0x02, 0x04 }, 10 }, { " Macintosh", { 0x02, 0x03 }, 10 },
+        { "Macintosh SE/30", { 0x00, 0x10 }, 9 },
+    };
+    static lt_macs_t mdl;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    atp_t a;
+    nbp_t q;
+    for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
+        lt_node_t n;
+        uint64_t t = online_named(&n, 150);
+        macs_on(&n, &mdl, 1);
+        mdl.calls = LT_CALLS;
+        const uint8_t rts[] = { 150, 83, LLAP_RTS };
+        lt_node_rx(&n, rts, sizeof rts, t);
+        t = mac_named_from(&n, t, t + 60000, 0) + 20;
+        reset_fake();
+        for (uint64_t s = t; s < t + LT_MODEL_DELAY_MS; s += 100) lt_node_tick(&n, s);
+        CHECK_EQ_INT(nsent, 0);
+        lt_node_tick(&n, t + LT_MODEL_DELAY_MS);
+        CHECK_EQ_INT(nsent, 1);
+        CHECK(!ddp_parse(sent[0], sent_len[0], &d) && !nbp_parse(d.data, d.len, &q));
+        CHECK(sent[0][0] == 83 && d.dst.sock == SOCK_NIS && q.fn == NBP_LKUP);
+        CHECK(q.t.addr.sock == LT_SOCK_MACS && q.t.obj[1] == '=' && q.t.type[1] == '=');
+        size_t fl = model_reply(f, q.id, V[v].type);
+        lt_node_rx(&n, f, fl, t + 1100);
+        CHECK_EQ_INT(nsent, 2);
+        CHECK(!ddp_parse(sent[1], sent_len[1], &d) && !atp_parse(d.data, d.len, &a));
+        CHECK(d.dst.node == 83 && d.dst.sock == 252 && d.src.sock == LT_SOCK_MACS && a.user[3] == 1);
+        CHECK_EQ_INT(a.len, 0);
+        fl = responder(f, (uint16_t)(a.tid + 1), V[v].ver, 0x78, V[v].raw);
+        lt_node_rx(&n, f, fl, t + 1150);                  // not its answer
+        lt_seen_t s[1];
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1150, LT_SEEN_MS, s, 1), 1);
+        CHECK_EQ_INT(s[0].about.model, 0);
+        fl = responder(f, a.tid, V[v].ver, 0x78, V[v].raw);
+        lt_node_rx(&n, f, fl, t + 1200);
+        CHECK_EQ_INT(lt_node_seen(&n, t + 1200, LT_SEEN_MS, s, 1), 1);
+        CHECK_EQ_INT(s[0].about.rom, 0x78);
+        CHECK_EQ_INT(s[0].about.model, 9);
+        CHECK(!lt_node_is_printer(&n, 0, 83));
+        for (uint64_t u = t + 1200; u < t + 50000; u += 100) lt_node_tick(&n, u);
+        CHECK_EQ_INT(nsent, 2);                           // known: not asked again
+    }
+}
+
+// One that registers no model is asked LT_MODEL_TRIES times, and one with no name never.
+static void test_model_none(void)
+{
+    static lt_macs_t mdl;
+    lt_node_t n;
+    uint64_t t = online_named(&n, 150);
+    macs_on(&n, &mdl, 1);
+    mdl.calls = LT_CALLS;
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    t = mac_named_from(&n, t, t + 60000, 0) + 20;
+    int asks = 0, done = 0;
+    reset_fake();
+    for (uint64_t s = t; s < t + 3000000; s += 100) {
+        if (!((s - t) % 60000)) lt_node_rx(&n, rts, sizeof rts, s);
+        lt_node_tick(&n, s);
+        if (nsent > MAXSENT / 2) { reset_fake(); done = 0; }
+        for (; done < nsent; done++) {
+            ddp_t d;
+            uint8_t f[LLAP_MAX];
+            if (is_name_ask(done, 83, 150)) {
+                size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
+                lt_node_rx(&n, f, fl, s);
+            } else if (!ddp_parse(sent[done], sent_len[done], &d) && d.src.sock == LT_SOCK_MACS) {
+                asks++;
+                CHECK_EQ_INT(d.type, DDP_NBP);
+                size_t fl = model_reply(f, d.data[1], "Netatalk");
+                lt_node_rx(&n, f, fl, s);
+            }
+        }
+    }
+    CHECK_EQ_INT(asks, LT_MODEL_TRIES);
+}
+
+// W-1299: one that goes quiet is checked, and an answer resets the clock.
+static size_t echo_reply(uint8_t *f, uint8_t from)
+{
+    const uint8_t d[] = { 2, 'A' };
+    lt_addr_t dst = { 0, 150, LT_SOCK_MACS }, src = { 0, from, SOCK_AEP };
+    return ddp_build(f, LLAP_MAX, 150, from, 0, &dst, &src, DDP_AEP, d, sizeof d);
+}
+
+static int is_check(int i, uint8_t node)
+{
+    ddp_t d;
+    return !ddp_parse(sent[i], sent_len[i], &d) && d.type == DDP_AEP && d.dst.node == node &&
+           d.dst.sock == SOCK_AEP && d.src.sock == LT_SOCK_MACS && d.data[0] == 1;
+}
+
+static void test_checks(void)
+{
+    static lt_macs_t mdl;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    lt_seen_t s[2];
+    uint64_t t = online(&n, 150);
+    t = (t / 1000 + 1) * 1000;
+    macs_on(&n, &mdl, 0);                            // an emulator's link: checks alone
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    for (int k = 1; k <= 20; k++) {                       // it answers: once a minute, for good
+        for (uint64_t u = t; u < t + LT_CHECK_MS; u += 100) lt_node_tick(&n, u);
+        CHECK_EQ_INT(nsent, 0);
+        t += LT_CHECK_MS;
+        lt_node_tick(&n, t);
+        CHECK_EQ_INT(nsent, 1);
+        CHECK(is_check(0, 83));
+        lt_node_rx(&n, f, echo_reply(f, 83), t + 7);
+        CHECK_EQ_INT(lt_node_seen(&n, t + 10, LT_SEEN_MS, s, 2), 1);
+        CHECK(s[0].ago_s == 0 && s[0].about.answers && !s[0].about.mute);
+        CHECK_EQ_INT(s[0].about.said_s, 60 * k);          // and has said nothing by itself
+        reset_fake();
+    }
+    CHECK_EQ_INT(n.st.echoes, 0);                         // the bench's echo alone is logged
+    for (uint64_t u = t + 100; u < t + LT_CHECK_MS + 60000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, LT_CHECK_TRIES);                  // gone: three, then a long wait
+    CHECK_EQ_INT(lt_node_seen(&n, t + 120000, LT_SEEN_MS, s, 2), 1);
+    CHECK(s[0].about.answers && s[0].about.mute && s[0].ago_s == 120);
+    for (uint64_t u = t + 120000; u < t + 80000 + LT_CHECK_LOST_MS; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, LT_CHECK_TRIES + 1);
+    lt_node_rx(&n, f, echo_reply(f, 83), t + 380000);     // woken up
+    lt_node_seen(&n, t + 380000, LT_SEEN_MS, s, 2);
+    CHECK(s[0].about.answers && !s[0].about.mute && s[0].ago_s == 0);
+    CHECK_EQ_INT(s[0].about.said_s, 380 + 1200);          // it answered a check, and no more
+    mdl.s[0].called = 0;
+    uint64_t w = t + 380000 + LT_SEEN_MS + 200000;        // off for longer than the list looks back
+    for (uint64_t u = t + 380000; u < w; u += 100) lt_node_tick(&n, u);
+    while (reset_fake(), lt_node_tick(&n, w), !nsent) w += 100;
+    lt_node_rx(&n, f, echo_reply(f, 83), w + 20);
+    CHECK_EQ_INT(lt_node_seen(&n, w + 20, LT_SEEN_MS, s, 2), 1);
+    CHECK(s[0].about.said_s > 1500 && s[0].about.first_s == 0 && !s[0].about.called);
+    t = w - 380000;
+    const uint8_t rts2[] = { 150, 12, LLAP_RTS };         // one that never answers a check
+    lt_node_rx(&n, rts2, sizeof rts2, t + 380000);
+    for (uint64_t u = t + 380000; u < t + 460000; u += 100) lt_node_tick(&n, u);
+    lt_about_t a = lt_node_about(&n, 0, 12, t + 460000);
+    CHECK(!a.answers && a.mute);
+}
+
+// After a restart the node calls for names, and one heard only so is marked until it speaks.
+static void test_calls(void)
+{
+    static lt_macs_t mdl;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    nbp_t q;
+    uint64_t t = online_named(&n, 150);
+    macs_on(&n, &mdl, 1);
+    for (uint64_t u = t; u < t + 2000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, 0);
+    lt_node_tick(&n, t + 2000);
+    CHECK_EQ_INT(nsent, 1);
+    CHECK(!ddp_parse(sent[0], sent_len[0], &d) && !nbp_parse(d.data, d.len, &q));
+    CHECK(sent[0][0] == LLAP_BCAST && q.fn == NBP_LKUP && !memcmp(q.t.type + 1, "Workstation", 11));
+    size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
+    lt_node_rx(&n, f, fl, t + 2050);
+    CHECK(seen_name(&n, 83, t + 2050) != NULL);
+    lt_about_t a = lt_node_about(&n, 0, 83, t + 2050);
+    CHECK(a.called);
+    lt_node_tick(&n, t + 2050 + LT_MODEL_DELAY_MS);
+    CHECK_EQ_INT(nsent, 2);                               // and its model is asked
+    uint8_t nbp[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+    nbp_tuple_t l = { .addr = { 0, 83, 0xFB }, .enumerator = 0 };
+    l.obj[0] = l.zone[0] = 1;
+    l.obj[1] = '=';
+    l.zone[1] = '*';
+    nbp_name(l.type, "LaserWriter");
+    size_t k = nbp_build(nbp, sizeof nbp, NBP_LKUP, 7, &l);
+    lt_node_rx(&n, f, mac_ddp(f, 0xFF, SOCK_NIS, DDP_NBP, nbp, k), t + 5000);
+    a = lt_node_about(&n, 0, 83, t + 5000);
+    CHECK(!a.called && !a.said_s);
+    int calls = 1;
+    reset_fake();
+    for (uint64_t u = t + 5000; u < t + 400000; u += 100) {
+        lt_node_tick(&n, u);
+        for (int i = 0; i < nsent; i++) calls += sent[i][0] == LLAP_BCAST;
+        reset_fake();
+    }
+    CHECK_EQ_INT(calls, LT_CALLS);
+}
+
+// LocalTalk off and on makes the node anew: it still watches its Macs, from the start.
+static void test_macs_again(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 150, 1, names, NULL, &m, 1 };
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    uint64_t t = 0;
+    for (int k = 0; k < 2; k++) {
+        lt_node_init(&n, &cfg, &OPS, t);
+        CHECK(n.macs == &m && m.real && !m.calls && !m.s[0].answers);
+        for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
+        reset_fake();
+        lt_node_rx(&n, rts, sizeof rts, t);
+        int calls = 0, checks = 0;
+        for (uint64_t end = t + 62000; t < end; t += 100) {
+            lt_node_tick(&n, t);
+            for (int i = 0; i < nsent; i++) {
+                calls += sent[i][0] == LLAP_BCAST;
+                checks += is_check(i, 83);
+            }
+            reset_fake();
+        }
+        CHECK_EQ_INT(calls, 3);
+        CHECK_EQ_INT(checks, 1);
+        m.s[0].answers = 1;
+    }
+}
+
+// A Mac that knows the adapter's address prints without a lookup: that is speaking too.
+static void test_adsp_said(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    uint64_t t = online(&n, 150);
+    macs_on(&n, &m, 1);
+    const uint8_t rts[] = { 150, 83, LLAP_RTS }, d[13] = { 0 };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    m.s[0].called = 1;
+    lt_node_rx(&n, f, mac_ddp(f, 150, SWA_SOCK(0), DDP_ADSP, d, sizeof d), t + 9000);
+    lt_about_t a = lt_node_about(&n, 0, 83, t + 9000);
+    CHECK(!a.called && !a.said_s);
+}
+
+// Two Macs asked for their models at once, the first slow: each answer is its own.
+static void test_model_two(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    atp_t a;
+    uint8_t id[2] = { 0, 0 };
+    uint16_t tid[2] = { 0, 0 };
+    uint64_t t = online_named(&n, 150);
+    macs_on(&n, &m, 1);
+    m.calls = LT_CALLS;
+    for (int i = 0; i < 2; i++) {
+        lt_node_rx(&n, f, name_reply(f, (uint8_t)(83 + i), 150, "Workstation", SE30), t);
+        n.seen[i].ask_at = t + 3600000;
+    }
+    for (uint64_t u = t; u < t + 3000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, 2);
+    for (int i = 0; i < 2; i++) {
+        CHECK(!ddp_parse(sent[i], sent_len[i], &d) && d.dst.node == 83 + i);
+        id[i] = d.data[1];
+    }
+    reset_fake();
+    for (int i = 0; i < 2; i++) {                         // both name their Responders
+        size_t fl = model_reply(f, id[i], "Macintosh SE/30");
+        nbp_tuple_t x;
+        uint8_t *p = f + LLAP_HDR + DDP_SHORT_HDR + 2, *end = f + fl;
+        f[1] = (uint8_t)(83 + i);
+        while (p < end) {
+            p[2] = f[1];
+            p = (uint8_t *)nbp_tuple(p, end, &x);
+        }
+        lt_node_rx(&n, f, fl, t + 3000);
+    }
+    CHECK_EQ_INT(nsent, 2);
+    for (int i = 0; i < 2; i++) {
+        CHECK(!ddp_parse(sent[i], sent_len[i], &d) && !atp_parse(d.data, d.len, &a));
+        tid[i] = a.tid;
+    }
+    static const uint8_t ver[2] = { 2, 4 };
+    for (int i = 0; i < 2; i++) {
+        size_t fl = responder(f, tid[i], ver, 0x78, (uint8_t)(10 + i));
+        f[1] = (uint8_t)(83 + i);
+        lt_node_rx(&n, f, fl, t + 3100);
+        CHECK_EQ_INT(lt_node_about(&n, 0, (uint8_t)(83 + i), t + 3100).model, 9 + i);
+    }
+}
+
+// Heard only for answering: still so after a long quiet and an answer to a check. And one no
+// datagram has come from (an AARP alone, on EtherTalk) is only just heard, whenever it's asked.
+static void test_called_long(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    uint64_t t = online(&n, 150);
+    macs_on(&n, &m, 1);
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    m.s[0].called = 1;
+    uint64_t w = t + LT_SEEN_MS + 200000;
+    for (uint64_t u = t; u < w; u += 100) lt_node_tick(&n, u);
+    while (reset_fake(), lt_node_tick(&n, w), !nsent) w += 100;
+    lt_node_rx(&n, f, echo_reply(f, 83), w + 20);
+    CHECK(lt_node_about(&n, 0, 83, w + 20).called);
+    CHECK_EQ_INT(lt_node_about(&n, 0, 84, w + 20).first_s, 0);
+}
+
 static void test_names_off(void)
 {
     lt_node_t n;
@@ -1925,7 +2293,7 @@ static void test_printer_not_a_mac(void)
 static void test_serve_off(void)
 {
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &OPS, 0);
     lt_node_set_serve(&n, 0);
     uint64_t t = 0;
@@ -1985,7 +2353,7 @@ static void test_lookup_out(void)
     ops.found = f_found;
     lt_node_t n;
     static lt_name_t names[LT_SEEN_SLOTS];
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 202, 1, names, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 202, 1, names, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -2083,7 +2451,7 @@ static void test_name_check(void)
     lt_ops_t ops = OPS;
     ops.name_check = f_check;
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 184, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 184, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -2270,7 +2638,7 @@ static void test_adsp_reaches_the_adapter_by_socket(void)
 
     // A node acquiring its ID neither answers for the adapter nor ticks it.
     lt_node_t a;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&a, &cfg, &OPS, 0);
     CHECK(a.swa == NULL);                                 // init clears it: attach after
     swm_attach(&a, 0);
@@ -2355,6 +2723,7 @@ int main(void)
     test_cable_no_idle_hold();
     test_idle_hold_waits_for_room();
     test_seen();
+    test_iigs();
     test_nbp_utf8();
     test_register_two();
     test_open_on_reg();
@@ -2369,6 +2738,14 @@ int main(void)
     test_name_other_replies();
     test_name_back_after_quiet();
     test_name_paced();
+    test_model();
+    test_model_none();
+    test_checks();
+    test_calls();
+    test_macs_again();
+    test_model_two();
+    test_called_long();
+    test_adsp_said();
     test_names_off();
     test_printer_not_a_mac();
     test_serve_off();

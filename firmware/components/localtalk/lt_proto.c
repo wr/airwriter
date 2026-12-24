@@ -121,6 +121,16 @@ static const uint8_t *pstr(const uint8_t *p, const uint8_t *end, uint8_t *dst)
     return p + 1 + p[0];
 }
 
+const uint8_t *nbp_tuple(const uint8_t *p, const uint8_t *end, nbp_tuple_t *t)
+{
+    if (end - p < 5) return NULL;
+    t->addr = (lt_addr_t){ be16(p), p[2], p[3] };
+    t->enumerator = p[4];
+    p = pstr(p + 5, end, t->obj);
+    p = pstr(p, end, t->type);
+    return pstr(p, end, t->zone);
+}
+
 int nbp_parse(const uint8_t *d, size_t n, nbp_t *out)
 {
     memset(out, 0, sizeof *out);
@@ -128,14 +138,7 @@ int nbp_parse(const uint8_t *d, size_t n, nbp_t *out)
     out->fn    = d[0] >> 4;
     out->count = d[0] & 0x0F;
     out->id    = d[1];
-    const uint8_t *p = d + 2, *end = d + n;
-    out->t.addr = (lt_addr_t){ be16(p), p[2], p[3] };
-    out->t.enumerator = p[4];
-    p += 5;
-    p = pstr(p, end, out->t.obj);
-    p = pstr(p, end, out->t.type);
-    p = pstr(p, end, out->t.zone);
-    return p ? 0 : -1;
+    return nbp_tuple(d + 2, d + n, &out->t) ? 0 : -1;
 }
 
 static uint8_t fold(uint8_t c)

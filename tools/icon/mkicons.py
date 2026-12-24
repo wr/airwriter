@@ -3,7 +3,16 @@
 """Builds the printer-icons PNGs in firmware/components/ipp_server/icons/.
 
 Each icon is a pixel grid, one character per pixel ('.' is transparent). All of
-them are Apple's and are not covered by this repository's licences (LICENSE.md).
+them are Apple's and are not covered by this repository's licences (LICENSE.md),
+except five of computers/, the settings page's pictures of computers: apple-iie, apple-iic,
+apple-iigs, lisa and computer are drawn for AirWriter, the first four from photos.
+The Macs are from Apple's system software:
+
+    mac-compact     cicn -20020, Mac OS 8.1's System file, without its smile
+    mac-modular     icl8 -16611, System Enabler 065 (the LC 475)
+    mac-all-in-one  icl8 -16568, System Enabler 065 (the LC 575)
+    mac-tower       icl8 -16456, Workgroup Server Enabler
+    powerbook       icl8 -20024, PowerBook 5300 Enabler
 
 imagewriter.txt is Apple's colour ImageWriter icon, redrawn pixel for pixel.
 stylewriter.txt is the Color StyleWriter 2500's Chooser icon, written by
@@ -53,6 +62,13 @@ APPLE_PALETTE = dict(STYLEWRITER_PALETTE, **{
     "A": (0, 170, 0), "C": (255, 102, 51), "H": (17, 17, 17), "I": (51, 255, 153),
     "J": (153, 153, 153), "L": (102, 102, 102), "M": (255, 0, 0), "P": (17, 0, 0),
     "S": (204, 0, 0), "T": (51, 51, 51), "U": (238, 0, 0), "V": (0, 136, 0),
+})
+
+# The settings page's computers: the same, the blues of a Mac's screen, the pale green of an
+# Apple II's, and the IIe's beige (its light, face and two shades).
+COMPUTER_PALETTE = dict(APPLE_PALETTE, **{
+    "Z": (204, 204, 255), "X": (153, 153, 255), "z": (204, 255, 204),
+    "p": (243, 236, 214), "q": (224, 212, 182), "r": (184, 168, 134), "t": (138, 122, 92),
 })
 
 
@@ -106,6 +122,15 @@ def icons():
         grid = canvas(f"apple/{path.name}", APPLE_PALETTE)
         used = {c for row in grid for c in row} - {"."}
         yield path.stem, grid, {k: APPLE_PALETTE[k] for k in used}
+
+
+def computers():
+    """The settings page's pictures of computers (W-1299), as icons() gives a printer's. They
+    are never sent over IPP, so main() leaves them out."""
+    for path in sorted((HERE / "computers").glob("*.txt")):
+        grid = canvas(f"computers/{path.name}", COMPUTER_PALETTE)
+        used = {c for row in grid for c in row} - {"."}
+        yield path.stem, grid, {k: COMPUTER_PALETTE[k] for k in used}
 
 
 def main():

@@ -84,6 +84,8 @@ typedef struct {
 
 // 0 with the header and first tuple, or -1 when truncated or a name is too long.
 int nbp_parse(const uint8_t *d, size_t n, nbp_t *out);
+// One tuple at p, a reply's count of them following its 2-byte header: the byte after it, or NULL.
+const uint8_t *nbp_tuple(const uint8_t *p, const uint8_t *end, nbp_tuple_t *t);
 // 1 when Pascal-string pattern matches name: "=" alone matches anything, one
 // NBP_WILD_PART matches any run of characters, and case is folded (ASCII).
 int nbp_match(const uint8_t *pattern, const uint8_t *name);

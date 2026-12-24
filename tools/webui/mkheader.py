@@ -20,6 +20,8 @@ LOGO = HERE / "wells-workshop.svg"
 AIRWRITER = HERE / "airwriter.webp"
 # Infinite Mac's card icon (LICENSE.md, third-party material)
 INFINITEMAC = HERE / "infinite-mac.png"
+# Basilisk II's own icon, a computer's picture in Computers (LICENSE.md)
+BASILISK = HERE / "basilisk-ii.png"
 
 def bluenoise_js():
     """The firmware's 64 x 64 blue-noise tile, as a base64 string for the
@@ -79,13 +81,15 @@ def favicon(body):
             % base64.b64encode(svg.encode()).decode())
 
 def icons_js():
-    """Every printer's icon, by the name /api/printers gives it (pr_icon), as its
-    own 32 px grid: the rows and the printer's page draw whole multiples of it."""
+    """Every printer's icon, by the name /api/printers gives it (pr_icon), and every
+    computer's picture, by its kind (W-1299), as its own 32 px grid: the rows and the
+    detail pages draw whole multiples of it."""
     spec = importlib.util.spec_from_file_location("mkicons", MKICONS)
     mkicons = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mkicons)
     uris = {name: "data:image/png;base64," + base64.b64encode(mkicons.png(grid, 32, palette)).decode()
-            for name, grid, palette in mkicons.icons()}
+            for name, grid, palette in [*mkicons.icons(), *mkicons.computers()]}
+    uris["basilisk-ii"] = png_uri(BASILISK)
     return "const ICONS=%s;\n" % json.dumps(uris, separators=(",", ":"))
 
 def png_uri(path):

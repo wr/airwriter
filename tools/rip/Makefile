@@ -85,6 +85,9 @@ build/test_test_button: test/test_test_button.c ../../firmware/components/test_b
 build/test_jobs: test/test_jobs.c ../../firmware/components/jobs/jobs_core.c | build
 	$(CC) $(CFLAGS) -I../../firmware/components/jobs/include -o $@ $^
 
+build/test_computers: test/test_computers.c ../../firmware/components/computers/computers_core.c | build
+	$(CC) $(CFLAGS) -I../../firmware/components/computers/include -Itest -o $@ $^
+
 build/test_job_gate: test/test_job_gate.c ../../firmware/components/job_gate/job_gate.c | build
 	$(CC) $(CFLAGS) -I../../firmware/components/job_gate/include -Itest -o $@ $^
 
@@ -238,6 +241,9 @@ build/test_stats: test/test_stats.c $(ST)/stats_core.c $(COMP)/printers/printers
 	$(CC) $(CFLAGS) $(INCS) -I$(ST)/include -I$(COMP)/printers/include -I$(COMP)/ipp_server/include -I$(LT)/include -Itest \
 	      -DICON_DIR='"$(abspath $(COMP)/ipp_server/icons)"' -o $@ $^
 
+build/computers_core.o: $(COMP)/computers/computers_core.c | build
+	$(CC) $(CFLAGS) -I$(COMP)/computers/include -c -o $@ $<
+
 build/stats_core.o: $(ST)/stats_core.c | build
 	$(CC) $(CFLAGS) -I$(ST)/include -c -o $@ $<
 
@@ -276,9 +282,9 @@ QD_OBJS := build/qd_model.o build/qd_wire.o build/qd_status.o build/qd_page.o bu
 build/qd_%.o: $(COMP)/qdlaser/qd_%.c | build
 	$(CC) $(CFLAGS) $(INCS) -c -o $@ $<
 
-test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/stats_core.o build/adsp.o build/sw_adapter.o build/sw_pipe.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
+test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/stats_core.o build/adsp.o build/sw_adapter.o build/sw_pipe.o build/computers_core.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
 	@fail=0; for t in $(TESTBIN); do ./$$t || fail=1; done; \
-	for o in printers_core port_policy logbook_core auth_core stats_core adsp sw_adapter sw_pipe $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
+	for o in printers_core port_policy logbook_core auth_core stats_core adsp sw_adapter sw_pipe computers_core $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
 	  if nm build/$$o.o | grep -E ' [bBdD] ' | grep -v ' ltmp'; then \
 	    echo "FAIL $$o: writable statics (above)"; fail=1; \
 	  else echo "ok  $$o: no writable statics"; fi; \

@@ -155,6 +155,7 @@ typedef struct {
 // asks. CloseConn or a timeout ends the connection with job_end's 1 or 0.
 #define LT_JOB_EOF 2
 
+typedef struct lt_macs lt_macs_t;              // what is known of the Macs heard, below
 typedef uint8_t lt_name_t[NBP_NAME_MAX + 1];   // a Pascal NBP name, MacRoman
 
 typedef struct {
@@ -167,6 +168,9 @@ typedef struct {
                             // NULL to learn none; the ESP keeps it in PSRAM
     lt_reg_t   *regs;       // W-1088: room for LT_REG_MAX registrations, or NULL
                             // for the node's own name only; PSRAM on the ESP
+    lt_macs_t  *macs;       // W-1299: room for the Macs' models and whether each is still
+                            // there (below), or NULL for none of it; PSRAM on the ESP
+    uint8_t     real;       // the link's computers are Macs, not emulators
 } lt_cfg_t;
 
 // The link under the node. LLAP is the cable, as above. ELAP (W-1076) is
@@ -200,7 +204,54 @@ typedef enum { LT_ACQUIRING = 0, LT_ONLINE } lt_phase_t;
 #define LT_SEEN_SLOTS 16
 #define LT_SEEN_MS    600000      // the page's "connected": heard in the last 10 minutes
 // name: its Macintosh name while the node is unchanged, or NULL.
-typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; } lt_seen_t;
+// iigs: it looked for LT_IIGS_TYPE, as an Apple IIGS does (board 1, 2026-12-21).
+#define LT_IIGS_TYPE  "Apple IIgs"
+typedef struct {
+    uint8_t  rom, model;       // what its Responder says it is (below), 0s until it has
+    uint8_t  answers, mute;    // it has answered a check (below); or LT_CHECK_TRIES went unanswered
+    uint8_t  called;           // heard only because the node called for names: never by itself
+    uint32_t said_s;           // seconds since it last said something unasked
+    uint32_t first_s;          // and since it was first heard
+} lt_about_t;
+typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs; lt_about_t about; } lt_seen_t;
+
+// A Mac's model (W-1299). System 7's Responder, a System 6 extension before that, registers
+// <name>:<model> ("Macintosh SE/30" up to System 7.1, " Macintosh" later) on a socket of its own,
+// and answers an ATP request there, user bytes 00 00 00 01 and no data, as Inter-Poll asks it.
+// Its answer, worked out by the 68kMLA (68kmla.org, "What's the protocol behind the
+// Responder?") and not documented by Apple: user bytes 1, 0, then its version; data the AppleTalk
+// version (2), the ROM version (1), then the model: Gestalt's machine type in version 1.0
+// (00 10), one more than it since. A Mac that has given its name is asked for =:=@*, straight to
+// its NIS, then that socket: LT_MODEL_DELAY_MS after the name, then after LT_MODEL_RETRY_MS,
+// four times that, and so on, LT_MODEL_TRIES in all, and never again once it has answered.
+#define LT_SOCK_MACS     0x8B
+#define LT_MODEL_DELAY_MS 1000
+#define LT_MODEL_RETRY_MS 20000
+#define LT_MODEL_TRIES    4
+// Whether it is still there (W-1299): one quiet for LT_CHECK_MS is sent an AEP echo, printers
+// aside, again LT_CHECK_RETRY_MS later while unanswered, and after LT_CHECK_TRIES every
+// LT_CHECK_LOST_MS. An SE/30 answers when idle; whether an Apple IIGS does is untested.
+#define LT_CHECK_MS       60000
+#define LT_CHECK_RETRY_MS 5000
+#define LT_CHECK_TRIES    3
+#define LT_CHECK_LOST_MS  300000
+// Once online the node calls for every name (=:Workstation@*, broadcast), LT_CALLS times: an idle
+// Mac says nothing to a board that has restarted.
+#define LT_CALLS          4
+struct lt_macs {
+    struct {                   // s[i] is seen[i]'s
+        uint64_t at;           // when its model is next asked
+        uint64_t check_at;     // when an unanswered check is repeated
+        uint64_t checked;      // the last check
+        uint64_t first, said;  // when it was first heard, and last said something unasked
+        uint16_t tid;          // its model asks' own ids: two Macs may be asked at once
+        uint8_t  id, tries, rom, model, misses, answers, called;
+    } s[LT_SEEN_SLOTS];
+    uint64_t sent, called;     // the last model ask, and the last call
+    uint64_t online;
+    uint8_t  id, calls;
+    uint8_t  real;             // Macs, not emulators: models are asked, and names called for
+};
 
 // Macintosh names. System 7 and later register the name from Sharing Setup
 // with NBP as <name>:Workstation. A node given room for names (cfg->names)
@@ -299,7 +350,9 @@ typedef struct {
     lt_name_t *names;          // names[i] is seen[i]'s, or NULL: names off
     uint64_t   name_at;        // the last name ask, for LT_NAME_GAP_MS
     uint8_t    name_id;
+    uint16_t   iigs;           // bit i: seen[i] is an Apple IIGS (lt_seen_t)
     uint64_t   echo_at;        // when lt_node_echo last asked
+    lt_macs_t *macs;         // or NULL: none of it
     uint8_t    link;           // LT_LINK_*
     uint8_t    rx_node;
     uint32_t   idle_hold_ms;
@@ -343,6 +396,12 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
 // net.node answered a printer lookup and gave no Macintosh name: a printer,
 // not a Mac (net is ignored on the cable).
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
+// lt_seen_t's iigs for net.node (W-1299).
+int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
+// lt_seen_t's about for net.node; 0s for one that has sent no datagram.
+lt_about_t lt_node_about(const lt_node_t *n, uint16_t net, uint8_t node, uint64_t now);
+// The printers among the nodes heard in the last LT_SEEN_MS (the cable's: no network).
+size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t max);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It
 // points into the node's table: valid until the node next changes.
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);

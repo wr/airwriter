@@ -184,6 +184,33 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
   - Where the system forces its own colours on the page (Windows' contrast themes), every theme
     has the browser's own checkbox, since the themes' boxes are drawn with backgrounds.
 
+- **2026-12-24, Computers** (SPEC §3.23, `W-1299 Settings page: a Computers section that lists the
+  vintage computers AirWriter hears, with a picture of each`). Older firmware sends no list, and
+  the pane stays hidden without one. See the `computers` states in the preview: `computers`
+  has every kind of row, `computers-heard` the list before any computer has answered a check.
+  - A pane under Printers, laid out as Printers is: a row per computer with its picture, name,
+    model and link, and how long ago it was last heard. Rows stay until **Remove Computer…**.
+    A green light while a computer answers the board's checks, gray once it stops. One that has
+    never answered has no light, and nothing on the page says it is off or disconnected.
+  - An empty list has a row for each way in: **Connecting via LocalTalk port** (AppleTalk port on
+    rev A) and **Connecting via serial port**, each with what to do. The serial row shows only
+    when the board sends `"serial":true` beside `computers`, which waits on W-1241.
+  - A name the computer gave can't be changed, nor an Apple IIGS's or an emulator's model. A Mac's
+    picture is chosen from the model it gives when asked, and the person can pick another. Whatever
+    a computer didn't give, the person sets on its page: one on a serial cable (W-1241) gives
+    neither.
+  - Printer Sharing's cards have how many computers the list has for each link, as a link to
+    Computers; the names move there, and the sidebar's count with them.
+  - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),
+    all-in-one, desktop, tower and PowerBook, from Apple's system software (`tools/icon/mkicons.py`
+    names each file). The IIe, IIc and IIGS are drawn, since Apple's own don't match: from the
+    front, from photos, with few details, Apple's shading and a pale green screen where a Mac's is
+    lavender. The IIe is beige, its monitor and a drive unit as wide stacked on the keyboard wedge.
+    The IIc is the smallest icon, a little monitor held clear of a thin slab. The IIGS has a
+    monitor slightly wider than its tall box, and the box's chin. The Lisa is
+    drawn too, beige, with a Mac's lavender screen, and so is the unknown computer. A Mac goes by
+    the shape of its case. Basilisk II and Infinite Mac show their own logos.
+
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
   printing, with **Cancel**, then **Recent**, with **Clear** under it. Each row has a plain page
   icon and no light, since a row is a document and not a printer; the printer is in the small

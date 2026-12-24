@@ -6,6 +6,7 @@
 // so the handler only queues what it receives and sets flags, and what the
 // zone link sends is queued under s_lock and written by our task outside it.
 #include "ethertalk.h"
+#include "at_macs.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +56,7 @@ typedef struct {
     uint32_t    seen_replies;      // what the panel was last told (W-1049)
     uint8_t     seen_heard[32];
     lt_name_t  *names;             // its Macs' names, in PSRAM (internal RAM is short)
+    lt_macs_t  *macs;              // and what else is known of them
     lt_reg_t   *regs;              // W-1088: its node's registrations, in PSRAM
     lt_offers_t *offers;           // W-1088: what its Macs are offered, in PSRAM
     // W-1193: the StyleWriter adapter riding its node, made when the link is first offered a
@@ -371,8 +373,9 @@ static void side_init(et_side_t *s, const uint8_t mac[ETH_ALEN])
     }
     if (!s->names) s->names = heap_caps_calloc(LT_SEEN_SLOTS, sizeof *s->names, MALLOC_CAP_SPIRAM);
     if (!s->regs) s->regs = heap_caps_calloc(LT_REG_MAX, sizeof *s->regs, MALLOC_CAP_SPIRAM);
+    if (!s->macs) s->macs = heap_caps_calloc(1, sizeof *s->macs, MALLOC_CAP_SPIRAM);
     et_cfg_t c = { s_obj, s_type, s->status, {0}, hnet, hnode, esp_random() | 1, LT_IDLE_HOLD_MS,
-                   s->names, s->regs };
+                   s->names, s->regs, s->macs, s == &s_radio };   // the others' are emulators
     memcpy(c.mac, mac, ETH_ALEN);
     et_ops_t o = { s, s == &s_tun ? tun_send : s == &s_zone ? zone_send : radio_send, op_log,
                    op_begin, op_data, op_room, op_end, op_claimed, op_found, op_pap_open,
@@ -1034,6 +1037,34 @@ void ethertalk_set_status(uint16_t tunnel_status, uint16_t zone_status, uint16_t
     lt_node_set_status(&s_zone.link.node, zone_status);
     lt_node_set_status(&s_radio.link.node, radio_status);
     xSemaphoreGive(s_lock);
+}
+
+size_t ethertalk_macs(int link, at_mac_t *out, size_t max)
+{
+    if (!s_running) return 0;
+    const et_side_t *s = link == AT_LINK_TUNNEL ? &s_tun : link == AT_LINK_ZONE ? &s_zone : &s_radio;
+    et_peer_t peers[AT_MACS_MAX];
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t n = et_link_peers(&s->link, now_ms(), LT_SEEN_MS, peers, max < AT_MACS_MAX ? max : AT_MACS_MAX);
+    for (size_t i = 0; i < n; i++) {
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].net = peers[i].net;
+        out[i].node = peers[i].node;
+        memcpy(out[i].hw, peers[i].hw, sizeof out[i].hw);
+        out[i].ago_s = peers[i].ago_s;
+        out[i].iigs = (uint8_t)lt_node_is_iigs(&s->link.node, peers[i].net, peers[i].node);
+        out[i].about = lt_node_about(&s->link.node, peers[i].net, peers[i].node, now_ms());
+        if (peers[i].name) nbp_utf8(out[i].name, sizeof out[i].name, peers[i].name);
+    }
+    uint8_t pr[AT_MACS_MAX][ETH_ALEN];
+    size_t np = et_link_printers(&s->link, now_ms(), LT_SEEN_MS, pr, max - n < AT_MACS_MAX ? max - n : AT_MACS_MAX);
+    for (size_t i = 0; i < np; i++, n++) {
+        memset(&out[n], 0, sizeof out[n]);
+        memcpy(out[n].hw, pr[i], ETH_ALEN);
+        out[n].printer = 1;
+    }
+    xSemaphoreGive(s_lock);
+    return n;
 }
 
 // ------------------------------------------------------------- /api/et

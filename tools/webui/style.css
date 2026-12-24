@@ -122,6 +122,7 @@ img.ic{background:none;box-shadow:none}
 .box{background:var(--group);border-radius:var(--r-box);box-shadow:var(--shadow);overflow:hidden}
 .row{display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 14px;position:relative}
 .row+.row:before{content:'';position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--line)}
+.row.hide:first-child+.row:before{content:none}
 .row .txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .row .val{min-width:0;color:var(--fg2);text-align:right;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:7px}
 .row .lamp,.row .btn,.row .glyphs,.row .sw,.row select{flex-shrink:0}
@@ -212,6 +213,10 @@ body:not(.ready) .sw span,body:not(.ready) .sw span:after{transition:none}
 .macs li svg{width:16px;height:16px;flex:0 0 auto;color:var(--fg)}
 .macs li span{flex:1;min-width:0;overflow-wrap:anywhere}
 .macs li small{color:var(--fg2);font-size:var(--t-small);font-variant-numeric:tabular-nums}
+/* W-1299: a card's count, on its way to Computers */
+.golink{align-self:flex-start;border:0;padding:0;background:none;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.golink:hover{color:var(--fg)}
+.prow .seen{flex:0 0 auto;font-size:var(--t-small);white-space:nowrap}
 .card.off .body{display:none}
 /* W-1082: a LaserWriter heard, its share switch at the end of its row */
 /* W-1088: the Printers pane: a row per printer, notices above them */
@@ -220,9 +225,10 @@ body:not(.ready) .sw span,body:not(.ready) .sw span:after{transition:none}
 .prow .ic svg{width:19px;height:19px}
 /* a printer's own icon: its 32 px grid at whole multiples, nothing around it */
 .ic.pr{border-radius:0;image-rendering:pixelated}
+.ic.pr.smooth{image-rendering:auto}
 .prow .ic.pr{width:32px;height:32px}
 .hero .ic.pr{width:64px;height:64px}
-#pd-ic{display:contents}
+#pd-ic,#cd-ic{display:contents}
 .row .txt small{display:block;color:var(--fg2);font-size:var(--t-small);overflow-wrap:anywhere}
 .row small.mono{font-family:var(--mono);font-weight:400;color:var(--fg2)}
 .prow.off{opacity:.55} .prow.off .chev{visibility:hidden}  /* the lamp lines up with the rows above */
@@ -248,8 +254,8 @@ body:not(.ready) .sw span,body:not(.ready) .sw span:after{transition:none}
 #pr-notes:empty{display:none}
 .back2{align-self:flex-start;border:0;background:none;box-shadow:none;color:var(--accent);padding:2px 0;cursor:pointer}
 .back2:hover{text-decoration:underline;background:none}
-#pr-home,#pr-detail{display:flex;flex-direction:column;gap:inherit}
-#pr-home.hide,#pr-detail.hide{display:none}
+#pr-home,#pr-detail,#cp-home,#cp-detail{display:flex;flex-direction:column;gap:inherit}
+#pr-home.hide,#pr-detail.hide,#cp-home.hide,#cp-detail.hide{display:none}
 /* W-1136: the log, in place of About */
 #ab-home,#ab-log{display:flex;flex-direction:column;gap:inherit}
 #log-val.bad{color:var(--lamp-r)}
@@ -363,7 +369,7 @@ dialog::backdrop{background:var(--scrim)}
 
 /* ── phones: the sidebar is the first screen ────────────────────── */
 @media (max-width:760px){
-  #pr-back{display:none}
+  #pr-back,#cp-back{display:none}
   body:not(.setupmode) #ab-back{display:none}
   .ln{grid-template-columns:auto auto minmax(0,1fr);padding:3px 12px}
   .logbar{flex-wrap:wrap}

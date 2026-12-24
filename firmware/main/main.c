@@ -25,6 +25,7 @@
 
 #include "test_button.h"
 #include "job_gate.h"
+#include "computers.h"
 #include "jobs.h"
 #include "halftone.h"
 #include "imagewriter.h"
@@ -5806,6 +5807,7 @@ void app_main(void)
                           .laser_json = laser_web_json,
                           .printers_json = printers_web_json, .printers_post = printers_web_post,
                               .jobs_post = web_jobs_post };
+    computers_init(ports_count() > 1);          // W-1299: before the page can ask for them
     ESP_ERROR_CHECK(webui_start(&wcfg));
     ota_health_set(OH_WEB_UP, 1);
     et_start();
@@ -5824,5 +5826,5 @@ void app_main(void)
     ESP_LOGI(TAG, "%u bytes free after startup", (unsigned)esp_get_free_heap_size());
     memdiag_mark("ready");
 
-    for (;;) { vTaskDelay(pdMS_TO_TICKS(1000)); logbook_tick(); chip_temp_sample(); }
+    for (;;) { vTaskDelay(pdMS_TO_TICKS(1000)); logbook_tick(); chip_temp_sample(); computers_tick(job_busy()); }
 }

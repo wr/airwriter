@@ -699,15 +699,18 @@ async function logDownload(btn,sayId){
 
 /* One pane at a time; on a phone the sidebar is the first screen and a pane
    slides over it. The pane is in the address, so a reload stays put. */
-const PANES=['printers','jobs','sharing','wifi','about','setup'];
+const PANES=['printers','computers','jobs','sharing','wifi','about','setup'];
 // AirPrint and AppleTalk were panes of their own: a link saved then opens Printer Sharing
 const OLD_PANES={airprint:'sharing',appletalk:'sharing'};
 const phone=()=>matchMedia('(max-width:760px)').matches;
-let pane='', wantSel=null;
+let pane='', wantSel=null, wantCp=null;
 function go(id){
   logClose();
   // printers/2 opens that printer's detail once the list is in; about/log, the log
   const m=/^printers\/(\d+)$/.exec(id||''); if(m){ id='printers'; wantSel=+m[1]; }
+  // computers/2 the same; with no list from the board there is no such pane
+  const c=/^computers\/(\d+)$/.exec(id||''); if(c){ id='computers'; wantCp=+c[1]; }
+  if(id==='computers'&&!CP) id='printers';
   const log=id==='about/log'; if(log) id='about';
   id=OLD_PANES[id]||id;
   if(!PANES.includes(id)) id='printers';
@@ -721,6 +724,7 @@ function go(id){
   document.querySelector('.back').textContent='‹ Settings';
   if(id==='printers') prOpen(null);
   if(id==='printers'&&wantSel!==null&&PR) prOpen(wantSel);
+  if(id==='computers'){ const w=wantCp; wantCp=null; cpOpen(w); }
   if(id==='about'&&U.state) fwGot(U);
   if(log) logOpen();
   tabIcon();                                // a printer that was open no longer is
@@ -729,6 +733,7 @@ for(const b of $$('[data-go]')) b.onclick=()=>go(b.dataset.go);
 document.querySelector('.back').onclick=()=>{
   if(LG.open){ logClose(); return; }
   if(pane==='printers'&&sel!==null){ prOpen(null); return; }   // a phone's one back key
+  if(pane==='computers'&&cpSel!==null){ cpOpen(null); return; }
   document.body.classList.remove('in');
   try{ history.replaceState(null,'','/'); }catch(e){}
 };
@@ -835,11 +840,12 @@ function draw(s){
       if(want==='about/log') logOpen();
       else if(s.ssid){ suStep(2); openNets(); } else { suStep(1); suLook(); }
     }
-    else if(PANES.includes(want)||OLD_PANES[want]||/^printers\/\d+$/.test(want)||want==='about/log') go(want);
+    else if(PANES.includes(want)||OLD_PANES[want]||/^(printers|computers)\/\d+$/.test(want)||want==='about/log') go(want);
     else { go('printers'); if(phone()) document.body.classList.remove('in'); }
   }
   atDraw();
   prDraw();
+  cpDraw();
   jbDraw();
   finDraw();
 }
@@ -871,7 +877,7 @@ async function refresh(){
   if(s&&s.status){
     misses=0; stale=false; if(lost) setLost(false);
     if(s.printers) PR=s.printers;
-    JB=s.jobs||null;
+    JB=s.jobs||null; CP=s.computers||null;
     if(s.lt||s.et){ LT=s.lt; ET=s.et; }       // neither: keep what they last said
     draw(s.status);
     if(wantSel!==null&&pane==='printers'&&PR){ const w=wantSel; wantSel=null; prOpen(w); }
@@ -888,6 +894,89 @@ refresh();
 // in front again: what is open is up to 30 s old, and its status line wasn't asked for
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-askedAt>1000) refresh(); });
 setTimeout(()=>document.body.classList.add('ready'),1500);
+
+/* ── computers ─────────────────────────────────────────────────────── */
+/* W-1299: every vintage computer AirWriter has heard (/api/state's computers), kept until a
+   person removes it. `ago` is the seconds since it was last heard, none after a restart. `here`
+   says whether it still answers the board's checks. One that has never answered has none: the
+   board can't tell if it's on, so it gets no light and the page says only when it was heard. `kind` names its picture; `known` is a kind the computer
+   or its link gave, and `named` a name it gave: whatever is missing the person sets. Older
+   firmware sends no list, and the pane stays hidden. */
+let CP=null, cpSel=null;
+const KINDS={'mac-compact':'Compact Mac','mac-all-in-one':'All-in-One Mac','mac-modular':'Desktop Mac',
+  'mac-tower':'Tower Mac',powerbook:'PowerBook',lisa:'Lisa','apple-iigs':'Apple IIGS',
+  'apple-iie':'Apple IIe','apple-iic':'Apple IIc',computer:'Other'};
+const EMU={basilisk:['basilisk-ii','Basilisk II'],'infinite-mac':['infinite-mac','Infinite Mac']};
+ICONS['infinite-mac']=document.querySelector('#c-zone img').src;
+$('ckind').append(new Option('Choose…',''),...Object.entries(KINDS).map(([k,n])=>new Option(n,k)));
+$('ckind').options[0].disabled=$('ckind').options[0].hidden=true;
+const cpById=id=>CP&&CP.computers.find(c=>c.id===id);
+const cpName=c=>c.name||cpLabel(c)||'Unnamed computer';
+const cpLabel=c=>c.model||(EMU[c.kind]||[])[1]||(c.kind==='computer'?'':KINDS[c.kind])||'';
+/* the link it came in on, by the name its card has in Printer Sharing */
+const cpWhere=c=>({cable:twoPorts()&&c.port?'LocalTalk on port '+c.port:'AppleTalk port',network:'EtherTalk',
+  port:twoPorts()&&c.port?'Serial on port '+c.port:'Serial'})[c.where]||WHERE[c.where]||'';
+const cpAgo=s=>s<3600?Math.max(1,Math.round(s/60))+' min ago':s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago';
+const cpIcon=c=>'<img class="ic pr'+(c.kind==='basilisk'?' smooth':'')+'" src="'+ICONS[(EMU[c.kind]||[c.kind||'computer'])[0]]+'" alt="">';
+// the small line: what it is, unless that is its name, then how it's connected
+const cpLine=c=>[...new Set([cpLabel(c),cpWhere(c)])].filter(x=>x&&x!==cpName(c)).join(' · ');
+// an empty list's rows, one for each way a computer gets on it. `serial` is the board's word that it
+// takes jobs from a computer on a serial cable (W-1241): no firmware does yet
+const cpHow=(way,how)=>'<div class=row><span class=txt>'+way+'<small>'+how+'</small></span></div>';
+function cpDraw(){
+  document.querySelector('.nav [data-go=computers]').classList.toggle('hide',!CP||setup);
+  if(!CP) return;
+  const all=CP.computers, far=c=>c.ago===undefined?Infinity:c.ago, here=all.filter(c=>c.here).length;
+  $('v-computers').textContent=all.length?here?here+' connected':all.every(c=>'here' in c)?'':String(all.length):'None';
+  // the ones about first, in the order they came so that no row moves as they talk, then the
+  // rest by when they were last heard
+  const about=c=>'here' in c?c.here:far(c)<600;
+  const rows=[...all.filter(about),...all.filter(c=>!about(c)).sort((a,b)=>far(a)===far(b)?0:far(a)-far(b))];
+  const h=rows.length?rows.map(c=>'<button class="row link prow" type=button data-cp='+c.id+'>'+cpIcon(c)+'<span class=txt>'+esc(cpName(c))
+      +'<small>'+esc(cpLine(c))+'</small></span>'+(!c.here&&c.ago!==undefined?'<span class="val seen">'+cpAgo(c.ago)+'</span>':'')
+      +('here' in c?'<i class="lamp '+(c.here?'g':'')+'"></i>':'')+'<span class=chev aria-hidden=true>›</span></button>').join('')
+    :cpHow('Connecting via '+(twoPorts()?'LocalTalk':'AppleTalk')+' port','Turn on AppleTalk, then choose a printer in the Chooser, or in Control Panel on an Apple IIGS.')
+      +(CP.serial?cpHow('Connecting via serial port','Print a page. The computer appears after its first job.'):'');
+  if($('cp-list')._h!==h){ $('cp-list')._h=h; $('cp-list').innerHTML=h; }
+  if(cpSel!==null) cdDraw();
+}
+function cpOpen(id){
+  cpSel=id;
+  if(pane==='computers') try{ history.replaceState(null,'','/computers'+(id!==null?'/'+id:'')); }catch(e){}
+  $('cp-home').classList.toggle('hide',id!==null);
+  $('cp-detail').classList.toggle('hide',id===null);
+  document.querySelector('.back').textContent=id!==null?'‹ Computers':'‹ Settings';
+  say('cd-say','');
+  if(id!==null){ document.querySelector('.detail').scrollTop=0; cdDraw(); }
+}
+function cdDraw(){
+  const c=cpById(cpSel);
+  if(!c){ cpOpen(null); return; }
+  { const h=cpIcon(c); if($('cd-ic')._h!==h){ $('cd-ic')._h=h; $('cd-ic').innerHTML=h; } }
+  $('cd-name').textContent=$('cr-name').textContent=cpName(c); $('cd-label').textContent=cpLabel(c);
+  $('cd-label').classList.toggle('hide',!cpLabel(c)||cpLabel(c)===cpName(c));
+  lamp($('cd-lamp'),c.here?'g':''); $('cd-lamp').classList.toggle('hide',!('here' in c));
+  $('cd-state').textContent=c.here?'Connected':c.ago!==undefined?'Last heard '+cpAgo(c.ago):'here' in c?'Not connected':'Not heard since AirWriter restarted';
+  $('cd-where').textContent=cpWhere(c);
+  $('cd-addr-row').classList.toggle('hide',!c.addr); $('cd-addr').textContent=c.addr||'';
+  $('cd-set').classList.toggle('hide',!!c.named&&!!c.known);
+  $('cd-name-row').classList.toggle('hide',!!c.named);
+  $('cd-kind-row').classList.toggle('hide',!!c.known);
+  if(document.activeElement!==$('cname')) $('cname').value=c.name||'';
+  if(document.activeElement!==$('ckind')) $('ckind').value=c.kind||'';
+}
+async function cpPost(body){
+  const r=await postJSON('/api/computers',body);
+  if(r.error){ say('cd-say',r.error,1); return false; }
+  await refresh(); return true;
+}
+$('cp-list').addEventListener('click',e=>{ const b=e.target.closest('[data-cp]'); if(b) cpOpen(+b.dataset.cp); });
+$('cp-back').onclick=()=>cpOpen(null);
+byteCap($('cname'),32);
+$('cname').onchange=()=>cpPost({id:cpSel,name:$('cname').value.trim()});
+$('cname').addEventListener('keydown',e=>{ if(e.key==='Enter') $('cname').blur(); });
+$('ckind').onchange=()=>{ const k=$('ckind').value; $('ckind').blur(); cpPost({id:cpSel,kind:k}); };
+$('cr-go').onclick=async()=>{ $('d-cpremove').close(); if(await cpPost({id:cpSel,remove:true})) cpOpen(null); };
 
 /* ── print jobs ────────────────────────────────────────────────────── */
 /* The job printing and the last twenty (/api/state's jobs), kept until AirWriter restarts. `ago`
@@ -1423,13 +1512,15 @@ $('pcopy').onclick=()=>copyFrom($('paddr'),$('pcopy'));
    whether anything shares at all. */
 let atOn=0, atMacs=0;
 function shareVal(){
-  $('v-sharing').textContent=atMacs?plural(atMacs,'Mac','Macs'):S.airprint||atOn?'On':'Off';
+  $('v-sharing').textContent=atMacs&&!CP?plural(atMacs,'Mac','Macs'):S.airprint||atOn?'On':'Off';
 }
 $('ap').onchange=async()=>{
   const on=$('ap').checked, r=await postJSON('/api/general',{airprint:on});
   if(r.error){ $('ap').checked=!on; say('sh-say',r.error,1); }
   else { say('sh-say',''); S.airprint=on; shareVal(); setTimeout(refresh,300); }
 };
+
+$('p-sharing').addEventListener('click',e=>{ if(e.target.closest('[data-computers]')) go('computers'); });
 
 /* ── AppleTalk ─────────────────────────────────────────────────────── */
 /* Three cards. The cable is the LocalTalk node's. EtherTalk is two links
@@ -1446,7 +1537,14 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const macsOf=(macs,ic,addr)=>(macs||[]).map(m=>({name:m.name,addr:addr(m),ago:m.ago,ic}));
 /* A Mac by its name from Sharing Setup when it gave one (System 7 on), its
    address beside the time; else by its address. */
-function macList(list){
+function macList(list,where,port){
+  // W-1299: with Computers in the sidebar, the card has only how many, and the way there
+  if(CP){
+    const mine=CP.computers.filter(c=>where.includes(c.where)&&(!port||c.port===port)), k=mine.filter(c=>c.here).length;
+    return '<button class="count golink" type=button data-computers>'+(k
+      ?plural(k,'computer','computers')+' connected':mine.length&&mine.every(c=>'here' in c)?'No computers connected'
+      :mine.length?plural(mine.length,'computer','computers'):'No computers yet')+'</button>';
+  }
   const n=list.length;
   let h='<span class=count>'+(n?plural(n,'Mac','Macs')+' connected':'No Macs connected')+'</span>';
   if(n) h+='<ul class=macs>'+list.map(m=>'<li>'+m.ic+'<span>'+esc(m.name||m.addr)+'</span><small>'
@@ -1507,7 +1605,7 @@ function ltRow(r){
     +(flashing&&r.port===flashPort?'Flashing TashTalk…':chip[1])+'</span>';
   if(r.phase==='acquiring') return stLine('a','Port '+r.port)+'<span class=count>Joining the AppleTalk network…</span>';
   if(r.phase==='off') return stLine('a','Port '+r.port)+'<span class=count>Off</span>';
-  return stLine('g','Port '+r.port)+macList(macsOf(r.macs,MAC,m=>'Node '+m.node));
+  return stLine('g','Port '+r.port)+macList(macsOf(r.macs,MAC,m=>'Node '+m.node),['cable'],r.port);
 }
 /* The port whose chip the card's Flash TashTalk key is for: 0 for the board's choice. */
 let flashPort=0;
@@ -1538,13 +1636,13 @@ function atDraw(){
     }
     else if(live&&twoPorts()&&!LT.port){
       // W-1179: no port has LocalTalk on it yet; a Mac plugged into either is heard when it talks
-      on++; put(c,macList([]));
+      on++; put(c,macList([],['cable']));
     }
     else if(live){
       on++; macs+=(LT.macs||[]).length;
       // W-1179: 'listening', nothing heard on the port yet, is not joining
       put(c,(LT.phase==='acquiring'?stLine('a','Joining the AppleTalk network…'):twoPorts()?stLine('g','On port '+LT.port):'')
-        +macList(macsOf(LT.macs,MAC,m=>'Node '+m.node)));
+        +macList(macsOf(LT.macs,MAC,m=>'Node '+m.node),['cable']));
     }
   }
   // EtherTalk: the switch is on while either link is (a board set before
@@ -1564,7 +1662,7 @@ function atDraw(){
       put(c,(t&&t.state==='no socket'?stLine('r','Couldn’t open UDP port 6066 for Basilisk II'):'')
         +(st.includes('no address')?stLine('a','Waiting for a network address')
           :st.includes('acquiring')?stLine('a','Joining the AppleTalk network…'):'')
-        +macList(list));
+        +macList(list,['network','tunnel']));
     }
   }
   // Infinite Mac
@@ -1579,7 +1677,7 @@ function atDraw(){
       put(c,(side.state==='online'?stHTML('g','Connected to '+zoneChip())
         :side.state==='acquiring'?stHTML('a','Joining '+zoneChip()+'…')
         :ET.relay&&ET.relay.last_error?stLine('r','Can’t reach infinitemac.org. Trying again.',ET.relay.last_error)
-        :stLine('a','Connecting to infinitemac.org…'))+macList(list));
+        :stLine('a','Connecting to infinitemac.org…'))+macList(list,['zone']));
     }
   }
   atOn=on; atMacs=macs; shareVal();

@@ -912,7 +912,7 @@ static void init_node(int i)
         ops.reg_output = lw_output;
     }
     lt_cfg_t cfg = { i == ABLE ? "Able" : i == BAKER ? "Baker" : "", "ImageWriter", 0, HINT[i],
-                     (uint32_t)(i + 1), NULL, regs[i] };
+                     (uint32_t)(i + 1), NULL, regs[i], NULL, 0 };
     lt_node_init(&node[i], &cfg, &ops, rt_ms());
     lt_offer_t o = { { 0 }, { 0 } };
     nbp_name(o.obj, i == OFFICE ? "Office" : "Able");

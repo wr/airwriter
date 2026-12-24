@@ -190,7 +190,7 @@ static int reg_next;
 static void link_init(et_link_t *l, int *id, const uint8_t mac[6], uint16_t hnet, uint8_t hnode)
 {
     et_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, {0}, hnet, hnode, 1, LT_IDLE_HOLD_MS, NULL,
-                     reg_room[reg_next++ % 4] };
+                     reg_room[reg_next++ % 4], NULL, 0 };
     memcpy(cfg.mac, mac, 6);
     et_ops_t ops = { id, w_send, w_log, w_begin, w_data, w_room, w_end, w_claimed, NULL, NULL, NULL, NULL,
                      NULL };
@@ -937,7 +937,7 @@ static void test_peer_names(void)
 {
     et_link_t l;
     et_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, {0}, 0xFF23, 77, 1,
-                     LT_IDLE_HOLD_MS, enames, NULL };
+                     LT_IDLE_HOLD_MS, enames, NULL, NULL, 0 };
     memcpy(cfg.mac, MAC_A, 6);
     et_ops_t ops = { &ID_A, w_send, w_log, w_begin, w_data, w_room, w_end, w_claimed, NULL, NULL, NULL, NULL,
                      NULL };
