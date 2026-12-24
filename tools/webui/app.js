@@ -926,6 +926,9 @@ const cpAgo=s=>s<3600?Math.max(1,Math.round(s/60))+' min ago':s<172800?Math.roun
 const cpIcon=c=>'<img class="ic pr'+(c.kind==='basilisk'?' smooth':'')+'" src="'+ICONS[(EMU[c.kind]||[c.kind||'computer'])[0]]+'" alt="">';
 // the small line: what it is, unless that is its name, then how it's connected
 const cpLine=c=>[...new Set([cpLabel(c),cpWhere(c)])].filter(x=>x&&x!==cpName(c)).join(' · ');
+// an empty list's rows, one for each way a computer gets on it. `serial` is the board's word that it
+// takes jobs from a computer on a serial cable (W-1241): no firmware does yet
+const cpHow=(way,how)=>'<div class=row><span class=txt>'+way+'<small>'+how+'</small></span></div>';
 function cpDraw(){
   document.querySelector('.nav [data-go=computers]').classList.toggle('hide',!CP||setup);
   if(!CP) return;
@@ -938,7 +941,8 @@ function cpDraw(){
   const h=rows.length?rows.map(c=>'<button class="row link prow" type=button data-cp='+c.id+'>'+cpIcon(c)+'<span class=txt>'+esc(cpName(c))
       +'<small>'+esc(cpLine(c))+'</small></span>'+(!c.here&&c.ago!==undefined?'<span class="val seen">'+cpAgo(c.ago)+'</span>':'')
       +('here' in c?'<i class="lamp '+(c.here?'g':'')+'"></i>':'')+'<span class=chev aria-hidden=true>›</span></button>').join('')
-    :'<p class=empty>No computers yet. Macs, Apple IIGSs and emulators appear here once they use AppleTalk, such as when you open the Chooser or print.</p>';
+    :cpHow('Connecting via '+(twoPorts()?'LocalTalk':'AppleTalk')+' port','Turn on AppleTalk, then choose a printer in the Chooser, or in Control Panel on an Apple IIGS.')
+      +(CP.serial?cpHow('Connecting via serial port','Print a page. The computer appears after its first job.'):'');
   if($('cp-list')._h!==h){ $('cp-list')._h=h; $('cp-list').innerHTML=h; }
   if(cpSel!==null) cdDraw();
 }

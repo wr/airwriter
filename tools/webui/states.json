@@ -9142,11 +9142,188 @@
    }
   },
   "computers-empty": {
-   "about": "W-1299: no computer heard yet",
+   "about": "W-1299: no computer heard yet, on a board that takes serial jobs too (W-1241), which no firmware does yet",
    "patch": {
     "GET /api/status": {
      "board": "2026.11"
     },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "port": 1,
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600",
+       "port": 2
+      }
+     ],
+     "port_on": 1,
+     "port2_on": 0
+    },
+    "GET /api/lt": {
+     "port": 2
+    },
+    "GET /api/et/settings": {
+     "infinite": true
+    },
+    "GET /api/et": {
+     "zone": {
+      "state": "online",
+      "address": "65280.142"
+     },
+     "relay": {
+      "connected": true
+     }
+    },
+    "GET /api/computers": {
+     "computers": [],
+     "serial": true
+    }
+   }
+  },
+  "computers-none": {
+   "about": "W-1299: no computer heard yet, as the board sends it today",
+   "patch": {
+    "GET /api/status": {
+     "board": "2026.11"
+    },
+    "GET /api/printers": {
+     "printers": [
+      {
+       "id": 1,
+       "name": "ImageWriter II",
+       "where": "port",
+       "kind": "imagewriter",
+       "model": "ImageWriter II",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4552-0001-10bd-a36e2434",
+       "product": "",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/print",
+       "start_page": null,
+       "icon": "icon",
+       "port": 1,
+       "dark": false
+      },
+      {
+       "id": 2,
+       "name": "LaserWriter II NT",
+       "where": "tunnel",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "person",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-99d7-10bda36e2434",
+       "product": "LaserWriter II NT",
+       "dither": "atkinson",
+       "gain": 0,
+       "rp": "ipp/laser",
+       "start_page": true,
+       "icon": "lw2"
+      },
+      {
+       "id": 3,
+       "name": "Office LaserWriter",
+       "where": "cable",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e2434",
+       "product": "LaserWriter Pro 630",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p3",
+       "start_page": null,
+       "icon": "lwpro600",
+       "port": 2
+      }
+     ],
+     "port_on": 1,
+     "port2_on": 0
+    },
+    "GET /api/lt": {
+     "port": 2
+    },
+    "GET /api/et/settings": {
+     "infinite": true
+    },
+    "GET /api/et": {
+     "zone": {
+      "state": "online",
+      "address": "65280.142"
+     },
+     "relay": {
+      "connected": true
+     }
+    },
+    "GET /api/computers": {
+     "computers": []
+    }
+   }
+  },
+  "computers-none-rev-a": {
+   "about": "The same on rev A",
+   "patch": {
+    "GET /api/status": {},
     "GET /api/printers": {
      "printers": [
       {

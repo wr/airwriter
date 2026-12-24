@@ -192,6 +192,9 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
     model and link, and how long ago it was last heard. Rows stay until **Remove Computer…**.
     A green light while a computer still answers waits on whether an idle Mac and IIGS answer at
     all; until then the page never says one is connected.
+  - An empty list has a row for each way in: **Connecting via LocalTalk port** (AppleTalk port on
+    rev A) and **Connecting via serial port**, each with what to do. The serial row shows only
+    when the board sends `"serial":true` beside `computers`, which waits on W-1241.
   - A name or model the computer gave can't be changed. Whatever it didn't give, the person sets
     on its page: a computer on a serial cable (W-1241) gives neither.
   - Printer Sharing's cards have how many computers the list has for each link, as a link to
