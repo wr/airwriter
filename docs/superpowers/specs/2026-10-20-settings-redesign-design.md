@@ -198,14 +198,13 @@ Each was looked at in `tools/webui/preview.py` at desktop and phone width, light
     here, ago, named, known}]}`, and `POST /api/computers` take `{id, name}`, `{id, kind}` and
     `{id, remove:true}`. `/computers` and `/computers/2` still need adding to `webui_paths.h`.
   - The Macs' pictures are Apple's own, as the printers' are: compact (without its smile),
-    all-in-one, desktop, tower and PowerBook, from Apple's system software
-    (`tools/icon/mkicons.py` names each file). The IIe, IIc and IIGS are drawn, since Apple's own
-    don't match: from the front, from photos, with few details and a pale green screen where a Mac's
-    is lavender. The IIe is beige, its monitor and a drive unit as wide stacked on the keyboard
-    wedge. The IIc is the smallest icon, a little monitor held clear of a thin slab. The IIGS has
-    a monitor slightly wider than its tall box, and the box's chin. The unknown computer is drawn
-    too. Basilisk II and Infinite Mac
-    show their own logos.
+    all-in-one, desktop, tower and PowerBook, from Apple's system software (`tools/icon/mkicons.py`
+    names each file). The IIe, IIc and IIGS are drawn, since Apple's own don't match: from the
+    front, from photos, with few details, Apple's shading and a pale green screen where a Mac's is
+    lavender. The IIe is beige, its monitor and a drive unit as wide stacked on the keyboard wedge.
+    The IIc is the smallest icon, a little monitor held clear of a thin slab. The IIGS has a
+    monitor slightly wider than its tall box, and the box's chin. The unknown computer is drawn
+    too. Basilisk II and Infinite Mac show their own logos.
 
 - **2026-12-23, Print Jobs** (SPEC §3.22). A pane of its own under Printers (`/jobs`): the job
   printing, with **Cancel**, then **Recent**, with **Clear** under it. Each row has a plain page

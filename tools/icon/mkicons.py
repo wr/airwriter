@@ -65,10 +65,10 @@ APPLE_PALETTE = dict(STYLEWRITER_PALETTE, **{
 })
 
 # The settings page's computers: the same, the blues of a Mac's screen, the pale green of an
-# Apple II's, and the IIe's beige (its light, face and shade).
+# Apple II's, and the IIe's beige (its light, face and two shades).
 COMPUTER_PALETTE = dict(APPLE_PALETTE, **{
     "Z": (204, 204, 255), "X": (153, 153, 255), "z": (204, 255, 204),
-    "p": (243, 236, 214), "q": (224, 212, 182), "r": (184, 168, 134),
+    "p": (243, 236, 214), "q": (224, 212, 182), "r": (184, 168, 134), "t": (138, 122, 92),
 })
 
 
