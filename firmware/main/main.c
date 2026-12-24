@@ -42,6 +42,7 @@
 #include "pic_prog.h"
 #include "localtalk.h"
 #include "ethertalk.h"
+#include "et_transport.h"
 #include "at_adapter.h"
 #include "lt_node.h"
 #include "laser.h"
@@ -4625,16 +4626,18 @@ static void et_json(void *ctx, char *buf, size_t cap)
     ethertalk_json(buf, cap);
 }
 
-static void et_settings_get(void *ctx, int *tunnel, int *radio, int *infinite, char *zone, size_t cap)
+static void et_settings_get(void *ctx, int *tunnel, int *radio, int *infinite, char *zone, size_t cap,
+                            int *infinite_off)
 {
     (void)ctx;
-    ethertalk_settings(tunnel, radio, infinite, zone, cap);
+    ethertalk_settings(tunnel, radio, infinite, zone, cap, infinite_off);
 }
 
-static int et_settings_set(void *ctx, int tunnel, int radio, int infinite, const char *zone)
+static int et_settings_set(void *ctx, int tunnel, int radio, int infinite, const char *zone, int infinite_off)
 {
     (void)ctx;
-    esp_err_t err = ethertalk_apply(tunnel, radio, infinite, zone);
+    if (infinite_off >= 0 && !et_zone_off_ok(infinite_off)) return -2;
+    esp_err_t err = ethertalk_apply(tunnel, radio, infinite, zone, infinite_off);
     if (err == ESP_ERR_INVALID_ARG) return -1;
     if (err != ESP_OK) ESP_LOGE(TAG, "EtherTalk settings not saved: %s", esp_err_to_name(err));
     offers_apply();                 // W-1088: a way in on or off changes what Macs see
@@ -4840,9 +4843,9 @@ static void offers_apply(void)
         xSemaphoreGive(s_offers_mx);
         return;
     }
-    int tunnel = 0, radio = 0, infinite = 0;
+    int tunnel = 0, radio = 0, infinite = 0, off = 0;
     char zone[40];
-    if (ethertalk_running()) ethertalk_settings(&tunnel, &radio, &infinite, zone, sizeof zone);
+    if (ethertalk_running()) ethertalk_settings(&tunnel, &radio, &infinite, zone, sizeof zone, &off);
     // W-1186: each cable its own: what a Mac on one is offered includes the other's printers.
     for (int k = 0; k < ports_count(); k++) {
         if (!ports_sock(k)->can_lt) continue;

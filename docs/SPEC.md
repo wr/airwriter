@@ -906,6 +906,11 @@ printer (`components/localtalk`):
   `/api/et/settings`; the page makes one up rather than offering a guessable default. The board's MAC there is `B2` and the rest of its station MAC: Infinite Mac's emulators send
   unicast only to `B2…` MACs, their own kind, and drop the rest. It answers
   Infinite Mac's ping frames, and reconnects after 1 s, doubling to 60 s.
+  **Its timeout** turns `zone_on` off once no Mac has been connected there for `et`/`zone_off`
+  minutes: 30, 60 (the default, also for a board set up before there was one), 720, 1440, or 0
+  for never. A Mac that is open but idle counts as connected, since it answers the node's echo
+  checks (3.23), and so does an open print connection. The time starts again when the switch,
+  the zone or the timeout is saved, and at start-up. Untested on a board.
 
 All three EtherTalk links are AppleTalk Phase 2 with no router: an address in the startup range
 (network FF00-FFFE, node 1-253) taken by 10 AARP probes 200 ms apart and kept in NVS for the
@@ -1023,8 +1028,8 @@ quiet or not running), `node`, `on`, `laser` and that network's `macs`; rev A ha
 the LC none; the page's one LocalTalk switch is every port's, and with two rows the LocalTalk
 card draws one per port: its lamp and Port N, then its chip's trouble, Joining, or its Macs), `GET /api/et` (both EtherTalk links, the shared
 printer, internal RAM), `GET`/`POST /api/et/settings`
-(`{"radio":true,"tunnel":true,"infinite":true,"zone":"…"}`; 400 for a zone name outside the rule
-above). The page's EtherTalk card (W-1189) sets `radio` and `tunnel` together under one switch
+(`{"radio":true,"tunnel":true,"infinite":true,"zone":"…","infinite_off":60}`; 400 for a zone name
+or a timeout outside the rules above). The page's EtherTalk card (W-1189) sets `radio` and `tunnel` together under one switch
 and lists both links' Macs; Infinite Mac has a card and switch of its own.
 
 ### 3.14 LaserWriters on AppleTalk (W-1082)

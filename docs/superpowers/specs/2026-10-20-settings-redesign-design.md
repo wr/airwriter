@@ -61,7 +61,10 @@ Wells's layout, from macOS's Wi-Fi network row:
 - AppleTalk Port: mini-DIN 8 icon. Networked Macs (not "Ethernet": AirWriter has none):
   Ethernet socket icon. Basilisk II: its own icon. Infinite Mac: its rainbow infinity.
 - Basilisk II and Infinite Mac have Set Up… sheets with the steps. Infinite Mac's sheet holds
-  the zone name (Copy, Open Infinite Mac, New Name).
+  the zone name (New Name, Copy), the timeout (30 minutes, 1 hour, 12 hours, 24 hours, No
+  timeout; SPEC §3.13), a line on installing the printer's driver, and **Enable and Open Infinite
+  Mac**, which saves the sheet, turns the switch on and opens the zone in a new tab (**Open
+  Infinite Mac** once it is on).
 - Infinite Mac is off until someone turns it on. Its zone name is made up (adjective, noun,
   four digits) until someone types their own: anyone who opens Infinite Mac with the name can
   print, and Infinite Mac lists no zones, so the name is the only lock. Infinite Mac itself has

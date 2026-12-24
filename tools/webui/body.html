@@ -212,7 +212,6 @@
           <div class=ctls><button class=btn type=button data-dlg=d-inf>Set Up…</button><label class=sw><input type=checkbox role=switch data-way=zone aria-label="Infinite Mac"><span></span></label></div></div>
         <div class=body></div>
       </div>
-      <p class=foot id=oldmacs></p>
       <p class=foot id=tt-credit><span id=tt-what>The AppleTalk Port</span> runs on <a href="https://github.com/lampmerchant/tashtalk" target=_blank rel=noopener>TashTalk</a>, made by <a href="https://ko-fi.com/tashtari" target=_blank rel=noopener>Tashtari</a>. Thank you!</p>
       <p class=say id=sh-say></p>
     </section>
@@ -371,10 +370,12 @@
 <dialog id=d-inf><div class=dlg>
   <b>Set up Infinite Mac</b>
   <p>Macs in Infinite Mac share AppleTalk in a zone you name.</p>
-  <div class=box><div class=row><input class="fld mono" id=zone autocomplete=off autocapitalize=off spellcheck=false maxlength=32 aria-label="Zone name"><button class=btn type=button id=copyzone>Copy</button></div></div>
+  <div class=box><div class="row zn"><input class="fld mono" id=zone autocomplete=off autocapitalize=off spellcheck=false maxlength=32 aria-label="Zone name"><button class=btn type=button id=newzone>New Name</button><button class=btn type=button id=copyzone>Copy</button></div>
+    <div class=row><span class=txt>Timeout<small>Switches off when no computers are connected</small></span><select class=pop id=zoneoff aria-label=Timeout><option value=30>30 minutes<option value=60>1 hour<option value=720>12 hours<option value=1440>24 hours<option value=0>No timeout</select></div></div>
   <p>Anyone who opens Infinite Mac with this zone name can print here. To use a zone you already have, type its name.</p>
+  <p>You’ll likely need to install your printer’s driver on the Mac in Infinite Mac. <a href="https://github.com/wr/airwriter/wiki/Vintage-Macs-(LocalTalk)#what-you-need" target=_blank rel=noopener>Learn&nbsp;More…</a></p>
   <p class=say id=zone-say></p>
-  <div class=btnrow><button class=btn type=button id=newzone>New Name</button><a class=btn id=imopen target=_blank rel=noopener>Open Infinite Mac</a><button class="btn primary" type=button id=zonedone>Done</button></div>
+  <div class=btnrow><button class=btn type=button id=zonedone>Done</button><a class="btn primary" id=imopen target=_blank rel=noopener>Enable and Open Infinite Mac</a></div>
 </div></dialog>
 
 <dialog id=d-net><div class=dlg>

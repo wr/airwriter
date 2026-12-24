@@ -526,7 +526,7 @@ or Color SW 1500 driver (for the original, II, 1200 or 1500), and the StyleWrite
 under the name AirWriter gives it, on LocalTalk and on every EtherTalk connection that is on.
 It prints with Apple's driver, at the speed AirPrint does. While the board prints anything
 else the Mac's driver waits and asks again. Renaming the printer from the Mac renames it
-everywhere. The settings page's "In the Chooser on vintage Macs" line lists it with the others.
+everywhere.
 
 ### Approaches
 

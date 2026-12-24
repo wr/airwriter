@@ -53,6 +53,13 @@ void   et_zone_mac(const uint8_t base[ETH_ALEN], uint8_t mac[ETH_ALEN]);
 // 1 for 1 to ET_ZONE_MAX of A-Z a-z 0-9 - _ . (what goes into the relay's
 // URL as it is), else 0.
 int    et_zone_name_ok(const char *zone);
+// The relay's timeout: it switches off once no Mac has been connected in the zone for this many
+// minutes. 1 for one the settings page offers (30, 60, 720, 1440, or 0 for never), else 0.
+#define ET_ZONE_OFF_DEFAULT 60
+int    et_zone_off_ok(int minutes);
+// Whether that time is up: used_at is when a Mac was last heard, or when the relay was switched
+// on or its settings saved, whichever came last.
+int    et_zone_timed_out(uint64_t used_at, uint64_t now, int minutes);
 // The JSON for init and send, NUL-terminated; its length, or 0 when it does
 // not fit cap.
 size_t et_zone_init_json(char *out, size_t cap, const uint8_t mac[ETH_ALEN]);

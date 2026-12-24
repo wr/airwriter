@@ -42,8 +42,10 @@ typedef struct {
     // relay) and Infinite Mac's zone name.
     // set takes -1 and NULL to keep each, and returns 0, or nonzero for a zone
     // name it will not take. NULL answers 404.
-    void  (*et_settings_get)(void *ctx, int *tunnel, int *radio, int *infinite, char *zone, size_t cap);
-    int   (*et_settings_set)(void *ctx, int tunnel, int radio, int infinite, const char *zone);
+    void  (*et_settings_get)(void *ctx, int *tunnel, int *radio, int *infinite, char *zone, size_t cap,
+                              int *infinite_off);
+    int   (*et_settings_set)(void *ctx, int tunnel, int radio, int infinite, const char *zone,
+                              int infinite_off);
 
     // W-1082: GET /api/laser, the LaserWriters heard and the printers the list
     // has on AppleTalk. NULL answers 404.

@@ -136,7 +136,8 @@
    "radio": true,
    "tunnel": true,
    "infinite": false,
-   "zone": "quiet-otter-4821"
+   "zone": "quiet-otter-4821",
+   "infinite_off": 60
   },
   "GET /api/update": {
    "version": "v0.2.0-31-g4a93f60",
@@ -205,7 +206,8 @@
    "radio": true,
    "tunnel": true,
    "infinite": false,
-   "zone": "quiet-otter-4821"
+   "zone": "quiet-otter-4821",
+   "infinite_off": 60
   },
   "GET /api/laser": {
    "heard": [
@@ -1015,7 +1017,8 @@
      "radio": true,
      "tunnel": true,
      "infinite": true,
-     "zone": "quiet-otter-4821"
+     "zone": "quiet-otter-4821",
+     "infinite_off": 60
     }
    }
   },

@@ -39,6 +39,7 @@ static const char *TAG = "et";
 #define WS_MSG_MAX      4096           // one relay message: a 621-byte frame is ~2.5 KB of JSON
 #define BACKOFF_MIN_MS  1000
 #define BACKOFF_MAX_MS  60000
+#define ZONE_IDLE_CHECK_MS 10000       // how often the relay's timeout is looked at
 #define STEADY_MS       60000          // a connection this long resets the backoff
 #define ET_JSON_PEERS   6              // peers per link in /api/et: 3 full links, named,
                                        // and an ordinary log come to ~4.3 KB of its 4.5
@@ -113,6 +114,8 @@ static int tun_wanted(void)   { return s_tunnel_on || s_laser_tun; }
 static int radio_wanted(void) { return s_radio_on || s_laser_radio; }
 static char       s_zone_name[ET_ZONE_MAX + 1];
 static int        s_zone_on;               // the relay runs when on and named
+static int        s_zone_off = ET_ZONE_OFF_DEFAULT;   // minutes with no Mac before it goes off
+static uint64_t   s_zone_used;             // when a Mac was last there, or its settings saved
 static int        s_want_tunnel = -1;      // -1: nothing to do
 static int        s_want_radio = -1;
 static int        s_want_zone;
@@ -693,6 +696,42 @@ static void apply_pending(void)
     }
 }
 
+// The relay's timeout: with no Mac connected in the zone for s_zone_off minutes, its switch goes
+// off, as a person would turn it off. A Mac that is open but idle still answers the node's checks
+// (LT_CHECK_MS), so it keeps the relay on. Counted from start-up after a restart.
+static void zone_timeout(uint64_t now)
+{
+    static uint64_t next;
+    if (now < next) return;
+    next = now + ZONE_IDLE_CHECK_MS;
+    int off = 0, minutes;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    minutes = s_zone_off;
+    if (s_zone_on) {
+        et_peer_t p;
+        if (s_zone.link.node.pap.open) s_zone_used = now;
+        else if (et_link_peers(&s_zone.link, now, LT_SEEN_MS, &p, 1)) {
+            uint64_t at = now - (uint64_t)p.ago_s * 1000;
+            if (at > s_zone_used) s_zone_used = at;
+        }
+        if (et_zone_timed_out(s_zone_used, now, minutes)) {
+            s_zone_on = 0;
+            s_want_zone = 1;
+            off = 1;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    if (!off) return;
+    char l[LINE_LEN];
+    snprintf(l, sizeof l, "no Macs for %d minutes; switching off", minutes);
+    note("zone", l);
+    nvs_handle_t h;
+    if (nvs_open("et", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "zone_on", 0);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 static void et_task(void *arg)
 {
     (void)arg;
@@ -700,6 +739,7 @@ static void et_task(void *arg)
     zframe_t *z = &s_mem->task_z;
     char *json = s_mem->task_json;
     for (;;) {
+        zone_timeout(now_ms());
         apply_pending();
 
         // The tunnel: up to 20 ms for a datagram.
@@ -779,8 +819,10 @@ static void et_task(void *arg)
 
 // ------------------------------------------------------------- settings
 
-static void load_settings(int *tunnel, int *radio, int *infinite, char *zone, size_t cap)
+static void load_settings(int *tunnel, int *radio, int *infinite, char *zone, size_t cap,
+                          int *infinite_off)
 {
+    *infinite_off = ET_ZONE_OFF_DEFAULT;
     *tunnel = 1;
     *radio = 1;
     *infinite = 0;
@@ -795,12 +837,15 @@ static void load_settings(int *tunnel, int *radio, int *infinite, char *zone, si
     // Infinite Mac's switch: off until someone turns it on (W-1079), since a
     // zone is reachable by anyone on the internet who knows its name.
     if (nvs_get_u8(h, "zone_on", &t) == ESP_OK) *infinite = t != 0;
+    uint16_t m;
+    if (nvs_get_u16(h, "zone_off", &m) == ESP_OK && et_zone_off_ok(m)) *infinite_off = m;
     nvs_close(h);
 }
 
-esp_err_t ethertalk_apply(int tunnel, int radio, int infinite, const char *zone)
+esp_err_t ethertalk_apply(int tunnel, int radio, int infinite, const char *zone, int infinite_off)
 {
     if (zone && zone[0] && !et_zone_name_ok(zone)) return ESP_ERR_INVALID_ARG;
+    if (infinite_off >= 0 && !et_zone_off_ok(infinite_off)) return ESP_ERR_INVALID_ARG;
     nvs_handle_t h;
     esp_err_t err = nvs_open("et", NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
@@ -808,6 +853,7 @@ esp_err_t ethertalk_apply(int tunnel, int radio, int infinite, const char *zone)
     if (radio >= 0) nvs_set_u8(h, "radio", radio ? 1 : 0);
     if (infinite >= 0) nvs_set_u8(h, "zone_on", infinite ? 1 : 0);
     if (zone) nvs_set_str(h, "zone", zone);
+    if (infinite_off >= 0) nvs_set_u16(h, "zone_off", (uint16_t)infinite_off);
     err = nvs_commit(h);
     nvs_close(h);
     if (!s_running) return err;
@@ -834,6 +880,8 @@ esp_err_t ethertalk_apply(int tunnel, int radio, int infinite, const char *zone)
         s_zone_on = infinite != 0;
         s_want_zone = 1;
     }
+    if (infinite_off >= 0) s_zone_off = infinite_off;
+    if (zone || infinite >= 0 || infinite_off >= 0) s_zone_used = now_ms();   // counted afresh
     xSemaphoreGive(s_lock);
     return err;
 }
@@ -929,16 +977,18 @@ int ethertalk_locked(void (*fn)(void *arg), void *arg)
     return 0;
 }
 
-void ethertalk_settings(int *tunnel, int *radio, int *infinite, char *zone, size_t cap)
+void ethertalk_settings(int *tunnel, int *radio, int *infinite, char *zone, size_t cap,
+                        int *infinite_off)
 {
     if (!s_running) {
-        load_settings(tunnel, radio, infinite, zone, cap);
+        load_settings(tunnel, radio, infinite, zone, cap, infinite_off);
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     *tunnel = s_tunnel_on;
     *radio = s_radio_on;
     *infinite = s_zone_on;
+    *infinite_off = s_zone_off;
     snprintf(zone, cap, "%s", s_zone_name);
     xSemaphoreGive(s_lock);
 }
@@ -960,8 +1010,9 @@ esp_err_t ethertalk_start(const ethertalk_cfg_t *cfg)
     strncpy(s_type, cfg->type, sizeof s_type - 1);
     s_on_event = cfg->on_event;
     int radio_on = 1;
-    load_settings(&s_tunnel_on, &radio_on, &s_zone_on, s_zone_name, sizeof s_zone_name);
+    load_settings(&s_tunnel_on, &radio_on, &s_zone_on, s_zone_name, sizeof s_zone_name, &s_zone_off);
     s_radio_on = radio_on;
+    s_zone_used = now_ms();
 
     // Field by field: a compound literal would put two links (~7 KB) on this stack.
     s_tun.owner = (at_owner_t){ AT_LINK_TUNNEL, side_abort, tun_note, &s_tun };

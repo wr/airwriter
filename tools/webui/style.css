@@ -331,6 +331,9 @@ dialog::backdrop{background:var(--scrim)}
 .dlg>b{font-size:var(--t-head);font-weight:600}
 .dlg p{margin:0;color:var(--fg2)}
 .dlg .box{box-shadow:0 0 0 1px var(--line)}
+/* the zone name, on a line of its own where its two buttons would cut it short */
+.zn{flex-wrap:wrap}
+.zn .fld{flex:1 1 170px}
 .nets{max-height:260px;overflow-y:auto}
 .nets .none{color:var(--fg2)}
 /* Add a Printer…: one height whatever the search leaves, so nothing under it moves */
