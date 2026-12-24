@@ -78,6 +78,35 @@ static void test_cable(void)
     CHECK_EQ_INT(L.n, 2);
 }
 
+// Board 1, 2026-12-24: a Mac heard at 83, then at 69, where it gave its name. One row.
+static void test_restart_node(void)
+{
+    fresh();
+    hear1(CP_CABLE, 0, item(83, "", 0), 1000);
+    cp_item_t two[2] = { item(69, "", 0), item(83, "", 36) };
+    cp_hear(&L, CP_CABLE, 0, two, 2, 1036);
+    CHECK_EQ_INT(L.n, 2);
+    for (uint32_t t = 1040; t < 1600; t++) {            // the link lists 83 for 10 minutes
+        two[0] = item(69, "SE/30", t % 30);
+        two[1].ago_s = t - 1000;
+        cp_hear(&L, CP_CABLE, 0, two, 2, t);
+        CHECK_EQ_INT(L.n, 1);
+    }
+    CHECK_EQ_INT(L.r[0].key[0], 69);
+    two[1].ago_s = 0;                                   // 83 speaks after all: another computer
+    cp_hear(&L, CP_CABLE, 0, two, 2, 1600);
+    cp_hear(&L, CP_CABLE, 0, two, 2, 1601);
+    CHECK_EQ_INT(L.n, 2);
+    // One a person has set something on stays, and so does one that was quiet long before.
+    fresh();
+    hear1(CP_CABLE, 0, item(83, "", 0), 1000);
+    CHECK(!post("{\"id\":1,\"kind\":\"lisa\"}", 1000));
+    hear1(CP_CABLE, 0, item(69, "SE/30", 0), 1036);
+    hear1(CP_CABLE, 0, item(40, "", 0), 1100);
+    hear1(CP_CABLE, 0, item(41, "LC", 0), 1400);
+    CHECK_EQ_INT(L.n, 4);
+}
+
 static void test_ports(void)
 {
     fresh();
@@ -226,6 +255,7 @@ int main(void)
 {
     test_json();
     test_cable();
+    test_restart_node();
     test_ports();
     test_ethertalk();
     test_post();

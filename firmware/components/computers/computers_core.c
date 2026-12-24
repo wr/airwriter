@@ -137,7 +137,9 @@ static int make(cp_list_t *l, uint32_t now_s)
 static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_t *it, uint32_t at_s)
 {
     cp_rec_t *r = &l->r[i];
-    if (r->heard && (r->port != port || memcmp(r->key, it->key, CP_KEY))) {
+    int moved = r->port != port || memcmp(r->key, it->key, CP_KEY);
+    if (!r->heard || moved) r->since_s = at_s;
+    if (r->heard && moved) {
         r->moved = 1;
         r->was_port = r->port;
         memcpy(r->was, r->key, CP_KEY);
@@ -183,6 +185,40 @@ static void fold(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, 
     l->dirty |= CP_DIRTY_HEARD;
 }
 
+static void forget(cp_list_t *l, int i, uint32_t now_s)
+{
+    const cp_rec_t *r = &l->r[i];
+    if (r->heard) {
+        if (l->n_gone == CP_GONE_MAX)
+            memmove(&l->gone[0], &l->gone[1], (size_t)--l->n_gone * sizeof l->gone[0]);
+        l->gone[l->n_gone].where = r->where;
+        l->gone[l->n_gone].port = r->port;
+        memcpy(l->gone[l->n_gone].key, r->key, CP_KEY);
+        l->gone[l->n_gone++].at_s = now_s;
+    }
+    drop(l, i);
+}
+
+// A Mac starting up can take one node, go quiet and come back at another before it gives its
+// name (board 1, 2026-12-24: 83, then 69). The first left a row nobody will speak for again: it
+// goes, unless a person set something on it. Were it another computer, its next word lists it.
+static void tidy(cp_list_t *l, uint32_t now_s)
+{
+    for (int i = l->n - 1; i >= 0; i--) {
+        const cp_rec_t *y = &l->r[i];
+        if (y->where != CP_CABLE || y->flags || !y->heard) continue;
+        for (int k = 0; k < l->n; k++) {
+            const cp_rec_t *r = &l->r[k];
+            if (r->where != CP_CABLE || r->port != y->port || !(r->flags & CP_NAMED) || !r->heard) continue;
+            uint32_t gap = r->since_s - y->heard_s;     // huge if it spoke since
+            if (!gap || gap > CP_ABOUT_S) continue;
+            forget(l, i, now_s);
+            l->dirty |= CP_DIRTY_HEARD;
+            break;
+        }
+    }
+}
+
 void cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int n, uint32_t now_s)
 {
     for (int i = 0; i < l->n; i++) l->r[i].taken = 0;
@@ -206,6 +242,7 @@ void cp_hear(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, int 
             if (pass == 0) fold(l, where, port, &it[k], id);
         }
     }
+    if (where == CP_CABLE) tidy(l, now_s);
 }
 
 // ------------------------------------------------------------- the page
@@ -319,15 +356,7 @@ int cp_post(cp_list_t *l, const char *body, uint32_t now_s, char *err, size_t ca
     cp_rec_t *r = &l->r[i];
 
     if ((p = json_at(body, "remove")) && !strncmp(p, "true", 4)) {
-        if (r->heard) {
-            if (l->n_gone == CP_GONE_MAX)
-                memmove(&l->gone[0], &l->gone[1], (size_t)--l->n_gone * sizeof l->gone[0]);
-            l->gone[l->n_gone].where = r->where;
-            l->gone[l->n_gone].port = r->port;
-            memcpy(l->gone[l->n_gone].key, r->key, CP_KEY);
-            l->gone[l->n_gone++].at_s = now_s;
-        }
-        drop(l, i);
+        forget(l, i, now_s);
         l->dirty |= CP_DIRTY_PERSON;
         return 0;
     }

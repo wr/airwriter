@@ -2902,14 +2902,16 @@ mutex and in NVS (namespace `computers`).
 - **It only listens.** Once a second the main task reads what each link has heard in the last 10
   minutes (`at_macs.h`: the cables, EtherTalk over Wi-Fi, Basilisk II's tunnel, Infinite Mac's
   relay). Nothing new is sent to a computer. So the list says when a computer was last heard, and
-  never that it is there now: whether an idle Mac or IIGS answers a call is untested.
+  never that it is there now. A Mac quiet for 4 minutes answered three AppleTalk echoes of
+  three, in 6 to 7 ms (board 1, 2026-12-24); whether a IIGS does is untested.
 - **What it knows.** The name is the Macintosh name the links already ask for (§3.13). The link
   names an emulator. An Apple IIGS is known by looking for the type `Apple IIgs`, seen once on
   board 1 (2026-12-21). A Mac never gives its model, so the person picks one, and names a
   computer that gave no name. What a computer or its link gave can't be changed.
 - **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
   since a Mac may come back at another node or on the other port, then the address. A computer
-  heard before it gives its name has a row that joins its own once it does. Two of one name that
+  heard before it gives its name has a row that joins its own once it does; so does one a Mac
+  leaves at another node as it starts up. Two of one name that
   are both talking have a row each. One with no name is known only by its node, so another
   nameless computer that takes the node takes the row. Infinite Mac makes up an address each
   time it starts, so its Macs with no name share rows.
@@ -2927,8 +2929,9 @@ mutex and in NVS (namespace `computers`).
 `{"id":N}` with `"name"`, `"kind"` or `"remove":true`, and answers 400 with a sentence for the page.
 
 Not built: the light for a computer that still answers, asking a computer for everything it has
-registered, and a computer on a serial socket (W-1241). **Host-tested only**: nothing has run on a
-board.
+registered, and a computer on a serial socket (W-1241). **Checked** on board 1, 2026-12-24:
+a Mac on LocalTalk is listed with its name. Its earlier node left a second row, which is fixed since
+and host-tested only, as is the rest.
 
 ---
 

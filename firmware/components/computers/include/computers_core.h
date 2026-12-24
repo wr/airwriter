@@ -48,6 +48,7 @@ typedef struct {
     char     addr[CP_ADDR_MAX];
     uint8_t  heard, taken;          // taken: matched in this cp_hear
     uint32_t heard_s;               // uptime
+    uint32_t since_s;               // when it was first heard at this address
     // Where it was before key and port, and when it moved: its link lists it there a while yet.
     uint8_t  moved, was_port, was[CP_KEY];
     uint32_t moved_s;
