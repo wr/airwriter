@@ -912,8 +912,9 @@ printer (`components/localtalk`):
   starts again only when Infinite Mac is switched on or a different timeout is picked. A restart
   carries it on: the minutes so far are in `et`/`zone_ran`, saved every 5, so each restart can add
   up to 5. A job printing from the zone when the time is up gets 10 minutes to finish.
-  **Untested on a board**; the build tested on board 1 on 2026-12-24 counted from the last Mac
-  connected instead.
+  **Checked** on board 1, 2026-12-24, at 30 minutes: with a software Mac connected, a save and a
+  restart partway, it went off 32 min 13 s after it was switched on. A job still printing when
+  the time is up is untested on a board.
 
 All three EtherTalk links are AppleTalk Phase 2 with no router: an address in the startup range
 (network FF00-FFFE, node 1-253) taken by 10 AARP probes 200 ms apart and kept in NVS for the
