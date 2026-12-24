@@ -113,7 +113,7 @@ static void name_reply(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t no
 static void name_registering(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t now);
 static void printer_note(lt_node_t *n, const ddp_t *d, const lt_addr_t *a);
 static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q);
-static void model_names(lt_node_t *n, const ddp_t *d);
+static void model_names(lt_node_t *n, const ddp_t *d, uint64_t now);
 static void mac_said(lt_node_t *n, const ddp_t *d, uint64_t now);
 static void check_answered(lt_node_t *n, const ddp_t *d);
 static lt_about_t about(const lt_node_t *n, int i, uint64_t now);
@@ -122,7 +122,7 @@ static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a);
 static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
 {
     nbp_t q;
-    if (d->dst.sock == LT_SOCK_MACS) { model_names(n, d); return; }
+    if (d->dst.sock == LT_SOCK_MACS) { model_names(n, d, now); return; }
     if (d->dst.sock != SOCK_NIS || nbp_parse(d->data, d->len, &q)) return;
     if (q.fn == NBP_LKUP_REPLY) {
         uint8_t ws[NBP_NAME_MAX + 1];
@@ -1012,11 +1012,34 @@ static void calls_tick(lt_node_t *n, uint64_t now)
     lt_node_lookup(n, LT_NAME_TYPE, now);
 }
 
-// Ask one Mac that has a name what it registers.
+// Ask a Mac's Responder what it is.
+static void model_ask(lt_node_t *n, int i, uint64_t now)
+{
+    static const uint8_t ask[4] = { 0, 0, 0, 1 };
+    lt_macs_t *m = n->macs;
+    lt_route_t to = { { n->seen[i].net, n->seen[i].node, m->s[i].sock }, n->seen[i].node,
+                      n->link == LT_LINK_ELAP };
+    m->s[i].sends++;
+    m->s[i].again = now + LT_MODEL_AGAIN_MS;
+    send_atp(n, &to, LT_SOCK_MACS, ATP_TREQ, 0x01, m->s[i].tid, ask, NULL, 0);
+}
+
+// Ask one Mac that has a name what it registers, or its Responder again.
 static void models_tick(lt_node_t *n, uint64_t now)
 {
     lt_macs_t *m = n->macs;
-    if (!m || !m->real || now - m->sent < LT_NAME_GAP_MS) return;
+    if (!m || !m->real) return;
+    for (int i = 0; i < LT_SEEN_SLOTS; i++) {
+        if (!m->s[i].sends || now < m->s[i].again) continue;
+        if (m->s[i].sends < LT_MODEL_SENDS && seen_live(n, i, now)) {
+            model_ask(n, i, now);
+            return;
+        }
+        m->s[i].sends = 0;
+        say(n, "node %u did not give its model (socket %u, ask %u of %u)", n->seen[i].node,
+            m->s[i].sock, m->s[i].tries, LT_MODEL_TRIES);
+    }
+    if (now - m->sent < LT_NAME_GAP_MS) return;
     for (int i = 0; i < LT_SEEN_SLOTS; i++) {
         if (!seen_name(n, i) || !seen_live(n, i, now) || m->s[i].model ||
             m->s[i].tries >= LT_MODEL_TRIES || now < m->s[i].at)
@@ -1050,7 +1073,7 @@ static int model_type(const uint8_t *t)
 }
 
 // What a Mac registers: its Responder's socket is asked for the model.
-static void model_names(lt_node_t *n, const ddp_t *d)
+static void model_names(lt_node_t *n, const ddp_t *d, uint64_t now)
 {
     lt_macs_t *m = n->macs;
     int i = m ? seen_find(n, d->src.net, d->src.node) : -1;
@@ -1060,12 +1083,13 @@ static void model_names(lt_node_t *n, const ddp_t *d)
     nbp_tuple_t t;
     for (int k = d->data[0] & 0x0F; k > 0 && (p = nbp_tuple(p, end, &t)); k--) {
         if (t.addr.node != d->src.node || !model_type(t.type)) continue;
-        static const uint8_t ask[4] = { 0, 0, 0, 1 };
-        lt_route_t to = { { d->src.net, d->src.node, t.addr.sock }, d->llap_src, d->is_long };
         m->s[i].tid = next_tid(n);
-        send_atp(n, &to, LT_SOCK_MACS, ATP_TREQ, 0x01, m->s[i].tid, ask, NULL, 0);
+        m->s[i].sock = t.addr.sock;
+        m->s[i].sends = 0;
+        model_ask(n, i, now);
         return;
     }
+    say(n, "node %u registers no model (%u names)", d->src.node, d->data[0] & 0x0F);
 }
 
 static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a)
@@ -1075,6 +1099,7 @@ static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a)
     if (i < 0 || m->s[i].model || !m->s[i].tid || a->tid != m->s[i].tid || a->user[0] != 1 || a->len < 4) return;
     int first = a->user[2] == 0x00 && a->user[3] == 0x10;    // Responder 1.0
     if (a->data[3] < 2) return;
+    m->s[i].sends = 0;
     m->s[i].rom = a->data[2];
     m->s[i].model = (uint8_t)(a->data[3] - !first);
     say(n, "node %u gave its model: ROM %02X, machine %u (Responder %02X%02X)", d->src.node,
@@ -1152,7 +1177,8 @@ static void name_reply(lt_node_t *n, const ddp_t *d, const nbp_t *q, uint64_t no
     if (!memcmp(n->names[i], q->t.obj, 1 + (size_t)q->t.obj[0])) return;
     memcpy(n->names[i], q->t.obj, 1 + (size_t)q->t.obj[0]);
     if (n->macs) {                                 // a new name: perhaps another Mac
-        n->macs->s[i].rom = n->macs->s[i].model = n->macs->s[i].tries = 0;
+        n->macs->s[i].rom = n->macs->s[i].model = n->macs->s[i].tries = n->macs->s[i].sends = 0;
+        n->macs->s[i].tid = 0;
         n->macs->s[i].at = now + LT_MODEL_DELAY_MS;
     }
     if (n->link == LT_LINK_ELAP) say(n, "%u.%u gave its name", net, node);
