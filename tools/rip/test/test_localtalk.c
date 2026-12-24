@@ -1975,6 +1975,63 @@ static void test_model_none(void)
     CHECK_EQ_INT(asks, LT_MODEL_TRIES);
 }
 
+// A request or its answer may be lost on the way: it goes again under the same id, a second
+// apart, LT_MODEL_SENDS times, and the answer to a later one counts. Then it is left until the
+// next ask, and one that answers never is asked no more after the last.
+static void test_model_lost(void)
+{
+    static lt_macs_t mdl;
+    for (int answer = 0; answer < 2; answer++) {
+        lt_node_t n;
+        uint8_t f[LLAP_MAX];
+        uint64_t t = online_named(&n, 150);
+        macs_on(&n, &mdl, 1);
+        mdl.calls = LT_CALLS;
+        const uint8_t rts[] = { 150, 83, LLAP_RTS };
+        lt_node_rx(&n, rts, sizeof rts, t);
+        t = mac_named_from(&n, t, t + 60000, 0) + 20;
+        reset_fake();
+        int asks = 0, sends = 0, done = 0;
+        uint16_t tid = 0;
+        uint64_t last = 0;
+        for (uint64_t s = t; s < t + 1500000; s += 100) {
+            if (!((s - t) % 60000)) lt_node_rx(&n, rts, sizeof rts, s);
+            lt_node_tick(&n, s);
+            if (nsent > MAXSENT / 2) { reset_fake(); done = 0; }
+            for (; done < nsent; done++) {
+                ddp_t d;
+                atp_t a;
+                if (is_name_ask(done, 83, 150)) {
+                    size_t fl = name_reply(f, 83, 150, "Workstation", SE30);
+                    lt_node_rx(&n, f, fl, s);
+                } else if (ddp_parse(sent[done], sent_len[done], &d) || d.src.sock != LT_SOCK_MACS) {
+                    continue;
+                } else if (d.type == DDP_NBP) {
+                    asks++;
+                    size_t fl = model_reply(f, d.data[1], "Macintosh SE/30");
+                    lt_node_rx(&n, f, fl, s);
+                } else if (d.type == DDP_ATP && !atp_parse(d.data, d.len, &a)) {
+                    CHECK(d.dst.node == 83 && d.dst.sock == 252 && a.user[3] == 1);
+                    if (sends++ % LT_MODEL_SENDS) {
+                        CHECK_EQ_INT(a.tid, tid);
+                        CHECK_EQ_INT(s - last, LT_MODEL_AGAIN_MS);
+                    }
+                    tid = a.tid;
+                    last = s;
+                    if (answer && sends == LT_MODEL_SENDS) {
+                        static const uint8_t ver[2] = { 2, 4 };
+                        size_t fl = responder(f, tid, ver, 0x7C, 10);
+                        lt_node_rx(&n, f, fl, s);
+                    }
+                }
+            }
+        }
+        CHECK_EQ_INT(asks, answer ? 1 : LT_MODEL_TRIES);
+        CHECK_EQ_INT(sends, answer ? LT_MODEL_SENDS : LT_MODEL_TRIES * LT_MODEL_SENDS);
+        CHECK_EQ_INT(lt_node_about(&n, 0, 83, t + 1500000).model, answer ? 9 : 0);
+    }
+}
+
 // W-1299: one that goes quiet is checked, and an answer resets the clock.
 static size_t echo_reply(uint8_t *f, uint8_t from)
 {
@@ -2740,6 +2797,7 @@ int main(void)
     test_name_paced();
     test_model();
     test_model_none();
+    test_model_lost();
     test_checks();
     test_calls();
     test_macs_again();

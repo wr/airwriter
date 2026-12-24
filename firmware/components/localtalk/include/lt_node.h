@@ -223,11 +223,15 @@ typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs
 // version (2), the ROM version (1), then the model: Gestalt's machine type in version 1.0
 // (00 10), one more than it since. A Mac that has given its name is asked for =:=@*, straight to
 // its NIS, then that socket: LT_MODEL_DELAY_MS after the name, then after LT_MODEL_RETRY_MS,
-// four times that, and so on, LT_MODEL_TRIES in all, and never again once it has answered.
+// four times that, and so on, LT_MODEL_TRIES in all, and never again once it has answered. Each
+// time the request itself is sent up to LT_MODEL_SENDS times, LT_MODEL_AGAIN_MS apart, under one
+// id, as any ATP requester does: nothing else recovers a request or an answer the link loses.
 #define LT_SOCK_MACS     0x8B
 #define LT_MODEL_DELAY_MS 1000
 #define LT_MODEL_RETRY_MS 20000
 #define LT_MODEL_TRIES    4
+#define LT_MODEL_SENDS    4
+#define LT_MODEL_AGAIN_MS 1000
 // Whether it is still there (W-1299): one quiet for LT_CHECK_MS is sent an AEP echo, printers
 // aside, again LT_CHECK_RETRY_MS later while unanswered, and after LT_CHECK_TRIES every
 // LT_CHECK_LOST_MS. An SE/30 answers when idle; whether an Apple IIGS does is untested.
@@ -246,6 +250,8 @@ struct lt_macs {
         uint64_t first, said;  // when it was first heard, and last said something unasked
         uint16_t tid;          // its model asks' own ids: two Macs may be asked at once
         uint8_t  id, tries, rom, model, misses, answers, called;
+        uint8_t  sock, sends;  // its Responder's socket, and how often this request has gone
+        uint64_t again;        // when it goes again
     } s[LT_SEEN_SLOTS];
     uint64_t sent, called;     // the last model ask, and the last call
     uint64_t online;

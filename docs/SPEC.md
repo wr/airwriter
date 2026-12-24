@@ -2923,7 +2923,9 @@ mutex and in NVS (namespace `computers`).
   version and Gestalt machine type (`lt_node.h` has the packets, which Apple never documented:
   they are the 68kMLA's reading). A Mac on LocalTalk or EtherTalk over Wi-Fi that has given its
   name is asked what it registers, then its Responder what it is, up to four times and never again
-  once it answers. `cp_mac_kind` turns that into the shape of its case, and leaves the model for
+  once it answers. Each time, a request with no answer goes again a second later, four sends in
+  all: an SE/30 on EtherTalk over Wi-Fi gave its name and not its model when each was sent once
+  (board 1, 2026-12-24). `cp_mac_kind` turns that into the shape of its case, and leaves the model for
   the person where the number doesn't settle it, as for the Power Mac 7200, 7500 and 8500 and
   every G3 and later. A person may pick another, which then stays. **Checked** on board 1, 2026-12-23: an
   SE/30 on LocalTalk gave machine 9 (ROM 7C, Responder 2.0.4) and is a compact Mac.
