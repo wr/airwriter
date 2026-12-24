@@ -2025,12 +2025,13 @@ static void test_checks(void)
     lt_node_seen(&n, t + 380000, LT_SEEN_MS, s, 2);
     CHECK(s[0].about.answers && !s[0].about.mute && s[0].ago_s == 0);
     CHECK_EQ_INT(s[0].about.said_s, 380 + 1200);          // it answered a check, and no more
+    mdl.s[0].called = 0;
     uint64_t w = t + 380000 + LT_SEEN_MS + 200000;        // off for longer than the list looks back
     for (uint64_t u = t + 380000; u < w; u += 100) lt_node_tick(&n, u);
     while (reset_fake(), lt_node_tick(&n, w), !nsent) w += 100;
     lt_node_rx(&n, f, echo_reply(f, 83), w + 20);
     CHECK_EQ_INT(lt_node_seen(&n, w + 20, LT_SEEN_MS, s, 2), 1);
-    CHECK(s[0].about.said_s > 1500 && s[0].about.first_s == 0);
+    CHECK(s[0].about.said_s > 1500 && s[0].about.first_s == 0 && !s[0].about.called);
     t = w - 380000;
     const uint8_t rts2[] = { 150, 12, LLAP_RTS };         // one that never answers a check
     lt_node_rx(&n, rts2, sizeof rts2, t + 380000);
@@ -2125,6 +2126,75 @@ static void test_adsp_said(void)
     lt_node_rx(&n, f, mac_ddp(f, 150, SWA_SOCK(0), DDP_ADSP, d, sizeof d), t + 9000);
     lt_about_t a = lt_node_about(&n, 0, 83, t + 9000);
     CHECK(!a.called && !a.said_s);
+}
+
+// Two Macs asked for their models at once, the first slow: each answer is its own.
+static void test_model_two(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    ddp_t d;
+    atp_t a;
+    uint8_t id[2] = { 0, 0 };
+    uint16_t tid[2] = { 0, 0 };
+    uint64_t t = online_named(&n, 150);
+    macs_on(&n, &m, 1);
+    m.calls = LT_CALLS;
+    for (int i = 0; i < 2; i++) {
+        lt_node_rx(&n, f, name_reply(f, (uint8_t)(83 + i), 150, "Workstation", SE30), t);
+        n.seen[i].ask_at = t + 3600000;
+    }
+    for (uint64_t u = t; u < t + 3000; u += 100) lt_node_tick(&n, u);
+    CHECK_EQ_INT(nsent, 2);
+    for (int i = 0; i < 2; i++) {
+        CHECK(!ddp_parse(sent[i], sent_len[i], &d) && d.dst.node == 83 + i);
+        id[i] = d.data[1];
+    }
+    reset_fake();
+    for (int i = 0; i < 2; i++) {                         // both name their Responders
+        size_t fl = model_reply(f, id[i], "Macintosh SE/30");
+        nbp_tuple_t x;
+        uint8_t *p = f + LLAP_HDR + DDP_SHORT_HDR + 2, *end = f + fl;
+        f[1] = (uint8_t)(83 + i);
+        while (p < end) {
+            p[2] = f[1];
+            p = (uint8_t *)nbp_tuple(p, end, &x);
+        }
+        lt_node_rx(&n, f, fl, t + 3000);
+    }
+    CHECK_EQ_INT(nsent, 2);
+    for (int i = 0; i < 2; i++) {
+        CHECK(!ddp_parse(sent[i], sent_len[i], &d) && !atp_parse(d.data, d.len, &a));
+        tid[i] = a.tid;
+    }
+    static const uint8_t ver[2] = { 2, 4 };
+    for (int i = 0; i < 2; i++) {
+        size_t fl = responder(f, tid[i], ver, 0x78, (uint8_t)(10 + i));
+        f[1] = (uint8_t)(83 + i);
+        lt_node_rx(&n, f, fl, t + 3100);
+        CHECK_EQ_INT(lt_node_about(&n, 0, (uint8_t)(83 + i), t + 3100).model, 9 + i);
+    }
+}
+
+// Heard only for answering: still so after a long quiet and an answer to a check. And one no
+// datagram has come from (an AARP alone, on EtherTalk) is only just heard, whenever it's asked.
+static void test_called_long(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    uint64_t t = online(&n, 150);
+    macs_on(&n, &m, 1);
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    m.s[0].called = 1;
+    uint64_t w = t + LT_SEEN_MS + 200000;
+    for (uint64_t u = t; u < w; u += 100) lt_node_tick(&n, u);
+    while (reset_fake(), lt_node_tick(&n, w), !nsent) w += 100;
+    lt_node_rx(&n, f, echo_reply(f, 83), w + 20);
+    CHECK(lt_node_about(&n, 0, 83, w + 20).called);
+    CHECK_EQ_INT(lt_node_about(&n, 0, 84, w + 20).first_s, 0);
 }
 
 static void test_names_off(void)
@@ -2673,6 +2743,8 @@ int main(void)
     test_checks();
     test_calls();
     test_macs_again();
+    test_model_two();
+    test_called_long();
     test_adsp_said();
     test_names_off();
     test_printer_not_a_mac();

@@ -851,10 +851,13 @@ static void seen_note(lt_node_t *n, uint16_t net, uint8_t node, uint64_t now)
         if (n->names) n->names[k][0] = 0;
         if (n->macs) {
             // Back after a long quiet only to answer a check: it still said nothing unasked.
-            uint64_t said = same && now - n->macs->s[k].checked < 1000 ? n->macs->s[k].said : now;
+            int only = same && now - n->macs->s[k].checked < 1000;
+            uint64_t said = only ? n->macs->s[k].said : now;
+            uint8_t called = only && n->macs->s[k].called;
             memset(&n->macs->s[k], 0, sizeof n->macs->s[k]);
             n->macs->s[k].first = now;
             n->macs->s[k].said = said;
+            n->macs->s[k].called = called;
         }
     }
     if (n->macs) {
@@ -944,7 +947,7 @@ static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q)
 
 static lt_about_t about(const lt_node_t *n, int i, uint64_t now)
 {
-    lt_about_t a = { .first_s = UINT32_MAX };
+    lt_about_t a = { .first_s = n->macs ? 0 : UINT32_MAX };
     if (i < 0 || !n->macs) return a;
     a.rom = n->macs->s[i].rom;
     a.model = n->macs->s[i].model;
@@ -1023,7 +1026,7 @@ static void models_tick(lt_node_t *n, uint64_t now)
         q.obj[1] = q.type[1] = NBP_WILD_ALL;
         q.zone[1] = '*';
         uint8_t pkt[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
-        size_t pl = nbp_build(pkt, sizeof pkt, NBP_LKUP, ++m->id, &q);
+        size_t pl = nbp_build(pkt, sizeof pkt, NBP_LKUP, m->s[i].id = ++m->id, &q);
         lt_route_t to = { { n->seen[i].net, n->seen[i].node, SOCK_NIS }, n->seen[i].node,
                           n->link == LT_LINK_ELAP };
         if (pl) send_ddp(n, &to, LT_SOCK_MACS, DDP_NBP, pkt, pl);
@@ -1051,7 +1054,7 @@ static void model_names(lt_node_t *n, const ddp_t *d)
 {
     lt_macs_t *m = n->macs;
     int i = m ? seen_find(n, d->src.net, d->src.node) : -1;
-    if (i < 0 || m->s[i].model || d->len < 2 || d->data[0] >> 4 != NBP_LKUP_REPLY || d->data[1] != m->id)
+    if (i < 0 || m->s[i].model || d->len < 2 || d->data[0] >> 4 != NBP_LKUP_REPLY || d->data[1] != m->s[i].id)
         return;
     const uint8_t *p = d->data + 2, *end = d->data + d->len;
     nbp_tuple_t t;
@@ -1059,8 +1062,8 @@ static void model_names(lt_node_t *n, const ddp_t *d)
         if (t.addr.node != d->src.node || !model_type(t.type)) continue;
         static const uint8_t ask[4] = { 0, 0, 0, 1 };
         lt_route_t to = { { d->src.net, d->src.node, t.addr.sock }, d->llap_src, d->is_long };
-        m->tid = next_tid(n);
-        send_atp(n, &to, LT_SOCK_MACS, ATP_TREQ, 0x01, m->tid, ask, NULL, 0);
+        m->s[i].tid = next_tid(n);
+        send_atp(n, &to, LT_SOCK_MACS, ATP_TREQ, 0x01, m->s[i].tid, ask, NULL, 0);
         return;
     }
 }
@@ -1069,7 +1072,7 @@ static void model_answer(lt_node_t *n, const ddp_t *d, const atp_t *a)
 {
     lt_macs_t *m = n->macs;
     int i = m ? seen_find(n, d->src.net, d->src.node) : -1;
-    if (i < 0 || m->s[i].model || a->tid != m->tid || a->user[0] != 1 || a->len < 4) return;
+    if (i < 0 || m->s[i].model || !m->s[i].tid || a->tid != m->s[i].tid || a->user[0] != 1 || a->len < 4) return;
     int first = a->user[2] == 0x00 && a->user[3] == 0x10;    // Responder 1.0
     if (a->data[3] < 2) return;
     m->s[i].rom = a->data[2];

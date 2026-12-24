@@ -244,11 +244,11 @@ struct lt_macs {
         uint64_t check_at;     // when an unanswered check is repeated
         uint64_t checked;      // the last check
         uint64_t first, said;  // when it was first heard, and last said something unasked
-        uint8_t  tries, rom, model, misses, answers, called;
+        uint16_t tid;          // its model asks' own ids: two Macs may be asked at once
+        uint8_t  id, tries, rom, model, misses, answers, called;
     } s[LT_SEEN_SLOTS];
     uint64_t sent, called;     // the last model ask, and the last call
     uint64_t online;
-    uint16_t tid;
     uint8_t  id, calls;
     uint8_t  real;             // Macs, not emulators: models are asked, and names called for
 };
@@ -398,7 +398,7 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
 // lt_seen_t's iigs for net.node (W-1299).
 int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
-// lt_seen_t's about for net.node; 0s for none.
+// lt_seen_t's about for net.node; 0s for one that has sent no datagram.
 lt_about_t lt_node_about(const lt_node_t *n, uint16_t net, uint8_t node, uint64_t now);
 // The printers among the nodes heard in the last LT_SEEN_MS (the cable's: no network).
 size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t max);
