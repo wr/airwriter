@@ -18,7 +18,8 @@
 // StyleWriter (lt_offers_t.swa) carries an adapter for a Mac's own StyleWriter
 // driver, which prints through the one job in at_adapter.h. Settings live in NVS namespace
 // "et": radio and tunnel (u8, on by default), zone_on (u8, Infinite Mac's
-// switch), zone (its name) and zone_off (u16, its timeout in minutes), and each link's last address. The zone name works like a password: it is in NVS and on the
+// switch), zone (its name), zone_off (u16, its timeout in minutes) and zone_ran (u16, the
+// minutes it has been on), and each link's last address. The zone name works like a password: it is in NVS and on the
 // settings page, never in a log line or /api/et.
 #pragma once
 #include <stddef.h>
@@ -53,8 +54,8 @@ void      ethertalk_set_status(uint16_t tunnel_status, uint16_t zone_status, uin
 // when it is on and the name is set. A NULL zone keeps the name; anything
 // else must be "" or pass et_zone_name_ok (ESP_ERR_INVALID_ARG, nothing
 // saved). infinite_off is the relay's timeout in minutes, one et_zone_off_ok
-// takes: with no Mac connected there for that long, the relay's switch goes
-// off. Any switch or timeout < 0 keeps it.
+// takes: that long after the relay was switched on, or a different timeout was
+// picked, its switch goes off. Any switch or timeout < 0 keeps it.
 esp_err_t ethertalk_apply(int tunnel, int radio, int infinite, const char *zone, int infinite_off);
 void      ethertalk_settings(int *tunnel, int *radio, int *infinite, char *zone, size_t cap,
                              int *infinite_off);

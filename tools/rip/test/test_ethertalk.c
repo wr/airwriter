@@ -712,15 +712,17 @@ static void test_zone_timeout(void)
     for (size_t i = 0; i < sizeof ok / sizeof *ok; i++) CHECK_EQ_INT(et_zone_off_ok(ok[i]), 1);
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) CHECK_EQ_INT(et_zone_off_ok(bad[i]), 0);
     CHECK_EQ_INT(et_zone_off_ok(ET_ZONE_OFF_DEFAULT), 1);
-    const uint64_t t = 5000, h = 3600000;
-    CHECK_EQ_INT(et_zone_timed_out(t, t, 60), 0);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + h - 1, 60), 0);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + h, 60), 1);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + h / 2, 30), 1);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + 24 * h - 1, 1440), 0);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + 24 * h, 1440), 1);
-    CHECK_EQ_INT(et_zone_timed_out(t, t + 2000 * h, 0), 0);      // never
-    CHECK_EQ_INT(et_zone_timed_out(t + 10, t, 60), 0);           // used since `now` was read
+    const uint64_t m = 60000, h = 60 * m;
+    CHECK_EQ_INT(et_zone_timed_out(0, 60, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h - 1, 60, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h, 60, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(30 * m, 30, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(24 * h - 1, 1440, 0), 0);
+    CHECK_EQ_INT(et_zone_timed_out(24 * h, 1440, 0), 1);
+    CHECK_EQ_INT(et_zone_timed_out(2000 * h, 0, 0), 0);          // never
+    CHECK_EQ_INT(et_zone_timed_out(h, 60, 1), 0);                // a job gets time to finish
+    CHECK_EQ_INT(et_zone_timed_out(h + ET_ZONE_JOB_MIN * m - 1, 60, 1), 0);
+    CHECK_EQ_INT(et_zone_timed_out(h + ET_ZONE_JOB_MIN * m, 60, 1), 1);   // and no more
 }
 
 static void test_zone_name_ok(void)

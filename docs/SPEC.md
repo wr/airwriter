@@ -906,13 +906,14 @@ printer (`components/localtalk`):
   `/api/et/settings`; the page makes one up rather than offering a guessable default. The board's MAC there is `B2` and the rest of its station MAC: Infinite Mac's emulators send
   unicast only to `B2…` MACs, their own kind, and drop the rest. It answers
   Infinite Mac's ping frames, and reconnects after 1 s, doubling to 60 s.
-  **Its timeout** turns `zone_on` off once no Mac has been connected there for `et`/`zone_off`
-  minutes: 30, 60 (the default, also for a board set up before there was one), 720, 1440, or 0
-  for never. A Mac that is open but idle counts as connected, since it answers the node's echo
-  checks (3.23), and so does an open print connection. The time starts again when the switch,
-  the zone or the timeout is saved, and at start-up. **Checked** on board 1, 2026-12-24: at 30
-  minutes with no Mac there it was on at 29.7 minutes and off at 30.2. That an open, idle Mac
-  keeps it on, and the longer times, are untested on a board.
+  **Its timeout** turns `zone_on` off `et`/`zone_off` minutes after it was switched on, whether or
+  not a Mac is there, since the printers are open to the internet while it is on: 30, 60 (the
+  default, also for a board set up before there was one), 720, 1440, or 0 for never. The time
+  starts again only when Infinite Mac is switched on or a different timeout is picked. A restart
+  carries it on: the minutes so far are in `et`/`zone_ran`, saved every 5, so each restart can add
+  up to 5. A job printing from the zone when the time is up gets 10 minutes to finish.
+  **Untested on a board**; the build tested on board 1 on 2026-12-24 counted from the last Mac
+  connected instead.
 
 All three EtherTalk links are AppleTalk Phase 2 with no router: an address in the startup range
 (network FF00-FFFE, node 1-253) taken by 10 AARP probes 200 ms apart and kept in NVS for the

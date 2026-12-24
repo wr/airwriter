@@ -67,9 +67,10 @@ int et_zone_off_ok(int minutes)
     return minutes == 0 || minutes == 30 || minutes == 60 || minutes == 720 || minutes == 1440;
 }
 
-int et_zone_timed_out(uint64_t used_at, uint64_t now, int minutes)
+int et_zone_timed_out(uint64_t ran_ms, int minutes, int printing)
 {
-    return minutes > 0 && now > used_at && now - used_at >= (uint64_t)minutes * 60000;
+    if (minutes <= 0) return 0;
+    return ran_ms >= (uint64_t)(minutes + (printing ? ET_ZONE_JOB_MIN : 0)) * 60000;
 }
 
 static void mac_str(char out[18], const uint8_t mac[ETH_ALEN])
