@@ -910,7 +910,9 @@ printer (`components/localtalk`):
   minutes: 30, 60 (the default, also for a board set up before there was one), 720, 1440, or 0
   for never. A Mac that is open but idle counts as connected, since it answers the node's echo
   checks (3.23), and so does an open print connection. The time starts again when the switch,
-  the zone or the timeout is saved, and at start-up. Untested on a board.
+  the zone or the timeout is saved, and at start-up. **Checked** on board 1, 2026-12-24: at 30
+  minutes with no Mac there it was on at 29.7 minutes and off at 30.2. That an open, idle Mac
+  keeps it on, and the longer times, are untested on a board.
 
 All three EtherTalk links are AppleTalk Phase 2 with no router: an address in the startup range
 (network FF00-FFFE, node 1-253) taken by 10 AARP probes 200 ms apart and kept in NVS for the
