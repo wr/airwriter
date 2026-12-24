@@ -938,7 +938,7 @@ function cpDraw(){
   const h=rows.length?rows.map(c=>'<button class="row link prow" type=button data-cp='+c.id+'>'+cpIcon(c)+'<span class=txt>'+esc(cpName(c))
       +'<small>'+esc(cpLine(c))+'</small></span>'+(!c.here&&c.ago!==undefined?'<span class="val seen">'+cpAgo(c.ago)+'</span>':'')
       +('here' in c?'<i class="lamp '+(c.here?'g':'')+'"></i>':'')+'<span class=chev aria-hidden=true>›</span></button>').join('')
-    :'<p class=empty>No computers yet. On a vintage Mac, turn on AppleTalk and open the Chooser.</p>';
+    :'<p class=empty>No computers yet. Macs, Apple IIGSs and emulators appear here once they use AppleTalk, such as when you open the Chooser or print.</p>';
   if($('cp-list')._h!==h){ $('cp-list')._h=h; $('cp-list').innerHTML=h; }
   if(cpSel!==null) cdDraw();
 }
