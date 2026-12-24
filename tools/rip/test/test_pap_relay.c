@@ -278,7 +278,7 @@ static void setup(size_t job, size_t out)
             ops.pap_open = p_pap_open; ops.reg_status = p_status; ops.reg_output = p_output;
         }
         static lt_reg_t regs[NODES][LT_REG_MAX];
-        lt_cfg_t cfg = { "", "ImageWriter", 0, HINT[i], (uint32_t)(i + 1), NULL, regs[i] };
+        lt_cfg_t cfg = { "", "ImageWriter", 0, HINT[i], (uint32_t)(i + 1), NULL, regs[i], NULL, 0 };
         lt_node_init(&node[i], &cfg, &ops, 0);
     }
     q_n = 0;

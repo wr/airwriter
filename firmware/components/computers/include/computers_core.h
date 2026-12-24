@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #define CP_MAX       24
-#define CP_GONE_MAX  8
+#define CP_GONE_MAX  80             // every computer the five links can list at once
 #define CP_NAME_MAX  97             // 32 MacRoman characters as UTF-8, and a NUL
 #define CP_ADDR_MAX  24
 #define CP_KEY       6
@@ -58,6 +58,7 @@ typedef struct {
     // Since start-up only:
     char     addr[CP_ADDR_MAX];
     uint8_t  heard, taken;          // taken: matched in this cp_hear
+    uint8_t  mute;                  // its link's checks go unanswered
     uint32_t heard_s;               // uptime
     uint32_t since_s;               // when it was first heard at this address
     // Where it was before key and port, and when it moved: its link lists it there a while yet.
@@ -70,8 +71,9 @@ typedef struct {
     int      n;
     uint32_t last_id;
     uint8_t  dirty;                 // CP_DIRTY_*: differs from what cp_save last wrote
-    // Removed, and not heard since: a link lists a computer for 10 minutes after its last word.
-    struct { uint8_t where, port, key[CP_KEY]; uint32_t at_s; } gone[CP_GONE_MAX];
+    // Dropped, and not heard since: a link lists a computer for 10 minutes after its last word.
+    // One a person removed (by) isn't back for answering a check either.
+    struct { uint8_t where, port, by, key[CP_KEY]; uint32_t at_s; } gone[CP_GONE_MAX];
     int      n_gone;
     uint8_t  serial;                // this firmware takes a computer's jobs on a serial cable
 } cp_list_t;

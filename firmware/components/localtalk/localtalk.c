@@ -528,7 +528,9 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     sd->nc = (lt_cfg_t){ .object = cfg->object, .type = cfg->type, .status = cfg->status,
                          .hint = hint, .seed = esp_random() | 1,
                          .names = heap_caps_calloc(LT_SEEN_SLOTS, sizeof(lt_name_t), MALLOC_CAP_SPIRAM),
-                         .regs = heap_caps_calloc(LT_REG_MAX, sizeof(lt_reg_t), MALLOC_CAP_SPIRAM) };
+                         .regs = heap_caps_calloc(LT_REG_MAX, sizeof(lt_reg_t), MALLOC_CAP_SPIRAM),
+                         .macs = heap_caps_calloc(1, sizeof(lt_macs_t), MALLOC_CAP_SPIRAM),
+                         .real = 1 };
     sd->ops = (lt_ops_t){ .ctx = sd, .send = op_send, .claim = op_claim, .log = op_log,
                           .job_begin = op_job_begin, .job_data = op_job_data,
                           .job_room = op_job_room, .job_end = op_job_end, .found = op_found,
@@ -538,7 +540,6 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     sd->open = 1;                                  // lt_node_init clears TashTalk's node bitmap
     lt_node_init(&sd->mem->node, &sd->nc, &sd->ops, now_ms());
-    lt_node_macs(&sd->mem->node, heap_caps_calloc(1, sizeof(lt_macs_t), MALLOC_CAP_SPIRAM), 1);
     sd->serve = s_serve;
     lt_node_set_serve(&sd->mem->node, s_serve);
     offers_put(sd);

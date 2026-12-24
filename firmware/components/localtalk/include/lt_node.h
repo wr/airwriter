@@ -155,6 +155,7 @@ typedef struct {
 // asks. CloseConn or a timeout ends the connection with job_end's 1 or 0.
 #define LT_JOB_EOF 2
 
+typedef struct lt_macs lt_macs_t;              // what is known of the Macs heard, below
 typedef uint8_t lt_name_t[NBP_NAME_MAX + 1];   // a Pascal NBP name, MacRoman
 
 typedef struct {
@@ -167,6 +168,9 @@ typedef struct {
                             // NULL to learn none; the ESP keeps it in PSRAM
     lt_reg_t   *regs;       // W-1088: room for LT_REG_MAX registrations, or NULL
                             // for the node's own name only; PSRAM on the ESP
+    lt_macs_t  *macs;       // W-1299: room for the Macs' models and whether each is still
+                            // there (below), or NULL for none of it; PSRAM on the ESP
+    uint8_t     real;       // the link's computers are Macs, not emulators
 } lt_cfg_t;
 
 // The link under the node. LLAP is the cable, as above. ELAP (W-1076) is
@@ -233,7 +237,7 @@ typedef struct { uint8_t node; uint32_t ago_s; const uint8_t *name; uint8_t iigs
 // Once online the node calls for every name (=:Workstation@*, broadcast), LT_CALLS times: an idle
 // Mac says nothing to a board that has restarted.
 #define LT_CALLS          4
-typedef struct {
+struct lt_macs {
     struct {                   // s[i] is seen[i]'s
         uint64_t at;           // when its model is next asked
         uint64_t check_at;     // when an unanswered check is repeated
@@ -245,7 +249,7 @@ typedef struct {
     uint16_t tid;
     uint8_t  id, calls;
     uint8_t  real;             // Macs, not emulators: models are asked, and names called for
-} lt_macs_t;
+};
 
 // Macintosh names. System 7 and later register the name from Sharing Setup
 // with NBP as <name>:Workstation. A node given room for names (cfg->names)
@@ -392,9 +396,6 @@ size_t lt_node_seen(const lt_node_t *n, uint64_t now, uint32_t within_ms, lt_see
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node);
 // lt_seen_t's iigs for net.node (W-1299).
 int lt_node_is_iigs(const lt_node_t *n, uint16_t net, uint8_t node);
-// Room for the above (PSRAM on the ESP), given after lt_node_init; NULL does none of it. real: the
-// link's computers are Macs, not emulators.
-void lt_node_macs(lt_node_t *n, lt_macs_t *m, int real);
 // lt_seen_t's about for net.node; 0s for none.
 lt_about_t lt_node_about(const lt_node_t *n, uint16_t net, uint8_t node, uint64_t now);
 // The Macintosh name of net.node (net is ignored on the cable), or NULL. It

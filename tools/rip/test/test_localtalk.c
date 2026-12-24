@@ -60,7 +60,7 @@ static void reset_fake(void) { nsent = 0; nlogs = 0; lastlog[0] = 0; }
 // Bring a node online at `id` with no clash: 120 enquiries 10 ms apart.
 static uint64_t online(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, NULL, NULL, 0 };
     lt_node_init(n, &cfg, &OPS, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -257,7 +257,7 @@ static void test_nbp_match(void)
 static void test_acquire(void)
 {
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 12345, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 12345, NULL, NULL, NULL, 0 };
     claimed = -1;
     reset_fake();
     lt_node_init(&n, &cfg, &OPS, 0);
@@ -839,7 +839,7 @@ static void test_pap_fixture(void)
     ops.job_data = sp_data;
     ops.job_room = sp_room;
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -908,7 +908,7 @@ static void test_pap_fixture(void)
 
 static uint64_t elap_online(lt_node_t *n, uint32_t idle_hold_ms)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL, NULL, 0 };
     lt_node_init_elap(n, &cfg, &OPS, idle_hold_ms, 0);
     lt_node_set_address(n, ENET, ENODE, 1000);
     reset_fake();
@@ -949,7 +949,7 @@ static void test_elap_init_quiet(void)
     lt_node_t n;
     claimed = -1;
     reset_fake();
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 0, 1, NULL, NULL, NULL, 0 };
     lt_node_init_elap(&n, &cfg, &OPS, 0, 0);
     for (uint64_t t = 0; t <= 2000; t += 10) lt_node_tick(&n, t);
     CHECK_EQ_INT(nsent, 0);                               // no ENQs: AARP is et_link's
@@ -1243,7 +1243,7 @@ static int reg_next;
 
 static uint64_t online_reg(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4] };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4], NULL, 0 };
     lt_node_init(n, &cfg, &OPS_REG, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1393,7 +1393,7 @@ static const lt_ops_t OPS_RELAYED = { NULL, f_send, f_claim, f_log, f_begin, f_d
 
 static uint64_t online_relayed(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4] };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, NULL, reg_room[reg_next++ % 4], NULL, 0 };
     lt_node_init(n, &cfg, &OPS_RELAYED, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1524,7 +1524,7 @@ static void test_register_needs_room(void)
 {
     CHECK(sizeof(lt_node_t) <= 6168);                     // 6072 before W-1088, 6152 with W-1098 (host)
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &OPS_REG, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -1595,9 +1595,17 @@ static void test_nbp_utf8(void)
 static lt_name_t names[LT_SEEN_SLOTS];
 static const uint8_t SE30[] = { 13, 'W','e','l','l','s',0xD5,'s',' ','S','E','/','3','0' };
 
+// Room given with the node, as the board gives it, for one already online.
+static void macs_on(lt_node_t *n, lt_macs_t *m, uint8_t real)
+{
+    memset(m, 0, sizeof *m);
+    m->real = real;
+    n->macs = m;
+}
+
 static uint64_t online_named(lt_node_t *n, uint8_t id)
 {
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, names, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, id, 1, names, NULL, NULL, 0 };
     lt_node_init(n, &cfg, &OPS, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(n, t);
@@ -1898,7 +1906,7 @@ static void test_model(void)
     for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
         lt_node_t n;
         uint64_t t = online_named(&n, 150);
-        lt_node_macs(&n, &mdl, 1);
+        macs_on(&n, &mdl, 1);
         mdl.calls = LT_CALLS;
         const uint8_t rts[] = { 150, 83, LLAP_RTS };
         lt_node_rx(&n, rts, sizeof rts, t);
@@ -1939,7 +1947,7 @@ static void test_model_none(void)
     static lt_macs_t mdl;
     lt_node_t n;
     uint64_t t = online_named(&n, 150);
-    lt_node_macs(&n, &mdl, 1);
+    macs_on(&n, &mdl, 1);
     mdl.calls = LT_CALLS;
     const uint8_t rts[] = { 150, 83, LLAP_RTS };
     lt_node_rx(&n, rts, sizeof rts, t);
@@ -1990,7 +1998,7 @@ static void test_checks(void)
     lt_seen_t s[2];
     uint64_t t = online(&n, 150);
     t = (t / 1000 + 1) * 1000;
-    lt_node_macs(&n, &mdl, 0);                            // an emulator's link: checks alone
+    macs_on(&n, &mdl, 0);                            // an emulator's link: checks alone
     const uint8_t rts[] = { 150, 83, LLAP_RTS };
     lt_node_rx(&n, rts, sizeof rts, t);
     for (int k = 1; k <= 20; k++) {                       // it answers: once a minute, for good
@@ -2032,7 +2040,7 @@ static void test_calls(void)
     ddp_t d;
     nbp_t q;
     uint64_t t = online_named(&n, 150);
-    lt_node_macs(&n, &mdl, 1);
+    macs_on(&n, &mdl, 1);
     for (uint64_t u = t; u < t + 2000; u += 100) lt_node_tick(&n, u);
     CHECK_EQ_INT(nsent, 0);
     lt_node_tick(&n, t + 2000);
@@ -2064,6 +2072,51 @@ static void test_calls(void)
         reset_fake();
     }
     CHECK_EQ_INT(calls, LT_CALLS);
+}
+
+// LocalTalk off and on makes the node anew: it still watches its Macs, from the start.
+static void test_macs_again(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 150, 1, names, NULL, &m, 1 };
+    const uint8_t rts[] = { 150, 83, LLAP_RTS };
+    uint64_t t = 0;
+    for (int k = 0; k < 2; k++) {
+        lt_node_init(&n, &cfg, &OPS, t);
+        CHECK(n.macs == &m && m.real && !m.calls && !m.s[0].answers);
+        for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
+        reset_fake();
+        lt_node_rx(&n, rts, sizeof rts, t);
+        int calls = 0, checks = 0;
+        for (uint64_t end = t + 62000; t < end; t += 100) {
+            lt_node_tick(&n, t);
+            for (int i = 0; i < nsent; i++) {
+                calls += sent[i][0] == LLAP_BCAST;
+                checks += is_check(i, 83);
+            }
+            reset_fake();
+        }
+        CHECK_EQ_INT(calls, 3);
+        CHECK_EQ_INT(checks, 1);
+        m.s[0].answers = 1;
+    }
+}
+
+// A Mac that knows the adapter's address prints without a lookup: that is speaking too.
+static void test_adsp_said(void)
+{
+    static lt_macs_t m;
+    lt_node_t n;
+    uint8_t f[LLAP_MAX];
+    uint64_t t = online(&n, 150);
+    macs_on(&n, &m, 1);
+    const uint8_t rts[] = { 150, 83, LLAP_RTS }, d[13] = { 0 };
+    lt_node_rx(&n, rts, sizeof rts, t);
+    m.s[0].called = 1;
+    lt_node_rx(&n, f, mac_ddp(f, 150, SWA_SOCK(0), DDP_ADSP, d, sizeof d), t + 9000);
+    lt_about_t a = lt_node_about(&n, 0, 83, t + 9000);
+    CHECK(!a.called && !a.said_s);
 }
 
 static void test_names_off(void)
@@ -2162,7 +2215,7 @@ static void test_printer_not_a_mac(void)
 static void test_serve_off(void)
 {
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &OPS, 0);
     lt_node_set_serve(&n, 0);
     uint64_t t = 0;
@@ -2222,7 +2275,7 @@ static void test_lookup_out(void)
     ops.found = f_found;
     lt_node_t n;
     static lt_name_t names[LT_SEEN_SLOTS];
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 202, 1, names, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 202, 1, names, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -2320,7 +2373,7 @@ static void test_name_check(void)
     lt_ops_t ops = OPS;
     ops.name_check = f_check;
     lt_node_t n;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 184, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 184, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &ops, 0);
     uint64_t t = 0;
     for (int i = 0; i <= LT_ENQ_TRIES; i++, t += LT_ENQ_GAP_MS) lt_node_tick(&n, t);
@@ -2507,7 +2560,7 @@ static void test_adsp_reaches_the_adapter_by_socket(void)
 
     // A node acquiring its ID neither answers for the adapter nor ticks it.
     lt_node_t a;
-    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL };
+    lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 201, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&a, &cfg, &OPS, 0);
     CHECK(a.swa == NULL);                                 // init clears it: attach after
     swm_attach(&a, 0);
@@ -2611,6 +2664,8 @@ int main(void)
     test_model_none();
     test_checks();
     test_calls();
+    test_macs_again();
+    test_adsp_said();
     test_names_off();
     test_printer_not_a_mac();
     test_serve_off();

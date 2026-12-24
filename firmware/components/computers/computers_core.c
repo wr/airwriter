@@ -136,16 +136,17 @@ static int by_zone(const cp_list_t *l, cp_where_t where, const cp_item_t *it)
     return -1;
 }
 
-// Removed by a person, and not a word from it since.
-// Its answers to its link's checks are no reason to list it again.
+// Dropped, and not a word from it since. One a person removed is back only for something it said
+// unasked, not for its answers to its link's checks.
 static int gone(const cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, uint32_t at_s,
                 uint32_t now_s)
 {
-    if (it->asked) at_s = now_s - it->said_s;
-    for (int i = 0; i < l->n_gone; i++)
+    for (int i = 0; i < l->n_gone; i++) {
+        uint32_t said = l->gone[i].by && it->asked ? now_s - it->said_s : at_s;
         if (l->gone[i].where == where && l->gone[i].port == port &&
-            !memcmp(l->gone[i].key, it->key, CP_KEY) && (int32_t)(at_s - l->gone[i].at_s) <= 0)
+            !memcmp(l->gone[i].key, it->key, CP_KEY) && (int32_t)(said - l->gone[i].at_s) <= 0)
             return 1;
+    }
     return 0;
 }
 
@@ -184,6 +185,7 @@ static void take(cp_list_t *l, int i, cp_where_t where, int port, const cp_item_
     r->port = (uint8_t)port;
     r->taken = r->heard = 1;
     r->heard_s = at_s;
+    r->mute = it->mute;
     memcpy(r->key, it->key, CP_KEY);
     put(r->addr, sizeof r->addr, it->addr);
     if (it->name[0]) {
@@ -232,34 +234,41 @@ static void fold(cp_list_t *l, cp_where_t where, int port, const cp_item_t *it, 
     l->dirty |= CP_DIRTY_HEARD;
 }
 
-static void forget(cp_list_t *l, int i, uint32_t now_s)
+static void forget(cp_list_t *l, int i, uint32_t now_s, int by)
 {
     const cp_rec_t *r = &l->r[i];
     if (r->heard) {
-        if (l->n_gone == CP_GONE_MAX)
-            memmove(&l->gone[0], &l->gone[1], (size_t)--l->n_gone * sizeof l->gone[0]);
-        l->gone[l->n_gone].where = r->where;
-        l->gone[l->n_gone].port = r->port;
-        memcpy(l->gone[l->n_gone].key, r->key, CP_KEY);
-        l->gone[l->n_gone++].at_s = now_s;
+        int k = 0;                                  // one entry to an address, the newest last
+        while (k < l->n_gone && (l->gone[k].where != r->where || l->gone[k].port != r->port ||
+                                 memcmp(l->gone[k].key, r->key, CP_KEY))) k++;
+        if (k == l->n_gone && k == CP_GONE_MAX) k = 0;
+        if (k < l->n_gone)
+            memmove(&l->gone[k], &l->gone[k + 1], (size_t)(--l->n_gone - k) * sizeof l->gone[0]);
+        k = l->n_gone++;
+        l->gone[k].where = r->where;
+        l->gone[k].port = r->port;
+        l->gone[k].by = (uint8_t)by;
+        memcpy(l->gone[k].key, r->key, CP_KEY);
+        l->gone[k].at_s = now_s;
     }
     drop(l, i);
 }
 
 // A Mac starting up can take one node, go quiet and come back at another before it gives its
 // name (board 1, 2026-12-23: 83, then 69). The first left a row nobody will speak for again: it
-// goes, unless a person set something on it. Were it another computer, its next word lists it.
+// goes once its link's checks there go unanswered, unless it ever answered one or a person set
+// something on it. Were it another computer, its next word lists it.
 static void tidy(cp_list_t *l, uint32_t now_s)
 {
     for (int i = l->n - 1; i >= 0; i--) {
         const cp_rec_t *y = &l->r[i];
-        if (y->where != CP_CABLE || y->flags & ~CP_ANSWERS || !y->heard) continue;
+        if (y->where != CP_CABLE || y->flags || !y->heard || !y->mute) continue;
         for (int k = 0; k < l->n; k++) {
             const cp_rec_t *r = &l->r[k];
             if (r->where != CP_CABLE || r->port != y->port || !(r->flags & CP_NAMED) || !r->heard) continue;
             uint32_t gap = r->since_s - y->heard_s;     // huge if it spoke since
             if (!gap || gap > CP_ABOUT_S) continue;
-            forget(l, i, now_s);
+            forget(l, i, now_s, 0);
             l->dirty |= CP_DIRTY_HEARD;
             break;
         }
@@ -340,8 +349,8 @@ int cp_json(const cp_list_t *l, uint32_t now_s, char *out, size_t cap)
             outs(&o, r->addr);
             outf(&o, ",\"ago\":%lu", (unsigned long)(now_s - r->heard_s));
         }
-        // After a restart the links call for real Macs; an emulator is found when it next speaks.
-        int called = r->where == CP_CABLE || r->where == CP_NETWORK;
+        // After a restart the links call for real Macs by name; any other is found when it speaks.
+        int called = (r->where == CP_CABLE || r->where == CP_NETWORK) && r->flags & CP_NAMED;
         if (r->flags & CP_ANSWERS && (r->heard || (called && now_s >= CP_START_S)))
             outf(&o, ",\"here\":%s", r->heard && now_s - r->heard_s < CP_HERE_S ? "true" : "false");
         outf(&o, ",\"named\":%s,\"known\":%s}", r->flags & CP_NAMED ? "true" : "false",
@@ -413,7 +422,7 @@ int cp_post(cp_list_t *l, const char *body, uint32_t now_s, char *err, size_t ca
     cp_rec_t *r = &l->r[i];
 
     if ((p = json_at(body, "remove")) && !strncmp(p, "true", 4)) {
-        forget(l, i, now_s);
+        forget(l, i, now_s, 1);
         l->dirty |= CP_DIRTY_PERSON;
         return 0;
     }

@@ -89,13 +89,25 @@ static void test_restart_node(void)
     for (uint32_t t = 1040; t < 1600; t++) {            // the link lists 83 for 10 minutes
         two[0] = item(69, "SE/30", t % 30);
         two[1].ago_s = t - 1000;
+        two[1].mute = t >= 1070;                        // its checks go unanswered: only then
         cp_hear(&L, CP_CABLE, 0, two, 2, t);
-        CHECK_EQ_INT(L.n, 1);
+        CHECK_EQ_INT(L.n, t < 1070 ? 2 : 1);
     }
     CHECK_EQ_INT(L.r[0].key[0], 69);
-    two[1].ago_s = 0;                                   // 83 speaks after all: another computer
+    two[1].ago_s = two[1].mute = 0;                     // 83 speaks after all: another computer
     cp_hear(&L, CP_CABLE, 0, two, 2, 1600);
     cp_hear(&L, CP_CABLE, 0, two, 2, 1601);
+    CHECK_EQ_INT(L.n, 2);
+    // A nameless one that answers its checks is a computer of its own.
+    fresh();
+    hear1(CP_CABLE, 0, item(83, "", 0), 1000);
+    two[0] = item(69, "SE/30", 0);
+    two[1] = item(83, "", 0);
+    two[1].answers = two[1].asked = 1;
+    cp_hear(&L, CP_CABLE, 0, two, 2, 1036);
+    two[1].mute = 1;                                    // switched off since
+    two[1].ago_s = two[0].ago_s = 75;
+    cp_hear(&L, CP_CABLE, 0, two, 2, 1111);
     CHECK_EQ_INT(L.n, 2);
     // One a person has set something on stays, and so does one that was quiet long before.
     fresh();
@@ -164,6 +176,9 @@ static void test_here(void)
     CHECK(!cp_load(&L, b, n));
     CHECK(!strstr(json(CP_START_S - 1), "\"here\""));
     CHECK(strstr(json(CP_START_S), "\"here\":false") != NULL);
+    L.r[0].flags &= (uint8_t)~CP_NAMED;                 // nor is one with no name
+    CHECK(!strstr(json(CP_START_S), "\"here\""));
+    L.r[0].flags |= CP_NAMED;
     L.r[0].where = CP_TUNNEL;                           // an emulator isn't called for
     CHECK(!strstr(json(CP_START_S), "\"here\""));
     L.r[0].where = CP_CABLE;
@@ -205,6 +220,30 @@ static void test_asked(void)
     it.asked = 0;
     hear1(CP_CABLE, 0, it, 2000);
     CHECK_EQ_INT(L.n, 1);
+}
+
+// Removing a full list in one go: none is back while its link still lists it.
+static void test_remove_all(void)
+{
+    static cp_item_t all[CP_MAX];
+    char b[48];
+    fresh();
+    for (int i = 0; i < 16; i++) all[i] = item((uint8_t)(i + 1), "", 5);
+    for (int p = 1; p <= 2; p++) cp_hear(&L, CP_CABLE, p, all, p == 1 ? 16 : 8, 100);
+    CHECK_EQ_INT(L.n, CP_MAX);
+    for (int k = 1; k <= CP_MAX; k++) {
+        snprintf(b, sizeof b, "{\"id\":%d,\"remove\":true}", k);
+        CHECK(!post(b, 110));
+    }
+    for (int i = 0; i < 16; i++) all[i].ago_s = 20;
+    for (int p = 1; p <= 2; p++) cp_hear(&L, CP_CABLE, p, all, p == 1 ? 16 : 8, 115);
+    CHECK_EQ_INT(L.n, 0);
+    for (uint32_t t = 200; t < 200 + 3 * CP_GONE_MAX; t++) {   // one entry to an address
+        hear1(CP_CABLE, 1, item(1, "", 0), t);
+        snprintf(b, sizeof b, "{\"id\":%lu,\"remove\":true}", (unsigned long)L.last_id);
+        CHECK(!post(b, t));
+    }
+    CHECK_EQ_INT(L.n_gone, CP_MAX);
 }
 
 static void test_ports(void)
@@ -387,6 +426,7 @@ int main(void)
     test_model();
     test_here();
     test_asked();
+    test_remove_all();
     test_ports();
     test_ethertalk();
     test_post();

@@ -724,6 +724,15 @@ static void on_aep(lt_node_t *n, const ddp_t *d, uint64_t now)
     send_ddp(n, &to, SOCK_AEP, DDP_AEP, buf, d->len);
 }
 
+// With every node, a socket's coming back on included.
+static void macs_init(lt_node_t *n, const lt_cfg_t *cfg)
+{
+    n->macs = cfg->macs;
+    if (!n->macs) return;
+    memset(n->macs, 0, sizeof *n->macs);
+    n->macs->real = cfg->real;
+}
+
 void lt_node_init(lt_node_t *n, const lt_cfg_t *cfg, const lt_ops_t *ops, uint64_t now)
 {
     memset(n, 0, sizeof *n);
@@ -736,6 +745,7 @@ void lt_node_init(lt_node_t *n, const lt_cfg_t *cfg, const lt_ops_t *ops, uint64
     if (n->names) memset(n->names, 0, LT_SEEN_SLOTS * sizeof *n->names);
     n->reg = cfg->regs;
     if (n->reg) memset(n->reg, 0, LT_REG_MAX * sizeof *n->reg);
+    macs_init(n, cfg);
     n->rng = cfg->seed ? cfg->seed : 0x2434u;
     n->tid = (uint16_t)rnd(n);
     n->phase = LT_ACQUIRING;
@@ -759,6 +769,7 @@ void lt_node_init_elap(lt_node_t *n, const lt_cfg_t *cfg, const lt_ops_t *ops,
     if (n->names) memset(n->names, 0, LT_SEEN_SLOTS * sizeof *n->names);
     n->reg = cfg->regs;
     if (n->reg) memset(n->reg, 0, LT_REG_MAX * sizeof *n->reg);
+    macs_init(n, cfg);
     n->rng = cfg->seed ? cfg->seed : 0x2434u;
     n->tid = (uint16_t)rnd(n);
     n->phase = LT_ACQUIRING;                       // until AARP hands over an address
@@ -918,15 +929,6 @@ static void iigs_note(lt_node_t *n, const ddp_t *d, const nbp_t *q)
 }
 
 // ------------------------------------------------------------- the Macs
-
-void lt_node_macs(lt_node_t *n, lt_macs_t *m, int real)
-{
-    if (m) {
-        memset(m, 0, sizeof *m);
-        m->real = real != 0;
-    }
-    n->macs = m;
-}
 
 static lt_about_t about(const lt_node_t *n, int i, uint64_t now)
 {
@@ -1184,6 +1186,7 @@ void lt_node_rx(lt_node_t *n, const uint8_t *f, size_t len, uint64_t now)
     case DDP_RTMP: on_rtmp(n, &d); break;
     case DDP_AEP:  on_aep(n, &d, now); break;
     case DDP_ADSP:                                 // W-1193: to the adapter's sockets alone
+        mac_said(n, &d, now);
         if (n->swa && d.dst.node == n->node && d.dst.sock >= SWA_SOCK(0) &&
             d.dst.sock < SWA_SOCK(SWA_NAMES))
             swa_rx(n->swa, &d, now);

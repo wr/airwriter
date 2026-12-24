@@ -34,6 +34,8 @@ typedef struct {
     uint32_t    idle_hold_ms;   // the node's idle hold (LT_IDLE_HOLD_MS)
     lt_name_t  *names;          // the node's room for Macintosh names, or NULL
     lt_reg_t   *regs;           // its room for registrations (W-1088), or NULL
+    lt_macs_t  *macs;           // its room for what is known of the Macs (W-1299), or NULL
+    uint8_t     real;           // and whether they are Macs, not emulators
 } et_cfg_t;
 
 typedef struct {

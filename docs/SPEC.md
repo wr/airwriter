@@ -2928,8 +2928,8 @@ mutex and in NVS (namespace `computers`).
   SE/30 on LocalTalk gave machine 9 (ROM 7C, Responder 2.0.4) and is a compact Mac.
 - **Which row is which.** On EtherTalk over Wi-Fi, the MAC address. Elsewhere the name first,
   since a Mac may come back at another node or on the other port, then the address. A computer
-  heard before it gives its name has a row that joins its own once it does; so does one a Mac
-  leaves at another node as it starts up. Two of one name that
+  heard before it gives its name has a row that joins its own once it does; one a Mac leaves at
+  another node as it starts up goes, once checks there go unanswered. Two of one name that
   are both talking have a row each. One with no name is known only by its node, so another
   nameless computer that takes the node takes the row. Infinite Mac makes up an address each
   time it starts, so its Macs with no name share rows.
