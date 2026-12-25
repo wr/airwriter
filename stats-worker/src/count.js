@@ -169,16 +169,19 @@ export function statements(report, today) {
     args: [today, flags.active, flags.new, flags.weekly, flags.monthly, pages, jobs],
   });
 
-  // Version and board tick with `monthly`, once an AirWriter a month, so a
-  // month's sum for a version is the number of AirWriters on it.
-  if (flags.monthly) {
-    for (const [kind, value] of [["fw", report.fw], ["board", report.board]]) {
-      out.push({
-        sql: `INSERT INTO dim_daily (day, kind, value, count) VALUES (?, ?, ?, 1)
-              ON CONFLICT(day, kind, value) DO UPDATE SET count = count + 1`,
-        args: [today, kind, value],
-      });
-    }
+  // The version ticks with `active`, once an AirWriter a day, so an update
+  // shows the next day: one day's rows are AirWriters, and days don't add up.
+  // The board never changes, so it ticks with `monthly`, and a month's sum is
+  // AirWriters.
+  const dims = [];
+  if (flags.active) dims.push(["fw", report.fw]);
+  if (flags.monthly) dims.push(["board", report.board]);
+  for (const [kind, value] of dims) {
+    out.push({
+      sql: `INSERT INTO dim_daily (day, kind, value, count) VALUES (?, ?, ?, 1)
+            ON CONFLICT(day, kind, value) DO UPDATE SET count = count + 1`,
+      args: [today, kind, value],
+    });
   }
 
   for (const p of report.printers) {

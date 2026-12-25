@@ -44,7 +44,7 @@ test("the page shows the totals and each printer with its icon", () => {
   assert.match(html, /<td class=n>612<\/td><td class=b><i style="width:28\.6%">/);
 });
 
-test("versions and boards are shares of the month's AirWriters, boards by their names", () => {
+test("versions and boards are shares of the AirWriters counted, boards by their names", () => {
   const html = renderPage(totals());
   assert.match(html, /<span>v0\.6\.0<\/span><i><b style="width:75%"><\/b><\/i><em>75%<\/em>/);
   assert.match(html, /<span>2026\.11<\/span><i><b style="width:50%">/);

@@ -94,7 +94,7 @@ function printers(all) {
   return `<div class=box><table><tr><th>Model</th><th>Devices</th><th>Pages</th><th></th></tr>${body}</table></div>`;
 }
 
-// One AirWriter in each: shares of this month's AirWriters.
+// One AirWriter in each: shares of the AirWriters counted.
 function shares(title, rows, name) {
   const total = rows.reduce((sum, r) => sum + num(r.count), 0);
   if (!total) return "";
