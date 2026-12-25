@@ -22,9 +22,10 @@ CREATE TABLE IF NOT EXISTS totals_daily (
   jobs    INTEGER NOT NULL DEFAULT 0
 );
 
--- Firmware versions and boards, each on its own. One for an AirWriter's first
--- report of the UTC month, so a month's sum is AirWriters. value for 'board'
--- is rev-a, 2026.11, 2026.11-lc or other.
+-- Firmware versions and boards, each on its own. 'fw' is one for an AirWriter's
+-- first report of the UTC day, so a day's rows are AirWriters and days don't add
+-- up. 'board' is one for its first of the UTC month, so a month's sum is
+-- AirWriters. value for 'board' is rev-a, 2026.11, 2026.11-lc or other.
 CREATE TABLE IF NOT EXISTS dim_daily (
   day   INTEGER NOT NULL,
   kind  TEXT    NOT NULL,              -- 'fw' | 'board'

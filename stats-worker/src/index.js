@@ -145,10 +145,16 @@ async function totals(env) {
        GROUP BY model, conn HAVING SUM(pages) > 0 OR SUM(done) > 0
        ORDER BY pages DESC, jobs DESC, model, conn`
     ),
+    // Boards are this month's. Versions are one day's, the last full day with a
+    // report: today's are still coming in, and two days would count an
+    // AirWriter twice. After 30 days with no report there are none.
     env.DB.prepare(
-      `SELECT kind, value, SUM(count) count FROM dim_daily WHERE day >= ?
+      `SELECT kind, value, SUM(count) count FROM dim_daily
+       WHERE (kind = 'board' AND day >= ?1)
+          OR (kind = 'fw' AND day = (SELECT MAX(day) FROM dim_daily
+                WHERE kind = 'fw' AND day < ?2 AND day >= ?2 - 30))
        GROUP BY kind, value ORDER BY count DESC, value`
-    ).bind(monthLo),
+    ).bind(monthLo, day),
   ]);
 
   const t = totals.results[0] || {};
@@ -174,7 +180,8 @@ async function totals(env) {
     printers: printers.results.map((r) => ({
       model: r.model, conn: r.conn, boards: r.boards, pages: r.pages, jobs: r.jobs,
     })),
-    // This month's AirWriters by firmware version and by board, each alone.
+    // AirWriters by firmware version on the last full day with a report, and
+    // this month's by board, each alone.
     versions: dim("fw"),
     boards: dim("board"),
   };

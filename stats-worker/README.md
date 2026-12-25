@@ -26,7 +26,7 @@ Counters for each UTC day (`schema.sql`), and nothing else:
 
 - AirWriters that sent a report that day, that week, that month, and for the first time
 - pages printed and jobs finished
-- AirWriters by firmware version, and by board
+- AirWriters by firmware version each day, and by board each month
 - for each printer model and connection: AirWriters that have printed on it, pages, jobs finished
   and jobs canceled
 - failed jobs by model and reason (out of paper, a jam, the cartridge, a cover, offline, cut
@@ -46,7 +46,8 @@ isn't on the list is "Other LaserWriter" there.
 - A name somebody typed. A port printer's model has to be one of AirWriter's own
   (`models.js`), and a key the Worker doesn't know is dropped.
 
-A week starts on Monday, UTC.
+A week starts on Monday, UTC. The page's versions are those of the last full UTC day with a
+report, so an update shows the next day; its boards are this month's.
 
 ## What a report can add
 
@@ -66,7 +67,7 @@ cd stats-worker
 node --test
 ```
 
-The tests need only Node. One of them reads the model names out of `firmware/components/` and
+The tests need only Node, 22.13 or later. One of them reads the model names out of `firmware/components/` and
 fails if `models.js` has a different list.
 
 To try the Worker on your own machine:

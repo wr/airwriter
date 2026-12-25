@@ -335,6 +335,13 @@ test("the statements for the sample", () => {
   }
 });
 
+test("the next day's report counts its version again, and not its board", () => {
+  const today = day("2026-11-29");
+  const s = statements(report({ ...sample(), fw: "v0.7.0", last: today - 1 }), today);
+  assert.deepEqual(s.filter((st) => /dim_daily/.test(st.sql)).map((st) => st.args),
+    [[today, "fw", "v0.7.0"]]);
+});
+
 test("the same report again that day adds pages and no AirWriter", () => {
   const today = day("2026-11-29");
   const b = sample();

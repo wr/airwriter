@@ -12,6 +12,11 @@ ImageWriter on its LocalTalk card is reported as "ImageWriter II" on AppleTalk, 
 the Worker's `APPLETALK_IMAGEWRITERS`, and the page's Printers rows are one per model across
 connections, as "How it connects isn't shown" below always meant (SPEC §3.21).
 
+**Amended 2026-12-24**: versions are counted on an AirWriter's first report of each UTC day, not
+of the month, so an update shows the next day instead of the next month. The page's Version bars
+are the last full UTC day with a report in the past 30; an AirWriter that sent none that day
+isn't in them. Boards never change and stay monthly.
+
 ## What changes, in one paragraph
 
 Every AirWriter counts what it prints: pages and jobs for each printer model, and how jobs that
@@ -224,7 +229,7 @@ numbers baked in and replaced by `stats.json` when the fetch succeeds.
 - **Printers:** a row per model, most pages first: its icon, the model, AirWriters that have
   printed on it (the **Devices** column), pages. How it connects isn't shown (W-1231). Under
   them, a line linking to the wiki's Supported Printers page.
-- **Bars:** firmware versions and boards, each on its own. Nothing is cross-tabulated.
+- **Bars:** firmware versions (the last full day's) and boards (this month's), each on its own. Nothing is cross-tabulated.
 - **What's shared:** one line naming the checkbox, with a link to `stats-worker/README.md`
   for what is kept and what never is (W-1231; lists of both before it).
 - **Not shown:** failures in any form, and "Other LaserWriter" names.
