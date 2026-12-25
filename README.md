@@ -11,6 +11,8 @@ AirWriter is open hardware. You can build your own or buy one assembled.
 The [first batch of 40](https://shop.wells.ee/products/airwriter/?ref=github-readme)
 ships in late January.
 
+As featured in [RetroPC NEWS](https://retropcnews.com/archives/13103)
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/airwriter.jpg">
   <img src="docs/images/airwriter-print.webp" width="600" alt="Selecting Apple ImageWriter II on an iPhone and printing a color Christmas banner on fanfold paper">
