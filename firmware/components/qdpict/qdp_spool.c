@@ -111,12 +111,16 @@ qdp_t *qdp_open_in(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t 
     const float k = 72.0f / (float)vres * (float)pct / 100;
     const float pw = (float)(wide ? b - t : r - l) * k, ph = (float)(wide ? r - l : b - t) * k;
     e = QDP_E_NOMEM;
-    q = big_calloc(1, sizeof *q);
-    if (!q) goto fail;
+    // The job itself goes first in the room, when it fits there.
     const size_t off = room ? (size_t)(-(uintptr_t)room & 7) : 0;
-    if (room && room_len > off) {
+    const size_t mine = (sizeof *q + 7) & ~(size_t)7;
+    const int in = room && room_len >= off + mine;
+    q = in ? memset((uint8_t *)room + off, 0, sizeof *q) : big_calloc(1, sizeof *q);
+    if (!q) goto fail;
+    if (in) {
         q->room = (uint8_t *)room + off;
         q->room_n = room_len - off;
+        q->room_used = mine;
     }
     q->spool = f;
     q->fork = (qdp_buf_t){ fonts, fonts ? fn : 0 };
@@ -172,7 +176,7 @@ void qdp_free(qdp_t *q)
     give(q, q->line);
     give(q, q->draw.qx);
     give(q, q->draw.edge);
-    free(q);
+    give(q, q);
 }
 
 void qdp_info(const qdp_t *q, qdp_info_t *o) { *o = q->info; }
