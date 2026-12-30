@@ -30,7 +30,7 @@
 
 typedef struct {
     int      pages;
-    int      copies;             // the print record's
+    int      copies;             // the Print dialog's
     int      landscape;
     int      percent;            // Page Setup's Scale
     uint32_t sheet_w, sheet_h;   // dots, as printed: portrait
@@ -79,6 +79,9 @@ void qdp_recv_data(qdp_recv_t *r, const uint8_t *d, size_t n);
 int  qdp_recv_end(qdp_recv_t *r);
 const uint8_t *qdp_recv_file(const qdp_recv_t *r, int which, size_t *len);  // NULL when none came
 
+// The Mac asked for every sheet to be fed by hand.
+int    qdp_by_hand(const uint8_t *spool, size_t spool_len);
+
 // Both files stay the caller's, and must outlive the job. fonts may be NULL. NULL on a bad
 // file or no memory, the reason in *err (may be NULL).
 qdp_t *qdp_open(const uint8_t *spool, size_t spool_len, const uint8_t *fonts, size_t fonts_len,
@@ -87,7 +90,7 @@ void   qdp_free(qdp_t *q);
 void   qdp_info(const qdp_t *q, qdp_info_t *o);
 void   qdp_notes(const qdp_t *q, qdp_notes_t *o);
 
-// urf_decode.h's urf_read_fn; ctx is the qdp_t. The job once through, copies not repeated.
+// urf_decode.h's urf_read_fn; ctx is the qdp_t. The whole job for each copy.
 int    qdp_urf_read(void *ctx, uint8_t *buf, size_t n);
 
 // One row of the page being read, for a host tool: draws page `page` from the top when row is 0,

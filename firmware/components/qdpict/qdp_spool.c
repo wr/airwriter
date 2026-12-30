@@ -2,7 +2,10 @@
 // The spool file's pages, drawn a band at a time and given as URF. See include/qdpict.h.
 #include "qdp_int.h"
 
-enum { PRINT_REC = 12, FIRST_PAGE = 132, URF_ROW_CAP = 3600 * 2 };
+// COPIES: where the driver leaves its dialog's Copies, a field of its own. iCopies, at 66,
+// always says 1.
+// SOURCE: the first sheet's paper source and the others', a byte each: 0 by hand, 1 the cassette.
+enum { PRINT_REC = 12, COPIES = 46, SOURCE = 54, FIRST_PAGE = 132, URF_ROW_CAP = 3600 * 2 };
 
 struct qdp {
     qdp_buf_t   spool, fork;
@@ -19,6 +22,7 @@ struct qdp {
     int32_t     band_row;
     // The URF being read.
     int         page;               // -1 the file header
+    int         copy;               // the copies before it
     int32_t     row;                // -1 the page header
     uint8_t     out[URF_ROW_CAP];
     size_t      out_n, out_o;
@@ -58,6 +62,11 @@ static void sheet_dots(float w, float h, uint32_t *dw, uint32_t *dh)
     *dh = (uint32_t)(h * QDP_DPI / 72 + 0.5f);
 }
 
+int qdp_by_hand(const uint8_t *spool, size_t n)
+{
+    return n >= FIRST_PAGE && !spool[PRINT_REC + SOURCE] && !spool[PRINT_REC + SOURCE + 1];
+}
+
 qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn, int *err)
 {
     int e = QDP_E_FILE;
@@ -81,9 +90,9 @@ qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn,
     if (!q) goto fail;
     q->spool = f;
     q->fork = (qdp_buf_t){ fonts, fonts ? fn : 0 };
-    q->info = (qdp_info_t){ .pages = (int)pages, .copies = qb16(f, PRINT_REC + 66), .landscape = wide,
+    q->info = (qdp_info_t){ .pages = (int)pages, .copies = qb16(f, PRINT_REC + COPIES), .landscape = wide,
                             .percent = pct };
-    if (q->info.copies < 1) q->info.copies = 1;
+    if (q->info.copies < 1 || q->info.copies > 999) q->info.copies = 1;
     sheet_dots(pw, ph, &q->info.sheet_w, &q->info.sheet_h);
     e = QDP_E_FILE;
     if (q->info.sheet_w < 300 || q->info.sheet_w > 3600 || q->info.sheet_h < 300 ||
@@ -209,13 +218,16 @@ static int next_piece(qdp_t *q)
     q->out_o = 0;
     if (q->page < 0) {
         memcpy(q->out, "UNIRAST\0", 8);
-        put32(q->out + 8, (uint32_t)q->info.pages);
+        put32(q->out + 8, (uint32_t)(q->info.pages * q->info.copies));
         q->out_n = 12;
         q->page = 0;
         q->row = -1;
         return 1;
     }
-    if (q->page >= q->info.pages) return 0;
+    if (q->page >= q->info.pages) {     // the whole job again for the next copy
+        if (++q->copy >= q->info.copies) return 0;
+        q->page = 0;
+    }
     if (q->row < 0) {
         memset(q->out, 0, 32);
         q->out[0] = 8;                  // 8-bit gray

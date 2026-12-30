@@ -3,6 +3,7 @@
 #include "lw_caps.h"
 #include "lt_proto.h"
 #include "sw_adapter.h"
+#include "lw_share.h"
 #include "sw_session.h"
 #include "qd_status.h"
 #include <stdio.h>
@@ -1211,24 +1212,35 @@ static int sock_prints(const pr_list_t *l, int s, int cable_port)
     return !(l->lt_socks >> s & 1) && l->lt_port != s + 1 && cable_port != s + 1;
 }
 
-// Port record r is one a Mac's own StyleWriter driver is offered: a shared StyleWriter, the
+// Port record r is one a Mac's own driver for its kind is offered: a shared StyleWriter (W-1301:
+// or QuickDraw LaserWriter), the
 // printer on its socket now (the record that answered there last, with no Something else
 // record on the socket), on a socket doing the printer job. A record whose printer was
 // swapped for an ImageWriter, or whose socket went to LocalTalk, is none.
-static int swa_offered(const pr_list_t *l, const pr_rec_t *r, int cable_port)
+static int drv_offered(const pr_list_t *l, const pr_rec_t *r, pr_kind_t kind, int cable_port)
 {
-    if (r->where != PR_WHERE_PORT || r->kind != PR_KIND_STYLEWRITER || !r->shared || !r->identified)
+    if (r->where != PR_WHERE_PORT || r->kind != kind || !r->shared || !r->identified)
         return 0;
     int s = pr_port_sock(l, r);
     return r == pr_port_current(l, s) && !pr_port_said_other(l, s) && sock_prints(l, s, cable_port);
 }
 
-int pr_offers_swa(const pr_list_t *l, int cable_port, uint8_t ids[PR_SWA_MAX])
+static int drv_offers(const pr_list_t *l, pr_kind_t kind, int cable_port, uint8_t ids[PR_SWA_MAX])
 {
     int n = 0;
     for (int i = 0; i < l->n && n < PR_SWA_MAX; i++)
-        if (swa_offered(l, &l->r[i], cable_port)) ids[n++] = l->r[i].id;
+        if (drv_offered(l, &l->r[i], kind, cable_port)) ids[n++] = l->r[i].id;
     return n;
+}
+
+int pr_offers_swa(const pr_list_t *l, int cable_port, uint8_t ids[PR_SWA_MAX])
+{
+    return drv_offers(l, PR_KIND_STYLEWRITER, cable_port, ids);
+}
+
+int pr_offers_lws(const pr_list_t *l, int cable_port, uint8_t ids[PR_SWA_MAX])
+{
+    return drv_offers(l, PR_KIND_QDLASER, cable_port, ids);
 }
 
 const char *pr_swa_type(int model)
@@ -1241,14 +1253,14 @@ const char *pr_swa_type(int model)
     }
 }
 
-int pr_offer_swa_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[NBP_NAME_MAX + 1],
-                    uint8_t type[NBP_NAME_MAX + 1])
+static int drv_offer_as(const pr_list_t *l, pr_kind_t kind, int id, int cable_port,
+                        uint8_t obj[NBP_NAME_MAX + 1], uint8_t type[NBP_NAME_MAX + 1])
 {
     uint8_t ids[PR_SWA_MAX], was[NBP_NAME_MAX + 1] = { 0 }, was_type[NBP_NAME_MAX + 1] = { 0 };
-    int n = pr_offers_swa(l, cable_port, ids);
+    int n = drv_offers(l, kind, cable_port, ids);
     for (int k = 0; k < n; k++) {
         const pr_rec_t *r = &l->r[pr_index(l, ids[k])];
-        const char *t = pr_swa_type(r->model);
+        const char *t = kind == PR_KIND_QDLASER ? LWS_TYPE : pr_swa_type(r->model);
         if (!t) continue;                             // no driver of Apple's knows it
         nbp_name(obj, r->name);
         if (!obj[0]) nbp_name(obj, pr_model_name(r->model));
@@ -1265,6 +1277,18 @@ int pr_offer_swa_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[NBP_
     }
     obj[0] = type[0] = 0;
     return 0;
+}
+
+int pr_offer_swa_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[NBP_NAME_MAX + 1],
+                    uint8_t type[NBP_NAME_MAX + 1])
+{
+    return drv_offer_as(l, PR_KIND_STYLEWRITER, id, cable_port, obj, type);
+}
+
+int pr_offer_lws_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[NBP_NAME_MAX + 1],
+                    uint8_t type[NBP_NAME_MAX + 1])
+{
+    return drv_offer_as(l, PR_KIND_QDLASER, id, cable_port, obj, type);
 }
 
 static pr_box_t one_state(const pr_live_t *v)
@@ -1927,8 +1951,10 @@ size_t pr_json(const pr_list_t *l, const pr_live_t live[PR_MAX], char *buf, size
         const pr_rec_t *r = &l->r[i];
         char seen_as[3 * NBP_NAME_MAX + 1];
         uint8_t sw_as[NBP_NAME_MAX + 1], sw_type[NBP_NAME_MAX + 1];
-        // W-1193: and each StyleWriter its own driver finds, under the name it is offered by.
-        int sw = r->where == PR_WHERE_PORT && pr_offer_swa_as(l, r->id, 0, sw_as, sw_type);
+        // W-1193: and each StyleWriter (W-1301: and QuickDraw LaserWriter) its own driver finds,
+        // under the name it is offered by.
+        int sw = r->where == PR_WHERE_PORT && (pr_offer_swa_as(l, r->id, 0, sw_as, sw_type) ||
+                                               pr_offer_lws_as(l, r->id, 0, sw_as, sw_type));
         if (!sw && (r->where == PR_WHERE_PORT ? r != own : !seen[i][0])) continue;
         if (sw) nbp_utf8(seen_as, sizeof seen_as, sw_as);
         else if (r->where == PR_WHERE_PORT) snprintf(seen_as, sizeof seen_as, "%s", r->name);

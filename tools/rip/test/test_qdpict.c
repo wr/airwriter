@@ -38,7 +38,8 @@ static void spool_begin(out_t *o, int pages, int wide)
     w16(o, 0); w16(o, 0); w16(o, wide ? 576 : 762); w16(o, wide ? 762 : 576);
     w16(o, -15); w16(o, -18); w16(o, wide ? 597 : 777); w16(o, wide ? 774 : 594);
     o->n = rec + 50; w16(o, 100);
-    o->n = rec + 66; w16(o, 2);
+    o->n = rec + 46; w16(o, 2);
+    o->n = rec + 54; w16(o, 0x0101);
     o->n = rec + 120;
 }
 static size_t page_begin(out_t *o)
@@ -175,6 +176,23 @@ static void pages_and_shapes(void)
     CHECK_EQ_INT(i.pages, 2);
     CHECK_EQ_INT(i.copies, 2);
     CHECK_EQ_INT(i.percent, 100);
+    // The URF is the job twice over, and says so.
+    urf_t u;
+    CHECK_EQ_INT(urf_open(&u, qdp_urf_read, q), URF_OK);
+    CHECK_EQ_INT((int)u.pages_total, 4);
+    int seen = 0;
+    const uint8_t *urow;
+    while (urf_next_page(&u) == URF_OK) {
+        seen++;
+        for (uint32_t y = 0; y < u.page.height; y++) if (urf_next_row(&u, &urow) != URF_OK) { CHECK(0); break; }
+    }
+    CHECK_EQ_INT(seen, 4);
+    urf_free(&u);
+    CHECK(!qdp_by_hand(S.b, S.n));
+    S.b[12 + 54] = 0;
+    CHECK(!qdp_by_hand(S.b, S.n));                      // the first sheet alone
+    S.b[12 + 55] = 0;
+    CHECK(qdp_by_hand(S.b, S.n) && !qdp_by_hand(S.b, 100));
     CHECK(!i.landscape && i.sheet_w == 2550 && i.sheet_h == 3300);
     CHECK(!qdp_row(q, 0, 3300) && !qdp_row(q, 2, 0));
     qdp_free(q);
@@ -260,7 +278,7 @@ static void as_urf(void)
         if (urf_next_row(&u, &row) != URF_OK || memcmp(row, page[r], 2550)) bad++;
     }
     CHECK_EQ_INT(bad, 0);
-    CHECK_EQ_INT(urf_next_page(&u), URF_END);
+    CHECK_EQ_INT(urf_next_page(&u), URF_OK);            // the second copy
     urf_free(&u);
     qdp_free(q);
 }

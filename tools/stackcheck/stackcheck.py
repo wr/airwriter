@@ -55,6 +55,12 @@ def roots(build):
         # through pointers; its deepest call is the job's end, which may keep the known-good record.
         ('swa_port_close', define(os.path.join(comp, 'localtalk/at_adapter.c'), 'PUMP_STACK'),
          "the StyleWriter adapter's pump, a job's end (main.c), PUMP_STACK"),
+        # W-1301: a Mac's LaserWriter 300 job, handed over once its files are in; and its page drawn
+        # on the pipeline's task, under the rip and the decoder (a pointer apart, 1 KB or so more).
+        ('lws_port_done', define(os.path.join(comp, 'localtalk/at_share.c'), 'JOB_STACK'),
+         "a Mac's LaserWriter 300 job, its files in (main.c), JOB_STACK"),
+        ('qdp_urf_read', define(os.path.join(comp, 'job_pipe/job_pipe.c'), 'PIPE_STACK'),
+         "that job's page drawn on the pipeline's task, PIPE_STACK"),
     ]
 
 

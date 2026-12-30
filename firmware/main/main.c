@@ -44,6 +44,8 @@
 #include "ethertalk.h"
 #include "et_transport.h"
 #include "at_adapter.h"
+#include "at_share.h"
+#include "qdpict.h"
 #include "lt_node.h"
 #include "laser.h"
 #include "printers.h"
@@ -221,6 +223,7 @@ static volatile int s_test_cancel;  // a second tap asked to stop it
 // s_tap_mux, so a tap as the job ends never lands its cancel on the next one.
 static int s_lt_owns;               // a Mac's job to the port's printer holds the lock
 static int s_swa_owns;              // W-1193: a Mac's own StyleWriter driver's job does
+static int s_lws_owns;              // W-1301: a Mac's LaserWriter 300 job, from its claim to its last page
 static volatile int s_relay_stopped;    // a tap stopped the job the relay carries
 
 static volatile int s_job_waiting;
@@ -1482,7 +1485,7 @@ static void pipe_page_out(void *ctx, int pages)
             s_stats_pages = pages;
             jobs_pages(pages);
         }
-    } else if (s_ipp_owns) {
+    } else if (s_ipp_owns || s_lws_owns) {
         // A 300's page too big for its memory was skipped: no sheet came out for it.
         if (s_job_fam == PR_FAM_QDLASER) pages -= s_qd_skipped;
         ipp_server_job_pages_for(s_port_job_slot, pages);
@@ -1827,6 +1830,19 @@ static const char *qd_name(void)
 // an LS's once that page is done), and a page too big for the printer's memory in the record's
 // screen goes in Apple's.
 
+// The job's screen and session, into `t`. 0, or -1.
+static int qd_job_target(qd_model_t m, int manual, job_pipe_target_t *t)
+{
+    char screen[sizeof s_set.dither];
+    int gain = 0;
+    ht_algo_t algo = HT_ATKINSON;
+    if (!printers_record_screen(s_port_job_record, screen, sizeof screen, &gain) &&
+        ht_algo_from_name(screen, &algo))
+        algo = HT_ATKINSON;
+    qd_link_stats(NULL, 1);
+    return qdlaser_job_begin(m, algo, gain, manual, t);
+}
+
 static esp_err_t qd_doc_begin(const char *format, const char *name, const ipp_job_opts_t *opts)
 {
     s_job_fam = PR_FAM_QDLASER;         // doc_claim took s_job_lock; qd_finished gives it
@@ -1853,16 +1869,9 @@ static esp_err_t qd_doc_begin(const char *format, const char *name, const ipp_jo
     led_grid_set_source(LG_SRC_AIRPRINT);
     line_source();
     job_start_post(SK);
-    char screen[sizeof s_set.dither];
-    int gain = 0;
-    ht_algo_t algo = HT_ATKINSON;
-    if (!printers_record_screen(s_port_job_record, screen, sizeof screen, &gain) &&
-        ht_algo_from_name(screen, &algo))
-        algo = HT_ATKINSON;
     job_pipe_target_t t = { 0 };
     s_job_pipe_ok = 0;
-    qd_link_stats(NULL, 1);
-    if (qdlaser_job_begin(m, algo, gain, manual, &t)) return ESP_FAIL;
+    if (qd_job_target(m, manual, &t)) return ESP_FAIL;
     esp_err_t err = job_pipe_begin_to(name, &t);
     s_job_pipe_ok = err == ESP_OK;
     return err;
@@ -1881,11 +1890,15 @@ static void qd_page_cb(int page, int apple, uint32_t bytes, int too_big)
     }
 }
 
+static void lws_undraw(void);
+
 // The rip is over and every page that was going to print is loaded, the last still printing,
 // or the job was abandoned. On the rip task (or the IPP worker, when the pipeline never started).
 static void qd_finished(const job_pipe_stats_t *st, int ok)
 {
     int cancelled = s_job_cancelled;
+    int mac = s_lws_owns;               // W-1301: a vintage Mac's, not a phone's
+    lws_undraw();
     // W-1144: the last page is still printing as the rip ends; the job's end waits for its done.
     int64_t t_end = esp_timer_get_time();
     int rc = qdlaser_job_end(!(st->rc == 0 && ok && !cancelled));
@@ -1925,14 +1938,18 @@ static void qd_finished(const job_pipe_stats_t *st, int ok)
              (unsigned)ls.chunks, (unsigned)ls.bits, (unsigned)ls.bad_bits, (unsigned)ls.stalls,
              (unsigned)ls.unchecked, (int)ls.worst_end_us, (unsigned)ls.fail_why,
              (unsigned)ls.fail_got, (unsigned)ls.fail_want, (int)ls.fail_took_us, (int)ls.fail_due_us);
-    printer_state_post(printed ? PS_EV_JOB_DONE : cancelled ? PS_EV_JOB_CANCELLED
-                                                            : PS_EV_JOB_FAILED);
+    // A Mac that goes away before its job is in is done with it, as its ImageWriter job is.
+    printer_state_post(printed || (mac && !ok && !cancelled) ? PS_EV_JOB_DONE
+                       : cancelled ? PS_EV_JOB_CANCELLED : PS_EV_JOB_FAILED);
     stats_port(printers_record_model(s_port_job_record),
                printed ? st->pages - s_qd_skipped : s_stats_pages,
                printed ? STATS_DONE : cancelled ? STATS_CANCELED : STATS_FAILED, port_why(P, !ok));
     P->last_qd_ms = uptime_ms();         // its status was just in the job: the next in 3 s
     s_job_fam = PR_FAM_NONE;
     s_ipp_owns = 0;
+    portENTER_CRITICAL(&s_tap_mux);
+    s_lws_owns = 0;                      // from here a tap is not this job's to stop
+    portEXIT_CRITICAL(&s_tap_mux);
     line_source();
     if (printed) ipp_server_job_pages_for(s_port_job_slot, st->pages - s_qd_skipped);   // W-1141
     xSemaphoreGive(s_job_lock);
@@ -2940,6 +2957,144 @@ static void swa_port_close(void *ctx, const at_swa_end_t *e)
     xSemaphoreGive(s_job_lock);
 }
 
+// ------------------------------------------------- a Mac's LaserWriter 300 job
+// W-1301: a vintage Mac prints to a port QuickDraw LaserWriter with Apple's own driver, as to one
+// another Mac shares (lw_share.h). The driver sends pictures and fonts; the board draws them
+// (qdpict.h) and prints the pages as it prints a phone's. at_share.c keeps the one job while its
+// files arrive, into the job pool, and calls these: claim to begin on the link's task (its lock
+// held, so none waits), done on the job's own. From done the job is qd_doc_begin's: the pipeline
+// rips it and qd_finished ends it and gives the job lock.
+
+static int       s_lws_sock, s_lws_id;
+static at_link_t s_lws_link;
+static qdp_t    *s_lws_doc;                 // the job being drawn, on the pipeline's task
+
+// Busy, and asked again while the Mac waits, unless the record's printer is the one on its socket
+// right now with its clock running, as swa_port_claim judges a StyleWriter.
+static int lws_port_claim(void *ctx, at_link_t link, int id)
+{
+    (void)ctx;
+    if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
+        s_job_waiting = 1;                  // an update in progress gives way (W-1048)
+        return 1;
+    }
+    int k = printers_record_sock(id);
+    const psock_t *p = k >= 0 && k < PORTS_MAX ? &s_ps[k] : NULL;
+    if (!p || !printers_lws_offered((int)link, id) || !sock_prints(k) ||
+        p->fam != PR_FAM_QDLASER || printers_port_family(k) != PR_FAM_QDLASER ||
+        printers_port_absent(id) || p->confirm != PA_NONE || !p->clocked) {
+        xSemaphoreGive(s_job_lock);
+        return 1;
+    }
+    s_lws_sock = k;
+    s_lws_id = id;
+    s_lws_link = link;
+    return 0;
+}
+
+static void lws_port_unclaim(void *ctx)
+{
+    (void)ctx;
+    xSemaphoreGive(s_job_lock);
+}
+
+static uint8_t *lws_port_room(void *ctx, size_t *cap)
+{
+    (void)ctx;
+    return job_pipe_lend(cap);
+}
+
+// The job's books, as swa_port_begin's.
+static void lws_port_begin(void *ctx)
+{
+    (void)ctx;
+    s_job_sock = s_lws_sock;
+    s_job_rec = s_lws_id;
+    s_port_job_slot = -1;                   // no phone is told of it
+    s_port_job_record = s_lws_id;
+    s_job_error[0] = '\0';
+    strncpy(s_last_job, lt_job_name(s_lws_link), sizeof s_last_job - 1);
+    s_printer_failed = 0;
+    s_qd_bad_page = 0;
+    s_qd_skipped = 0;
+    s_stats_pages = 0;
+    s_qd_model = pr_model_to_qd(printers_record_model(s_lws_id));
+    s_job_fam = PR_FAM_QDLASER;
+    portENTER_CRITICAL(&s_tap_mux);
+    s_job_cancelled = 0;
+    s_lws_owns = 1;                         // a tap stops it from here (stop_printing)
+    portEXIT_CRITICAL(&s_tap_mux);
+    s_job_unheard = job_unheard_at(s_lws_sock);
+    s_printing = 1;
+    job_touch();
+    memdiag_mark("job start");
+    led_grid_set_source(LG_SRC_LOCALTALK);
+    line_source();
+    job_start_post(s_lws_sock);
+    printer_state_post(PS_EV_ACTIVITY);
+    jobs_open_mac(s_lws_id, s_lws_link);
+    ESP_LOGI(TAG, "job from a Mac's LaserWriter 300 driver on %s", port_tag(s_lws_sock));
+}
+
+// Everything the Mac sent is in the pool, or it stopped. The session's memory is taken before
+// the drawing's, which makes do with less.
+static void lws_port_done(void *ctx, const at_lws_end_t *e)
+{
+    (void)ctx;
+    printer_sock_select(s_lws_sock);
+    s_job_pipe_ok = 0;
+    job_pipe_stats_t none = { 0 };
+    int ok = e->ok || e->full;              // 0: the Mac went away
+    if (e->stopped) s_job_cancelled = 1;
+    if (e->full)
+        snprintf(s_job_error, sizeof s_job_error, "The job didn’t fit in AirWriter’s memory.");
+    job_pipe_target_t t = { 0 };
+    int err = QDP_E_NOMEM;
+    if (!e->ok || s_job_cancelled || s_psock != s_lws_sock) goto over;
+    const qd_spec_t *sp = qd_spec(s_qd_model);
+    if (qd_job_target(s_qd_model, sp && sp->src_manual && qdp_by_hand(e->spool, e->spool_len), &t))
+        goto over;
+    s_lws_doc = qdp_open(e->spool, e->spool_len, e->fonts, e->fonts_len, &err);
+    if (!s_lws_doc) {
+        ESP_LOGE(TAG, "the Mac's job can't be drawn: %s",
+                 err == QDP_E_NOMEM ? "no memory" : "not the file we know");
+        goto over;
+    }
+    qdp_info_t i;
+    qdp_info(s_lws_doc, &i);
+    ESP_LOGI(TAG, "the Mac's job: %d page%s, %d cop%s, %s, %d%%, %u x %u dots", i.pages,
+             i.pages == 1 ? "" : "s", i.copies, i.copies == 1 ? "y" : "ies",
+             i.landscape ? "on its side" : "upright", i.percent, (unsigned)i.sheet_w,
+             (unsigned)i.sheet_h);
+    t.read = qdp_urf_read;
+    t.read_ctx = s_lws_doc;
+    t.held = e->held;
+    s_doc_ok = 1;
+    if (job_pipe_begin_to(s_last_job, &t) != ESP_OK) goto over;
+    if (s_job_cancelled) {                  // a tap as it began: each start clears the last cancel
+        qdlaser_cancel();
+        job_pipe_abort();
+    }
+    return;                                 // qd_finished ends it, on the pipeline's task
+over:
+    none.rc = -1;
+    qd_finished(&none, ok);
+}
+
+// The pipeline has read the last of the job, or let it go: the drawing's memory back.
+static void lws_undraw(void)
+{
+    if (!s_lws_doc) return;
+    qdp_notes_t n;
+    qdp_notes(s_lws_doc, &n);
+    if (n.no_font || n.no_glyph || n.skipped || n.cut)
+        ESP_LOGW(TAG, "drawn otherwise than the Mac would: %u runs in another font, %u characters "
+                 "and %u pictures left out, %u pages cut off", (unsigned)n.no_font,
+                 (unsigned)n.no_glyph, (unsigned)n.skipped, (unsigned)n.cut);
+    qdp_free(s_lws_doc);
+    s_lws_doc = NULL;
+}
+
 // A Mac renamed a StyleWriter from its Chooser's Setup. The link's task only leaves it here
 // (it holds its link's lock, and a rename writes flash and takes every link's lock in turn);
 // the port task makes the rename the page would. The name is a person's: never logged.
@@ -3883,7 +4038,7 @@ static int stop_printing(const char *who)
         laser_job_cancel();
         return 1;
     }
-    int test = 0, lt = 0, swa = 0;
+    int test = 0, lt = 0, swa = 0, lws = 0;
     portENTER_CRITICAL(&s_tap_mux);
     if (s_test_running) {
         // An ImageWriter's write in progress is aborted; W-1041's resync runs before
@@ -3899,6 +4054,9 @@ static int stop_printing(const char *who)
         lt = 1;
     } else if (s_swa_owns) {
         swa = 1;
+    } else if (s_lws_owns) {
+        s_job_cancelled = 1;
+        lws = 1;
     }
     portEXIT_CRITICAL(&s_tap_mux);
     if (test) {
@@ -3915,6 +4073,15 @@ static int stop_printing(const char *who)
         // resets the printer, on its own stack.
         at_swa_stop();
         ESP_LOGI(TAG, "%s: stopping the Mac's StyleWriter job", who);
+        return 1;
+    }
+    if (lws) {
+        // W-1301: its files are still coming, or its pages are printing as a phone's do.
+        if (!at_lws_stop()) {
+            qdlaser_cancel();
+            job_pipe_abort();
+        }
+        ESP_LOGI(TAG, "%s: stopping the Mac's LaserWriter job", who);
         return 1;
     }
     if (ipp_server_cancel_printing()) {
@@ -5662,6 +5829,12 @@ void app_main(void)
         .rename = swa_port_rename,
     };
     at_swa_init(&swa_port);
+    // W-1301: and the one its LaserWriter 300 driver prints through.
+    static const at_lws_port_t lws_port = {
+        .claim = lws_port_claim, .unclaim = lws_port_unclaim, .room = lws_port_room,
+        .begin = lws_port_begin, .done = lws_port_done,
+    };
+    at_lws_init(&lws_port);
     // The cables' offers, kept for each node's start: after the sockets are known (the offers
     // are per socket, W-1186), before any node starts.
     offers_apply();

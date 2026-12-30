@@ -194,7 +194,8 @@ build/swahost: swahost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/
                $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c $(LT)/sw_pipe.c $(SRCS) | build
 	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -o $@ $^ -lm -lz -lpthread
 
-# The board's shared LaserWriter on the host, for a Mac in Basilisk II to print to (W-1301): the link, the far end of Apple's driver, and the drawing.
+# The board's shared LaserWriter on the host, for a Mac in Basilisk II to print to (W-1301): the
+# link, the far end of Apple's driver, and the drawing.
 build/lwshost: lwshost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/lw_share.c \
                $(LT)/pap_client.c $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c \
                $(wildcard $(COMP)/qdpict/*.c) | build
