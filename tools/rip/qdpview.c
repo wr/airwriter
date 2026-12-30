@@ -29,8 +29,22 @@ int main(int argc, char **argv)
     }
     size_t sn, fn;
     uint8_t *s = load(argv[1], &sn), *f = load(argv[2], &fn);
+    // As the board takes them: into one buffer, a packet at a time.
+    static qdp_recv_t r;
+    uint8_t *room = malloc(sn + fn + 2);
+    if (!room) return 1;
+    qdp_recv_init(&r, room, sn + fn + 2);
+    for (int w = 0; w < 2; w++) {
+        const uint8_t *d = w ? f : s;
+        const size_t n = w ? fn : sn;
+        qdp_recv_begin(&r, w, (uint32_t)n);
+        for (size_t i = 0; i < n; i += 572) qdp_recv_data(&r, d + i, n - i < 572 ? n - i : 572);
+        if (qdp_recv_end(&r)) { fprintf(stderr, "qdpview: file %d would not go in\n", w + 1); return 1; }
+    }
+    printf("%zu KB sent, %zu KB kept; ", (sn + fn) / 1024, r.used / 1024);
     int err;
-    qdp_t *q = qdp_open(s, sn, f, fn, &err);
+    const uint8_t *ks = qdp_recv_file(&r, 0, &sn), *kf = qdp_recv_file(&r, 1, &fn);
+    qdp_t *q = qdp_open(ks, sn, kf, fn, &err);
     if (!q) { fprintf(stderr, "qdpview: error %d\n", err); return 1; }
     qdp_info_t i;
     qdp_info(q, &i);
@@ -55,6 +69,7 @@ int main(int argc, char **argv)
            i.pages, i.pages == 1 ? "" : "s", i.sheet_w, i.sheet_h, i.landscape ? " sideways" : "",
            i.percent, i.copies, i.copies == 1 ? "y" : "ies", n.no_font, n.no_glyph, n.skipped, n.cut);
     qdp_free(q);
+    free(room);
     free(s);
     free(f);
     return 0;

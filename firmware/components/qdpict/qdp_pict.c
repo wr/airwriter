@@ -30,7 +30,6 @@ struct qdp_play {
     float        adv[GLYPHS];
     uint8_t      clut[256];
     uint8_t      row[ROW_MAX + 8];
-    uint8_t      gray[ROW_MAX * 8]; // a source row, one byte a pixel
 };
 
 size_t qdp_play_size(void) { return sizeof(qdp_play_t); }
@@ -169,29 +168,25 @@ static void unpack(qdp_play_t *s, qdp_buf_t in, size_t want, size_t unit)
     }
 }
 
-// The source row in row[] as grays, or as bits (0 and 1) for a bitmap.
-static void to_gray(qdp_play_t *s, const image_t *m, int w)
+// Pixel x of the source row in row[], w wide: its gray, or a bitmap's bit.
+static inline uint8_t pixel(const qdp_play_t *s, const image_t *m, int w, int x)
 {
     const uint8_t *r = s->row;
-    const int planes = m->direct && m->size == 32 && m->pack == 4;
-    for (int x = 0; x < w; x++) {
-        uint8_t v;
-        if (!m->pixmap) v = r[x >> 3] >> (7 - (x & 7)) & 1;
-        else if (planes) {
-            const uint8_t *c = r + (m->comps == 4 ? w : 0);
-            v = luma(c[x] * 257u, c[w + x] * 257u, c[2 * w + x] * 257u);
-        } else if (m->size == 32) {
-            const uint8_t *c = r + (m->pack == 2 ? x * 3 : x * 4 + 1);
-            v = luma(c[0] * 257u, c[1] * 257u, c[2] * 257u);
-        } else if (m->size == 16) {
-            unsigned c = (unsigned)r[x * 2] << 8 | r[x * 2 + 1];
-            v = luma((c >> 10 & 31) * 2114u, (c >> 5 & 31) * 2114u, (c & 31) * 2114u);
-        } else {
-            const int per = 8 / m->size, sh = (per - 1 - x % per) * m->size;
-            v = s->clut[r[x / per] >> sh & ((1 << m->size) - 1)];
-        }
-        s->gray[x] = v;
+    if (!m->pixmap) return r[x >> 3] >> (7 - (x & 7)) & 1;
+    if (m->size == 32 && m->pack == 4) {                // its reds, then its greens, its blues
+        const uint8_t *c = r + (m->comps == 4 ? w : 0) + x;
+        return luma(c[0] * 257u, c[w] * 257u, c[2 * w] * 257u);
     }
+    if (m->size == 32) {
+        const uint8_t *c = r + (m->pack == 2 ? x * 3 : x * 4 + 1);
+        return luma(c[0] * 257u, c[1] * 257u, c[2] * 257u);
+    }
+    if (m->size == 16) {
+        const unsigned c = (unsigned)r[x * 2] << 8 | r[x * 2 + 1];
+        return luma((c >> 10 & 31) * 2114u, (c >> 5 & 31) * 2114u, (c & 31) * 2114u);
+    }
+    const int per = 8 / m->size, sh = (per - 1 - x % per) * m->size;
+    return s->clut[r[x / per] >> sh & ((1 << m->size) - 1)];
 }
 
 static void bits(qdp_play_t *s, int op)
@@ -256,7 +251,6 @@ static void bits(qdp_play_t *s, int op)
             memset(s->row, 0, bytes);
             unpack(s, in, bytes, m.direct && m.size == 16 ? 2 : 1);
         }
-        to_gray(s, &m, w);
         for (int y = a; y < b; y++) {
             const int c = qdp_clip_row(d, y);
             uint8_t *px = d->px + (size_t)(y - d->y0) * (size_t)(d->x1 - d->x0) - d->x0;
@@ -264,12 +258,14 @@ static void bits(qdp_play_t *s, int op)
                 int l = qceil(x0 - 0.5f), e = qceil(x1 - 0.5f);
                 if (l < d->spans[i].a) l = d->spans[i].a;
                 if (e > d->spans[i].b) e = d->spans[i].b;
+                int at = -1;
+                uint8_t v = 0;
                 for (int x = l; x < e; x++) {
                     int sx = (int)(((float)x + 0.5f - x0) * kx);
                     if (sx >= sw) sx = sw - 1;
                     sx += src.l - m.bounds.l;
                     if (sx < 0 || sx >= w) continue;
-                    uint8_t v = s->gray[sx];
+                    if (sx != at) { v = pixel(s, &m, w, sx); at = sx; }
                     if (!m.pixmap) {
                         // A bitmap's set bits are the foreground color, as a pattern's are.
                         int set = v, md = mode;
@@ -321,8 +317,7 @@ static void read_pixpat(qdp_play_t *s, qdp_paint_t *p)
         memset(s->row, 0, (size_t)m.row_bytes);
         if (m.row_bytes < 8) memcpy(s->row, in.p, in.n);
         else unpack(s, in, (size_t)m.row_bytes, 1);
-        to_gray(s, &m, w < 8 ? w : 8);
-        for (int x = 0; x < 8; x++) p->tile[r * 8 + x] = s->gray[x % w];
+        for (int x = 0; x < 8; x++) p->tile[r * 8 + x] = pixel(s, &m, w, x % w);
     }
     for (int r = h; r < 8; r++) memcpy(p->tile + r * 8, p->tile + (r % h) * 8, 8);
     p->tiled = 1;

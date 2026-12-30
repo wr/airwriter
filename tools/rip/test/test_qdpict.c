@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A Mac's job for a shared LaserWriter 300 (W-1301, qdpict.h): the pages found and drawn, the
+// letters where the Mac put them, repeated fonts left out as they arrive, and damaged jobs. The
+// jobs and the font are made here; Apple's are never committed.
+#include "qdpict.h"
+#include "urf_decode.h"
+#include "test_util.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ---- Writing big-endian things
+typedef struct { uint8_t b[60000]; size_t n; } out_t;
+static void w8(out_t *o, unsigned v)  { o->b[o->n++] = (uint8_t)v; }
+static void w16(out_t *o, int v)      { w8(o, (unsigned)v >> 8 & 255); w8(o, (unsigned)v & 255); }
+static void w32(out_t *o, uint32_t v) { w16(o, (int)(v >> 16)); w16(o, (int)(v & 0xFFFF)); }
+static void wn(out_t *o, const void *d, size_t n) { memcpy(o->b + o->n, d, n); o->n += n; }
+static void at32(out_t *o, size_t at, uint32_t v)
+{
+    size_t n = o->n;
+    o->n = at;
+    w32(o, v);
+    o->n = n;
+}
+static void rect(out_t *o, int op, int t, int l, int b, int r)
+{
+    w16(o, op); w16(o, t); w16(o, l); w16(o, b); w16(o, r);
+}
+
+// ---- A spool file. The paper is Letter, or it on its side, its corner at (-18, -15).
+static void spool_begin(out_t *o, int pages, int wide)
+{
+    memset(o, 0, sizeof *o);
+    w16(o, 1); w32(o, 0); w16(o, 0); w32(o, (uint32_t)pages);
+    size_t rec = o->n;
+    w16(o, 12); w16(o, 0); w16(o, 72); w16(o, 72);
+    w16(o, 0); w16(o, 0); w16(o, wide ? 576 : 762); w16(o, wide ? 762 : 576);
+    w16(o, -15); w16(o, -18); w16(o, wide ? 597 : 777); w16(o, wide ? 774 : 594);
+    o->n = rec + 50; w16(o, 100);
+    o->n = rec + 66; w16(o, 2);
+    o->n = rec + 120;
+}
+static size_t page_begin(out_t *o)
+{
+    size_t at = o->n;
+    w32(o, 0);
+    w16(o, 0); w16(o, 0); w16(o, 0); w16(o, 762); w16(o, 762);
+    w16(o, 0x11); w16(o, 0x2FF);
+    w16(o, 0x0C00);
+    for (int i = 0; i < 24; i++) w8(o, 0);
+    return at;
+}
+static void page_end(out_t *o, size_t at) { o->n += o->n & 1; w16(o, 0xFF); w32(o, (uint32_t)at); }
+static void spool_end(out_t *o) { at32(o, 2, (uint32_t)o->n); }
+
+// ---- A font of one letter: 'A' is a box 500 wide on its baseline, 700 tall, in 1000 to the em
+// and 600 of advance. 'B' is a circle of curve points alone. Everything else has no shape.
+static size_t mk_sfnt(uint8_t *d, uint8_t fill)
+{
+    static out_t t, o;
+    size_t tab[7][2];
+    memset(&t, 0, sizeof t);
+    int i = 0;
+#define TAB(body) do { tab[i][0] = t.n; body; tab[i][1] = t.n - tab[i][0]; i++; while (t.n & 3) w8(&t, 0); } while (0)
+    TAB({ w16(&t, 0); w16(&t, 1); w16(&t, 1); w16(&t, 0); w32(&t, 12);        // cmap, format 0
+          w16(&t, 0); w16(&t, 262); w16(&t, 0);
+          for (int c = 0; c < 256; c++) w8(&t, c == 'A' ? 1 : c == 'B' ? 2 : 0); });
+    TAB({ w16(&t, 1); w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 700);      // glyf: the box
+          w16(&t, 3); w16(&t, 0); w8(&t, 1); w8(&t, 1); w8(&t, 1); w8(&t, 1);
+          w16(&t, 0); w16(&t, 500); w16(&t, 0); w16(&t, -500);
+          w16(&t, 0); w16(&t, 0); w16(&t, 700); w16(&t, 0);
+          // the circle: four corners, no point on it
+          w16(&t, 1); w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 500);
+          w16(&t, 3); w16(&t, 0); w8(&t, 0); w8(&t, 0); w8(&t, 0); w8(&t, 0);
+          w16(&t, 0); w16(&t, 500); w16(&t, 0); w16(&t, -500);
+          w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 0); });
+    TAB({ for (int k = 0; k < 18; k++) w16(&t, k == 9 ? 1000 : 0); w16(&t, 0);
+          for (int k = 0; k < 6; k++) w16(&t, 0); w16(&t, 0); w16(&t, 0); });
+    TAB({ for (int k = 0; k < 17; k++) w16(&t, 0); w16(&t, 3); });              // hhea
+    TAB({ w16(&t, 600); w16(&t, 0); w16(&t, 600); w16(&t, 0); w16(&t, 600); w16(&t, 0); });
+    TAB({ w16(&t, 0); w16(&t, 0); w16(&t, 17); w16(&t, 34); });
+    TAB({ w32(&t, 0x10000); w16(&t, 3); });
+#undef TAB
+    static const char *tag[7] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp" };
+    memset(&o, 0, sizeof o);
+    w32(&o, 0x10000); w16(&o, 7); w16(&o, 0); w16(&o, 0); w16(&o, 0);
+    for (int k = 0; k < 7; k++) {
+        wn(&o, tag[k], 4); w32(&o, fill); w32(&o, (uint32_t)(12 + 7 * 16 + tab[k][0])); w32(&o, (uint32_t)tab[k][1]);
+    }
+    wn(&o, t.b, t.n);
+    memcpy(d, o.b, o.n);
+    return o.n;
+}
+
+// ---- A resource file: FONDs `ids`, each with an sfnt of its own listing, the same bytes in all
+// but the last when odd is set.
+static void mk_fork(out_t *o, const int *ids, int n, int odd)
+{
+    static uint8_t f[4000];
+    uint32_t at[8], fond[8];
+    memset(o, 0, sizeof *o);
+    o->n = 256;
+    for (int i = 0; i < n; i++) {
+        size_t l = mk_sfnt(f, odd && i == n - 1 ? 7 : 0);
+        at[i] = (uint32_t)(o->n - 256);
+        w32(o, (uint32_t)l); wn(o, f, l);
+    }
+    for (int i = 0; i < n; i++) {
+        fond[i] = (uint32_t)(o->n - 256);
+        w32(o, 60);
+        for (int k = 0; k < 26; k++) w16(o, k == 1 ? ids[i] : 0);
+        w16(o, 0); w16(o, 0); w16(o, 0); w16(o, 900 + i);
+    }
+    const size_t map = o->n;
+    o->n += 24;
+    w16(o, 28); w16(o, 28 + 2 + 16 + n * 24);
+    w16(o, 1);
+    wn(o, "sfnt", 4); w16(o, n - 1); w16(o, 18);
+    wn(o, "FOND", 4); w16(o, n - 1); w16(o, 18 + n * 12);
+    for (int i = 0; i < n; i++) { w16(o, 900 + i); w16(o, -1); w32(o, at[i]); w32(o, 0); }
+    for (int i = 0; i < n; i++) { w16(o, ids[i]); w16(o, -1); w32(o, fond[i]); w32(o, 0); }
+    at32(o, 0, 256); at32(o, 4, (uint32_t)map); at32(o, 8, (uint32_t)(map - 256));
+    at32(o, 12, (uint32_t)(o->n - map));
+    memcpy(o->b + map, o->b, 16);
+}
+
+static out_t S, F;
+static uint8_t page[3300][2550];
+static qdp_notes_t notes;
+
+static int draw(int p)
+{
+    int err;
+    qdp_t *q = qdp_open(S.b, S.n, F.n ? F.b : NULL, F.n, &err);
+    if (!q) return err;
+    for (uint32_t r = 0; r < 3300; r++) memcpy(page[r], qdp_row(q, p, r), 2550);
+    qdp_notes(q, &notes);
+    qdp_free(q);
+    return 0;
+}
+// A picture point in dots, on an upright page: the first dot whose middle is at or past it.
+static int dx(double h) { return (int)ceil((h + 18) * 300 / 72 - 0.5); }
+static int dy(double v) { return (int)ceil((v + 15) * 300 / 72 - 0.5); }
+
+static void text(out_t *o, int font, int size, int face, int v, int h, const char *s)
+{
+    w16(o, 3); w16(o, font); w16(o, 13); w16(o, size); w16(o, 4); w8(o, (unsigned)face); w8(o, 0);
+    w16(o, 0x28); w16(o, v); w16(o, h); w8(o, (unsigned)strlen(s)); wn(o, s, strlen(s));
+    o->n += o->n & 1;
+}
+
+static void pages_and_shapes(void)
+{
+    F.n = 0;
+    spool_begin(&S, 2, 0);
+    size_t p = page_begin(&S);
+    rect(&S, 0x31, 100, 100, 200, 300);                 // a black box
+    rect(&S, 0x33, 120, 120, 140, 140);                 // a hole
+    page_end(&S, p);
+    p = page_begin(&S);
+    w16(&S, 1); w16(&S, 10); w16(&S, 0); w16(&S, 0); w16(&S, 400); w16(&S, 200);
+    w16(&S, 9); for (int i = 0; i < 4; i++) w16(&S, 0xAA55);
+    rect(&S, 0x31, 100, 100, 200, 300);                 // gray, cut by the clip at 200
+    w16(&S, 9); for (int i = 0; i < 4; i++) w16(&S, 0xFFFF);
+    w16(&S, 0x20); w16(&S, 300); w16(&S, 50); w16(&S, 300); w16(&S, 150);   // a line
+    page_end(&S, p);
+    spool_end(&S);
+
+    int err;
+    qdp_t *q = qdp_open(S.b, S.n, NULL, 0, &err);
+    CHECK(q && !err);
+    qdp_info_t i;
+    qdp_info(q, &i);
+    CHECK_EQ_INT(i.pages, 2);
+    CHECK_EQ_INT(i.copies, 2);
+    CHECK_EQ_INT(i.percent, 100);
+    CHECK(!i.landscape && i.sheet_w == 2550 && i.sheet_h == 3300);
+    CHECK(!qdp_row(q, 0, 3300) && !qdp_row(q, 2, 0));
+    qdp_free(q);
+
+    CHECK_EQ_INT(draw(0), 0);
+    CHECK(page[dy(100)][dx(100)] == 0 && page[dy(100) - 1][dx(100)] == 255 && page[dy(100)][dx(100) - 1] == 255);
+    CHECK(page[dy(200) - 1][dx(300) - 1] == 0 && page[dy(200)][dx(300) - 1] == 255);
+    CHECK(page[dy(130)][dx(130)] == 255);
+    CHECK_EQ_INT((int)notes.cut, 0);
+    CHECK_EQ_INT(draw(1), 0);
+    CHECK(page[dy(150)][dx(250)] == 255);               // past the clip
+    int black = 0;
+    for (int y = dy(100); y < dy(108); y++) for (int x = dx(100); x < dx(108); x++) black += page[y][x] == 0;
+    const int all = (dy(108) - dy(100)) * (dx(108) - dx(100));
+    CHECK(black > all * 45 / 100 && black < all * 55 / 100);
+    CHECK(page[dy(300)][dx(50)] == 0 && page[dy(301) - 1][dx(151) - 1] == 0);
+    CHECK(page[dy(301) + 1][dx(100)] == 255 && page[dy(300) - 2][dx(100)] == 255);
+}
+
+// The top of a page on its side runs down the sheet's right.
+static void sideways(void)
+{
+    F.n = 0;
+    spool_begin(&S, 1, 1);
+    size_t p = page_begin(&S);
+    rect(&S, 0x31, 0, 0, 10, 100);
+    page_end(&S, p);
+    spool_end(&S);
+    CHECK_EQ_INT(draw(0), 0);
+    int x0 = 2550, x1 = 0, y0 = 3300, y1 = 0;
+    for (int y = 0; y < 3300; y++) for (int x = 0; x < 2550; x++) if (!page[y][x]) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    CHECK_EQ_INT(y0, dx(0));
+    CHECK_EQ_INT(y1, dx(100) - 1);
+    CHECK_EQ_INT(x1, 2550 - 1 - dy(0));
+    CHECK_EQ_INT(x0, 2550 - dy(10));
+}
+
+static void letters(void)
+{
+    const int ids[1] = { 20001 };
+    mk_fork(&F, ids, 1, 0);
+    spool_begin(&S, 1, 0);
+    size_t p = page_begin(&S);
+    // Ten point: an advance of 6 on the screen and in the font, a box of 5 by 7.
+    text(&S, 20001, 10, 0, 100, 100, "AAA");
+    // Twelve: 7.2 in the font, 7 on the screen. The tenth letter is where the screen had it.
+    text(&S, 20001, 12, 0, 200, 100, "AAAAAAAAAA");
+    text(&S, 20001, 72, 0, 400, 100, "B");
+    text(&S, 777, 10, 0, 500, 100, "A");                // a font the Mac did not send
+    page_end(&S, p);
+    spool_end(&S);
+    CHECK_EQ_INT(draw(0), 0);
+    CHECK(page[dy(100) - 1][dx(100)] == 0 && page[dy(100) + 1][dx(100)] == 255);
+    CHECK(page[dy(93) + 1][dx(100) + 1] == 0 && page[dy(93) - 2][dx(100) + 1] == 255);
+    CHECK(page[dy(97)][dx(105) + 1] == 255 && page[dy(97)][dx(106) + 1] == 0);
+    CHECK(page[dy(97)][dx(117) + 1] == 255);
+    const int tenth = dx(100 + 9 * 7);
+    CHECK(page[dy(197)][tenth + 2] == 0 && page[dy(197)][tenth - 3] == 255);
+    // The circle: its middle in, its corners out.
+    CHECK(page[dy(382)][dx(118)] == 0);
+    CHECK(page[dy(400) - 4][dx(100) + 4] == 255 && page[dy(364) + 4][dx(136) - 4] == 255);
+    CHECK_EQ_INT((int)notes.no_font, 1);
+    CHECK(page[dy(497)][dx(102)] == 0);                 // and drawn all the same
+}
+
+// The stream urf_decode reads is the rows.
+static void as_urf(void)
+{
+    qdp_t *q = qdp_open(S.b, S.n, F.b, F.n, NULL);
+    urf_t u;
+    CHECK(q != NULL);
+    CHECK_EQ_INT(urf_open(&u, qdp_urf_read, q), URF_OK);
+    CHECK_EQ_INT(urf_next_page(&u), URF_OK);
+    CHECK(u.page.width == 2550 && u.page.height == 3300 && u.page.res_x == 300 && u.page.bits_per_pixel == 8);
+    int bad = 0;
+    for (int r = 0; r < 3300; r++) {
+        const uint8_t *row;
+        if (urf_next_row(&u, &row) != URF_OK || memcmp(row, page[r], 2550)) bad++;
+    }
+    CHECK_EQ_INT(bad, 0);
+    CHECK_EQ_INT(urf_next_page(&u), URF_END);
+    urf_free(&u);
+    qdp_free(q);
+}
+
+static uint8_t room[60000];
+static int take(qdp_recv_t *r, size_t cap, size_t step)
+{
+    qdp_recv_init(r, room, cap);
+    qdp_recv_begin(r, 0, (uint32_t)S.n);
+    for (size_t i = 0; i < S.n; i += step) qdp_recv_data(r, S.b + i, S.n - i < step ? S.n - i : step);
+    if (qdp_recv_end(r)) return -1;
+    qdp_recv_begin(r, 1, (uint32_t)F.n);
+    for (size_t i = 0; i < F.n; i += step) qdp_recv_data(r, F.b + i, F.n - i < step ? F.n - i : step);
+    return qdp_recv_end(r);
+}
+
+static void repeats(void)
+{
+    static uint8_t want[3300][2550];
+    static const int ids[6] = { 20001, 20002, 20003, 20004, 20005, 20006 };
+    mk_fork(&F, ids, 6, 1);                             // five the same, and one a byte away
+    spool_begin(&S, 1, 0);
+    size_t p = page_begin(&S);
+    for (int i = 0; i < 6; i++) text(&S, ids[i], 20, 0, 100 + 40 * i, 100, "AB");
+    page_end(&S, p);
+    spool_end(&S);
+    CHECK_EQ_INT(draw(0), 0);
+    CHECK_EQ_INT((int)notes.no_font, 0);
+    memcpy(want, page, sizeof want);
+    static uint8_t f[4000];
+    const size_t one = mk_sfnt(f, 0) + 4;
+    size_t steps[] = { 1, 7, 572, 60000 }, had = 0;
+    for (int k = 0; k < 4; k++) {
+        static qdp_recv_t r;
+        CHECK_EQ_INT(take(&r, sizeof room, steps[k]), 0);
+        CHECK_EQ_INT((int)r.dropped, (int)(4 * one));
+        size_t sn, fn;
+        const uint8_t *s = qdp_recv_file(&r, 0, &sn), *g = qdp_recv_file(&r, 1, &fn);
+        CHECK(s && g && sn == S.n && fn == F.n - 4 * one);
+        if (k) CHECK_EQ_INT((int)r.used, (int)had);
+        had = r.used;
+        qdp_t *q = qdp_open(s, sn, g, fn, NULL);
+        CHECK(q != NULL);
+        int bad = 0;
+        for (uint32_t y = 0; y < 3300; y++) bad += memcmp(qdp_row(q, 0, y), want[y], 2550) != 0;
+        CHECK_EQ_INT(bad, 0);
+        qdp_notes_t n;
+        qdp_notes(q, &n);
+        CHECK_EQ_INT((int)n.no_font, 0);
+        qdp_free(q);
+        // It fits in exactly what it takes, and is refused with a byte less.
+        CHECK_EQ_INT(take(&r, had, steps[k]), 0);
+        CHECK_EQ_INT(take(&r, had - 1, steps[k]), -1);
+    }
+}
+
+static uint32_t rnd(void)
+{
+    static uint32_t x = 12345;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return x;
+}
+
+// Jobs with bytes changed, cut short, and none at all: nothing read or written out of place
+// (run it under -fsanitize=address,undefined), and never a hang.
+static void damage(void)
+{
+    static out_t s0, f0;
+    s0 = S;
+    f0 = F;
+    int opened = 0;
+    for (int k = 0; k < 400; k++) {
+        S = s0;
+        F = f0;
+        for (int i = 0; i < 1 + k % 12; i++) {
+            const uint32_t which = rnd(), at = rnd(), v = rnd();
+            if (which & 1) S.b[140 + at % (S.n - 140)] = (uint8_t)v;
+            else F.b[at % F.n] = (uint8_t)v;
+        }
+        if (k % 5 == 0) S.n = rnd() % S.n;
+        if (k % 7 == 0) F.n = rnd() % F.n;
+        static qdp_recv_t r;
+        if (F.n) take(&r, sizeof room, 1 + rnd() % 600);
+        qdp_t *q = qdp_open(S.b, S.n, F.b, F.n, NULL);
+        if (!q) continue;
+        opened++;
+        for (uint32_t y = 200; y < 1400; y += 48) qdp_row(q, 0, y);
+        qdp_free(q);
+    }
+    CHECK(opened > 100);
+    CHECK(!qdp_open(NULL, 0, NULL, 0, NULL));
+}
+
+int main(void)
+{
+    pages_and_shapes();
+    sideways();
+    letters();
+    as_urf();
+    repeats();
+    damage();
+    TEST_END;
+}

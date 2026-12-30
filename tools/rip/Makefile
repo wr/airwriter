@@ -82,6 +82,14 @@ build/test_led_grid: test/test_led_grid.c \
 build/test_test_button: test/test_test_button.c ../../firmware/components/test_button/test_button_core.c | build
 	$(CC) $(CFLAGS) $(INCS) -I../../firmware/components/test_button/include -Itest -o $@ $^
 
+# W-1301: a Mac's job for a shared LaserWriter 300, drawn from the pictures and fonts it sends.
+QDP := $(wildcard $(COMP)/qdpict/*.c)
+build/test_qdpict: test/test_qdpict.c $(QDP) $(COMP)/urf_decode/urf_decode.c | build
+	$(CC) $(CFLAGS) $(INCS) -I$(COMP)/qdpict/include -Itest -o $@ $^ -lm
+
+build/qdpview: qdpview.c $(QDP) | build
+	$(CC) $(CFLAGS) $(INCS) -I$(COMP)/qdpict/include -o $@ $^ -lm
+
 build/test_jobs: test/test_jobs.c ../../firmware/components/jobs/jobs_core.c | build
 	$(CC) $(CFLAGS) -I../../firmware/components/jobs/include -o $@ $^
 

@@ -12,7 +12,8 @@ struct qdp {
     qdp_draw_t  draw;
     qdp_rgn_t   rgn[5];
     qdp_play_t *play;
-    uint8_t    *band;               // QDP_BAND rows of the sheet, or columns of a sideways page
+    int         rows;               // in a band: QDP_BAND or fewer
+    uint8_t    *band;               // those rows of the sheet, or columns of a sideways page
     uint8_t    *line;               // a sideways page's row
     int         band_page;          // what is in band[]: the page, and its first row
     int32_t     band_row;
@@ -94,9 +95,13 @@ qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn,
     const size_t along = q->info.sheet_w;
     e = QDP_E_NOMEM;
     q->play = big_malloc(qdp_play_size());
-    q->band = big_malloc(along * QDP_BAND);
+    static const uint8_t tries[] = { QDP_BAND, 24, 16, 8 };
+    for (size_t i = 0; !q->band && i < sizeof tries; i++) {
+        q->rows = tries[i];
+        q->band = big_malloc_only(along * (size_t)q->rows);
+    }
     q->line = big_malloc(q->info.sheet_w);
-    q->draw.qx = big_malloc((wide ? QDP_BAND : along) * sizeof(int16_t));
+    q->draw.qx = big_malloc((wide ? (size_t)q->rows : along) * sizeof(int16_t));
     q->draw.edge = big_malloc(QDP_EDGES * sizeof(qdp_edge_t));
     if (!q->play || !q->band || !q->line || !q->draw.qx || !q->draw.edge) goto fail;
     q->draw.clip = &q->rgn[0];
@@ -137,18 +142,18 @@ static void draw_band(qdp_t *q, int page, int32_t first)
     qdp_draw_t *d = &q->draw;
     if (q->info.landscape) {            // a strip down the picture, turned as it is read
         d->x0 = first;
-        d->x1 = first + QDP_BAND;
+        d->x1 = first + q->rows;
         d->y0 = 0;
         d->y1 = (int)q->info.sheet_w;
     } else {
         d->x0 = 0;
         d->x1 = (int)q->info.sheet_w;
         d->y0 = first;
-        d->y1 = first + QDP_BAND;
+        d->y1 = first + q->rows;
     }
     for (int x = d->x0; x < d->x1; x++)
         d->qx[x - d->x0] = (int16_t)qfloor(((float)x + 0.5f) / q->s + q->left);
-    memset(q->band, 0xFF, (size_t)q->info.sheet_w * QDP_BAND);
+    memset(q->band, 0xFF, (size_t)q->info.sheet_w * (size_t)q->rows);
     qdp_buf_t p = page_pict(q, page);
     if (p.p) qdp_play(q->play, d, p, q->fork, &q->notes);
     else if (first == 0) q->notes.cut++;
@@ -159,12 +164,12 @@ static void draw_band(qdp_t *q, int page, int32_t first)
 const uint8_t *qdp_row(qdp_t *q, int page, uint32_t row)
 {
     if (page < 0 || page >= q->info.pages || row >= q->info.sheet_h) return NULL;
-    const int32_t first = (int32_t)(row - row % QDP_BAND);
+    const int32_t first = (int32_t)(row - row % (uint32_t)q->rows);
     if (q->band_page != page || q->band_row != first) draw_band(q, page, first);
     const uint32_t in = row - (uint32_t)first, w = q->info.sheet_w;
     if (!q->info.landscape) return q->band + (size_t)in * w;
     // The picture's top runs down the sheet's right side.
-    for (uint32_t x = 0; x < w; x++) q->line[x] = q->band[(size_t)(w - 1 - x) * QDP_BAND + in];
+    for (uint32_t x = 0; x < w; x++) q->line[x] = q->band[(size_t)(w - 1 - x) * (size_t)q->rows + in];
     return q->line;
 }
 

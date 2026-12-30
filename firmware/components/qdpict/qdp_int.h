@@ -39,7 +39,7 @@ int       qdp_rsrc_first(qdp_buf_t fork, const char type[4], int *id);
 typedef struct { float x0, y0, x1, y1; } qdp_edge_t;
 typedef struct { float x; int dir; } qdp_cross_t;
 
-enum { QDP_RGN_X = 1024, QDP_SPANS = 514, QDP_EDGES = 3000, QDP_CROSS = 256 };
+enum { QDP_RGN_X = 1024, QDP_SPANS = 514, QDP_EDGES = 1500, QDP_CROSS = 256 };
 
 // A QuickDraw region, read a row at a time.
 typedef struct {

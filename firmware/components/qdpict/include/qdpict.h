@@ -26,7 +26,7 @@
 #define QDP_E_NOMEM  -2
 
 #define QDP_DPI      300
-#define QDP_BAND     48      // rows drawn at a time
+#define QDP_BAND     48      // rows drawn at a time, or fewer with less memory: 24, 16 or 8
 
 typedef struct {
     int      pages;
@@ -45,6 +45,39 @@ typedef struct {
 } qdp_notes_t;
 
 typedef struct qdp qdp_t;
+
+// ---- Taking the files off the network
+// They go one after the other into one buffer. The driver writes a font into the fonts file
+// again for every page that names it (nine copies of Charcoal for a nine-page Read Me, 1.1 MB in
+// all), so a resource the same as one already here is not kept twice, and never takes room.
+typedef struct {
+    uint8_t *buf;
+    size_t   cap, used;
+    size_t   at[2], len[2];         // the spool file and the fonts file, as kept
+    uint8_t  have[2];
+    uint8_t  full;                  // something did not fit: the job cannot be printed
+    // The file coming in.
+    int      which;                 // -1 none, 0 the spool file, 1 the fonts
+    uint32_t want, got;
+    uint32_t data_off, map_off;     // a resource file's own, as sent
+    uint8_t  plain;                 // kept as it comes: not laid out as expected
+    uint32_t left;                  // of the resource coming in; 0 before its length
+    uint32_t res_len, res_got;
+    uint32_t res_at;                // where it was in the file as sent, from data_off
+    uint8_t  lenb[4], len_got;
+    size_t   cand;                  // a kept one it matches so far, or 0
+    uint32_t dropped;               // bytes not kept
+    struct { uint32_t at, as, before; } same[96];   // where one was, the one it is, dropped ahead of it
+    int      n_same;
+} qdp_recv_t;
+
+void qdp_recv_init(qdp_recv_t *r, uint8_t *buf, size_t cap);
+// A file of len bytes follows: 0 the spool file, 1 the fonts. Of two of a kind the last counts.
+void qdp_recv_begin(qdp_recv_t *r, int which, uint32_t len);
+void qdp_recv_data(qdp_recv_t *r, const uint8_t *d, size_t n);
+// Every byte of it is in. 0, or -1 when it was cut short or did not fit.
+int  qdp_recv_end(qdp_recv_t *r);
+const uint8_t *qdp_recv_file(const qdp_recv_t *r, int which, size_t *len);  // NULL when none came
 
 // Both files stay the caller's, and must outlive the job. fonts may be NULL. NULL on a bad
 // file or no memory, the reason in *err (may be NULL).
