@@ -34,6 +34,8 @@ typedef struct {
     int      landscape;
     int      percent;            // Page Setup's Scale
     uint32_t sheet_w, sheet_h;   // dots, as printed: portrait
+    int      rows;              // drawn at a time
+    size_t   room;              // qdp_open_in's, taken
 } qdp_info_t;
 
 // What a job asked for that was not drawn as the Mac would: for the log.
@@ -86,6 +88,10 @@ int    qdp_by_hand(const uint8_t *spool, size_t spool_len);
 // file or no memory, the reason in *err (may be NULL).
 qdp_t *qdp_open(const uint8_t *spool, size_t spool_len, const uint8_t *fonts, size_t fonts_len,
                 int *err);
+// The same, its memory out of `room` as far as that goes (info's `room` says how much of it, from
+// the start), which is the caller's again after qdp_free.
+qdp_t *qdp_open_in(const uint8_t *spool, size_t spool_len, const uint8_t *fonts, size_t fonts_len,
+                   void *room, size_t room_len, int *err);
 void   qdp_free(qdp_t *q);
 void   qdp_info(const qdp_t *q, qdp_info_t *o);
 void   qdp_notes(const qdp_t *q, qdp_notes_t *o);

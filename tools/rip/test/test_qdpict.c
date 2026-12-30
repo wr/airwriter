@@ -374,9 +374,37 @@ static void damage(void)
     CHECK(!qdp_open(NULL, 0, NULL, 0, NULL));
 }
 
+// Drawn in memory of the caller's, or partly, a page is the same, and nothing past it is touched.
+static void in_a_room(void)
+{
+    pages_and_shapes();                 // its job, still in S
+    static uint8_t mem[400000];
+    static const size_t caps[] = { 0, 100, 40000, sizeof mem - 9 };
+    CHECK(!draw(0));
+    for (size_t k = 0; k < sizeof caps / sizeof caps[0]; k++) {
+        memset(mem, 0xA5, sizeof mem);
+        int err;
+        qdp_t *q = qdp_open_in(S.b, S.n, NULL, 0, mem + 1, caps[k], &err);
+        CHECK(q);
+        if (!q) continue;
+        qdp_info_t i;
+        qdp_info(q, &i);
+        CHECK(i.room <= caps[k] && i.rows == QDP_BAND);
+        CHECK(k < 3 || i.room > 48 * 2550);
+        int same = 1;
+        for (uint32_t r = 0; r < 3300; r++) same &= !memcmp(page[r], qdp_row(q, 0, r), 2550);
+        CHECK(same);
+        qdp_free(q);
+        same = mem[0] == 0xA5;
+        for (size_t n = 1 + i.room; n < sizeof mem; n++) same &= mem[n] == 0xA5;
+        CHECK(same);
+    }
+}
+
 int main(void)
 {
     pages_and_shapes();
+    in_a_room();
     sideways();
     letters();
     as_urf();

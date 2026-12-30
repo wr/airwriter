@@ -15,6 +15,8 @@ struct qdp {
     qdp_draw_t  draw;
     qdp_rgn_t   rgn[5];
     qdp_play_t *play;
+    uint8_t    *room;               // the caller's, taken from the start; the rest is off the heap
+    size_t      room_n, room_used;
     int         rows;               // in a band: QDP_BAND or fewer
     uint8_t    *band;               // those rows of the sheet, or columns of a sideways page
     uint8_t    *line;               // a sideways page's row
@@ -67,7 +69,30 @@ int qdp_by_hand(const uint8_t *spool, size_t n)
     return n >= FIRST_PAGE && !spool[PRINT_REC + SOURCE] && !spool[PRINT_REC + SOURCE + 1];
 }
 
+// From the caller's room while it lasts, then the heap; the band alone never from the small one.
+static void *take(qdp_t *q, size_t n, int band)
+{
+    n = (n + 7) & ~(size_t)7;
+    if (q->room && n <= q->room_n - q->room_used) {
+        q->room_used += n;
+        return q->room + q->room_used - n;
+    }
+    return band ? big_malloc_only(n) : big_malloc(n);
+}
+
+static void give(const qdp_t *q, void *p)
+{
+    const uintptr_t at = (uintptr_t)p, room = (uintptr_t)q->room;
+    if (!q->room || at < room || at >= room + q->room_n) free(p);
+}
+
 qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn, int *err)
+{
+    return qdp_open_in(spool, n, fonts, fn, NULL, 0, err);
+}
+
+qdp_t *qdp_open_in(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn, void *room,
+                   size_t room_len, int *err)
 {
     int e = QDP_E_FILE;
     qdp_t *q = NULL;
@@ -88,6 +113,11 @@ qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn,
     e = QDP_E_NOMEM;
     q = big_calloc(1, sizeof *q);
     if (!q) goto fail;
+    const size_t off = room ? (size_t)(-(uintptr_t)room & 7) : 0;
+    if (room && room_len > off) {
+        q->room = (uint8_t *)room + off;
+        q->room_n = room_len - off;
+    }
     q->spool = f;
     q->fork = (qdp_buf_t){ fonts, fonts ? fn : 0 };
     q->info = (qdp_info_t){ .pages = (int)pages, .copies = qb16(f, PRINT_REC + COPIES), .landscape = wide,
@@ -103,16 +133,18 @@ qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn,
     // The picture's own side that runs along a band.
     const size_t along = q->info.sheet_w;
     e = QDP_E_NOMEM;
-    q->play = big_malloc(qdp_play_size());
+    q->play = take(q, qdp_play_size(), 0);
     static const uint8_t tries[] = { QDP_BAND, 24, 16, 8 };
     for (size_t i = 0; !q->band && i < sizeof tries; i++) {
         q->rows = tries[i];
-        q->band = big_malloc_only(along * (size_t)q->rows);
+        q->band = take(q, along * (size_t)q->rows, 1);
     }
-    q->line = big_malloc(q->info.sheet_w);
-    q->draw.qx = big_malloc((wide ? (size_t)q->rows : along) * sizeof(int16_t));
-    q->draw.edge = big_malloc(QDP_EDGES * sizeof(qdp_edge_t));
+    q->line = take(q, q->info.sheet_w, 0);
+    q->draw.qx = take(q, (wide ? (size_t)q->rows : along) * sizeof(int16_t), 0);
+    q->draw.edge = take(q, QDP_EDGES * sizeof(qdp_edge_t), 0);
     if (!q->play || !q->band || !q->line || !q->draw.qx || !q->draw.edge) goto fail;
+    q->info.rows = q->rows;
+    q->info.room = q->room ? off + q->room_used : 0;
     q->draw.clip = &q->rgn[0];
     q->draw.mask = &q->rgn[1];
     q->draw.shape = &q->rgn[2];
@@ -135,11 +167,11 @@ fail:
 void qdp_free(qdp_t *q)
 {
     if (!q) return;
-    free(q->play);
-    free(q->band);
-    free(q->line);
-    free(q->draw.qx);
-    free(q->draw.edge);
+    give(q, q->play);
+    give(q, q->band);
+    give(q, q->line);
+    give(q, q->draw.qx);
+    give(q, q->draw.edge);
     free(q);
 }
 

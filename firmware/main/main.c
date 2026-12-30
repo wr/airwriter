@@ -3051,24 +3051,33 @@ static void lws_port_done(void *ctx, const at_lws_end_t *e)
     job_pipe_target_t t = { 0 };
     int err = QDP_E_NOMEM;
     if (!e->ok || s_job_cancelled || s_psock != s_lws_sock) goto over;
-    const qd_spec_t *sp = qd_spec(s_qd_model);
-    if (qd_job_target(s_qd_model, sp && sp->src_manual && qdp_by_hand(e->spool, e->spool_len), &t))
-        goto over;
-    s_lws_doc = qdp_open(e->spool, e->spool_len, e->fonts, e->fonts_len, &err);
+    // The drawing goes behind the files in the pool, and before the session's copy of the
+    // printer's pages, which takes most of what rev A has left and can go without.
+    size_t cap = 0, held = (e->held + 7) & ~(size_t)7;
+    uint8_t *pool = job_pipe_lend(&cap);
+    if (!pool || held > cap) held = cap;
+    s_lws_doc = qdp_open_in(e->spool, e->spool_len, e->fonts, e->fonts_len,
+                            pool ? pool + held : NULL, cap - held, &err);
     if (!s_lws_doc) {
         ESP_LOGE(TAG, "the Mac's job can't be drawn: %s",
                  err == QDP_E_NOMEM ? "no memory" : "not the file we know");
+        if (err == QDP_E_NOMEM)
+            snprintf(s_job_error, sizeof s_job_error, "The job didn’t fit in AirWriter’s memory.");
         goto over;
     }
     qdp_info_t i;
     qdp_info(s_lws_doc, &i);
-    ESP_LOGI(TAG, "the Mac's job: %d page%s, %d cop%s, %s, %d%%, %u x %u dots", i.pages,
+    ESP_LOGI(TAG, "the Mac's job: %d page%s, %d cop%s, %s, %d%%, %u x %u dots, "
+             "%d rows at a time", i.pages,
              i.pages == 1 ? "" : "s", i.copies, i.copies == 1 ? "y" : "ies",
              i.landscape ? "on its side" : "upright", i.percent, (unsigned)i.sheet_w,
-             (unsigned)i.sheet_h);
+             (unsigned)i.sheet_h, i.rows);
+    const qd_spec_t *sp = qd_spec(s_qd_model);
+    if (qd_job_target(s_qd_model, sp && sp->src_manual && qdp_by_hand(e->spool, e->spool_len), &t))
+        goto over;
     t.read = qdp_urf_read;
     t.read_ctx = s_lws_doc;
-    t.held = e->held;
+    t.held = held + i.room;
     s_doc_ok = 1;
     if (job_pipe_begin_to(s_last_job, &t) != ESP_OK) goto over;
     if (s_job_cancelled) {                  // a tap as it began: each start clears the last cancel
