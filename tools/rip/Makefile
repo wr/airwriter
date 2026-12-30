@@ -123,18 +123,18 @@ build/test_pic_prog:test/test_pic_prog.c test/pic_sim.c ../../firmware/component
 LT := ../../firmware/components/localtalk
 # W-1193: lt_node.c calls the StyleWriter adapter, so each rule that links it links adsp.c and
 # sw_adapter.c too.
-build/test_localtalk: test/test_localtalk.c test/swa_mac.h $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/pap_client.c $(LT)/lt_tashtalk.c \
+build/test_localtalk: test/test_localtalk.c test/swa_mac.h $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c $(LT)/lt_tashtalk.c \
                       $(LT)/adsp.c $(LT)/sw_adapter.c $(COMP)/serial_out/serial_writer.c | build
 	$(CC) $(CFLAGS) -I$(LT)/include -I$(COMP)/serial_out/include -Itest -o $@ $(filter %.c,$^)
 
-build/test_ethertalk: test/test_ethertalk.c test/swa_mac.h $(LT)/et_proto.c $(LT)/et_link.c $(LT)/et_transport.c $(LT)/lt_node.c $(LT)/pap_client.c $(LT)/lt_proto.c \
+build/test_ethertalk: test/test_ethertalk.c test/swa_mac.h $(LT)/et_proto.c $(LT)/et_link.c $(LT)/et_transport.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c $(LT)/lt_proto.c \
                       $(LT)/adsp.c $(LT)/sw_adapter.c | build
 	$(CC) $(CFLAGS) -I$(LT)/include -Itest -o $@ $(filter %.c,$^)
 
-build/test_pap_client: test/test_pap_client.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/pap_client.c $(LT)/adsp.c $(LT)/sw_adapter.c | build
+build/test_pap_client: test/test_pap_client.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c $(LT)/adsp.c $(LT)/sw_adapter.c | build
 	$(CC) $(CFLAGS) -I$(LT)/include -Itest -o $@ $^
 
-build/test_pap_relay: test/test_pap_relay.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/pap_client.c $(LT)/pap_relay.c $(LT)/adsp.c $(LT)/sw_adapter.c | build
+build/test_pap_relay: test/test_pap_relay.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c $(LT)/pap_relay.c $(LT)/adsp.c $(LT)/sw_adapter.c | build
 	$(CC) $(CFLAGS) -I$(LT)/include -Itest -o $@ $^
 
 # W-1193: ADSP, the connections a Mac's StyleWriter driver makes. The engine keeps no state of
@@ -151,6 +151,13 @@ build/test_sw_adapter: test/test_sw_adapter.c $(LT)/sw_adapter.c $(LT)/adsp.c $(
 	$(CC) $(CFLAGS) -I$(LT)/include -Itest -o $@ $^
 
 build/sw_adapter.o: $(LT)/sw_adapter.c | build
+	$(CC) $(CFLAGS) -I$(LT)/include -c -o $@ $<
+
+# W-1301: the far end of Apple's LaserWriter 300 driver, on that engine too, and the same rule.
+build/test_lw_share: test/test_lw_share.c $(LT)/lw_share.c $(LT)/adsp.c $(LT)/lt_proto.c | build
+	$(CC) $(CFLAGS) -I$(LT)/include -Itest -o $@ $^
+
+build/lw_share.o: $(LT)/lw_share.c | build
 	$(CC) $(CFLAGS) -I$(LT)/include -c -o $@ $<
 
 # W-1193: the pipe between that adapter and the port, and the pump's round. Its rings are the
@@ -175,7 +182,7 @@ build/test_lw_core: test/test_lw_core.c $(COMP)/laser/lw_core.c $(COMP)/laser/lw
 	$(CC) $(CFLAGS) -I$(LT)/include -I$(COMP)/laser/include -Itest -o $@ $^
 
 # The board's LaserWriter side on the host, for test_interop.py (W-1082).
-build/lwhost: lwhost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/pap_client.c \
+build/lwhost: lwhost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c \
               $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c $(COMP)/laser/lw_query.c \
               $(COMP)/imagewriter/imagewriter.c | build
 	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -o $@ $^
@@ -183,9 +190,15 @@ build/lwhost: lwhost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/pa
 # The board's StyleWriter adapter on the host, for test_sw_adapter_interop.py (W-1193): the
 # link, the adapter, the pipe and a pump thread, the port swfake.py's pty. sw_reset is the
 # session's, so the StyleWriter's sources come with it.
-build/swahost: swahost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/pap_client.c \
+build/swahost: swahost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c \
                $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c $(LT)/sw_pipe.c $(SRCS) | build
 	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -o $@ $^ -lm -lz -lpthread
+
+# The board's shared LaserWriter on the host, for a Mac in Basilisk II to print to (W-1301): the link, the far end of Apple's driver, and the drawing.
+build/lwshost: lwshost.c $(LT)/et_proto.c $(LT)/et_link.c $(LT)/lt_node.c $(LT)/lw_share.c \
+               $(LT)/pap_client.c $(LT)/lt_proto.c $(LT)/adsp.c $(LT)/sw_adapter.c \
+               $(wildcard $(COMP)/qdpict/*.c) | build
+	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -I$(COMP)/qdpict/include -o $@ $^ -lm
 
 CT := ../../firmware/components/cable_test
 build/test_cable: test/test_cable.c $(CT)/cable_core.c $(LT)/lt_proto.c | build
@@ -207,7 +220,7 @@ build/test_qd_board: test/test_qd_board.c $(COMP)/qdlaser/qdlaser.c $(SRCS) | bu
 # The board's AppleTalk printers, the real laser.c with its task, its PAP client and its relay
 # over two cables of real nodes, on stand-ins for FreeRTOS whose tasks run (test/shim_rtos).
 build/test_laser_board: test/test_laser_board.c test/shim_rtos/rtos.c $(COMP)/laser/laser.c \
-                        $(COMP)/laser/lw_core.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/pap_client.c \
+                        $(COMP)/laser/lw_core.c $(LT)/lt_proto.c $(LT)/lt_node.c $(LT)/lw_share.c $(LT)/pap_client.c \
                         $(LT)/pap_relay.c $(LT)/adsp.c $(LT)/sw_adapter.c $(SRCS) | build
 	$(CC) $(CFLAGS) $(INCS) -I$(LT)/include -I$(COMP)/ipp_server/include -I$(COMP)/ipp_attrs/include \
 	      -Itest/shim_rtos -Itest/shim -Itest -o $@ $^ -lm -lz -lpthread
@@ -290,9 +303,9 @@ QD_OBJS := build/qd_model.o build/qd_wire.o build/qd_status.o build/qd_page.o bu
 build/qd_%.o: $(COMP)/qdlaser/qd_%.c | build
 	$(CC) $(CFLAGS) $(INCS) -c -o $@ $<
 
-test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/stats_core.o build/adsp.o build/sw_adapter.o build/sw_pipe.o build/computers_core.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
+test: $(TESTBIN) build/printers_core.o build/port_policy.o build/logbook_core.o build/auth_core.o build/stats_core.o build/adsp.o build/sw_adapter.o build/lw_share.o build/sw_pipe.o build/computers_core.o $(SW_OBJS) $(QD_OBJS) $(TP_OBJS)
 	@fail=0; for t in $(TESTBIN); do ./$$t || fail=1; done; \
-	for o in printers_core port_policy logbook_core auth_core stats_core adsp sw_adapter sw_pipe computers_core $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
+	for o in printers_core port_policy logbook_core auth_core stats_core adsp sw_adapter lw_share sw_pipe computers_core $(basename $(notdir $(SW_OBJS) $(QD_OBJS) $(TP_OBJS))); do \
 	  if nm build/$$o.o | grep -E ' [bBdD] ' | grep -v ' ltmp'; then \
 	    echo "FAIL $$o: writable statics (above)"; fail=1; \
 	  else echo "ok  $$o: no writable statics"; fi; \
