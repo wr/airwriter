@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The spool file's pages, drawn a band at a time and given as URF. See include/qdpict.h.
+#include "qdp_int.h"
+
+enum { PRINT_REC = 12, FIRST_PAGE = 132, URF_ROW_CAP = 3600 * 2 };
+
+struct qdp {
+    qdp_buf_t   spool, fork;
+    qdp_info_t  info;
+    qdp_notes_t notes;
+    float       left, top, s;       // the paper's corner in picture units, and dots a unit
+    qdp_draw_t  draw;
+    qdp_rgn_t   rgn[5];
+    qdp_play_t *play;
+    uint8_t    *band;               // QDP_BAND rows of the sheet, or columns of a sideways page
+    uint8_t    *line;               // a sideways page's row
+    int         band_page;          // what is in band[]: the page, and its first row
+    int32_t     band_row;
+    // The URF being read.
+    int         page;               // -1 the file header
+    int32_t     row;                // -1 the page header
+    uint8_t     out[URF_ROW_CAP];
+    size_t      out_n, out_o;
+};
+
+// Page n's picture, from its size word; empty when the file does not hold it. Each page is
+// followed by where it starts, so they are found from the last back.
+static qdp_buf_t page_pict(const qdp_t *q, int n)
+{
+    size_t end = q->spool.n - 4, at = qb32(q->spool, end);
+    for (int i = q->info.pages - 1; i > n; i--) {
+        if (at < FIRST_PAGE || at + 4 >= end) return (qdp_buf_t){ NULL, 0 };
+        end = at - 4;
+        at = qb32(q->spool, end);
+    }
+    if (at < FIRST_PAGE || at + 4 >= end) return (qdp_buf_t){ NULL, 0 };
+    return qbsub(q->spool, at + 4, end - at - 4);
+}
+
+// A sheet's dots by its size in points, near enough: the ones a page's URF can say.
+static void sheet_dots(float w, float h, uint32_t *dw, uint32_t *dh)
+{
+    static const uint16_t known[][4] = {        // points, dots
+        { 612, 792, 2550, 3300 }, { 612, 1008, 2550, 4200 }, { 595, 842, 2480, 3508 },
+        { 516, 729, 2150, 3035 }, { 499, 709, 2079, 2953 }, { 522, 756, 2175, 3150 },
+        { 540, 720, 2250, 3000 }, { 420, 595, 1748, 2480 },
+    };
+    for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
+        const float ew = w - known[i][0], eh = h - known[i][1];
+        if (ew > -5 && ew < 5 && eh > -5 && eh < 5) {
+            *dw = known[i][2];
+            *dh = known[i][3];
+            return;
+        }
+    }
+    *dw = (uint32_t)(w * QDP_DPI / 72 + 0.5f);
+    *dh = (uint32_t)(h * QDP_DPI / 72 + 0.5f);
+}
+
+qdp_t *qdp_open(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t fn, int *err)
+{
+    int e = QDP_E_FILE;
+    qdp_t *q = NULL;
+    qdp_buf_t f = { spool, spool ? n : 0 };
+    const uint32_t pages = qb32(f, 8);
+    if (n < FIRST_PAGE + 8 || pages < 1 || pages > 2000) goto fail;
+    // Paper: TPrint's rPaper; Scale makes it that much bigger or smaller than the sheet.
+    const int t = qbs16(f, PRINT_REC + 16), l = qbs16(f, PRINT_REC + 18);
+    const int b = qbs16(f, PRINT_REC + 20), r = qbs16(f, PRINT_REC + 22);
+    const int vres = qbs16(f, PRINT_REC + 4), hres = qbs16(f, PRINT_REC + 6);
+    if (b <= t || r <= l || vres < 1 || hres != vres) goto fail;
+    int pct = qb16(f, PRINT_REC + 50);
+    if (pct < 5 || pct > 999) pct = 100;
+    const int wide = r - l > b - t;
+    // The page at 100 percent, in points, short side across.
+    const float k = 72.0f / (float)vres * (float)pct / 100;
+    const float pw = (float)(wide ? b - t : r - l) * k, ph = (float)(wide ? r - l : b - t) * k;
+    e = QDP_E_NOMEM;
+    q = big_calloc(1, sizeof *q);
+    if (!q) goto fail;
+    q->spool = f;
+    q->fork = (qdp_buf_t){ fonts, fonts ? fn : 0 };
+    q->info = (qdp_info_t){ .pages = (int)pages, .copies = qb16(f, PRINT_REC + 66), .landscape = wide,
+                            .percent = pct };
+    if (q->info.copies < 1) q->info.copies = 1;
+    sheet_dots(pw, ph, &q->info.sheet_w, &q->info.sheet_h);
+    e = QDP_E_FILE;
+    if (q->info.sheet_w < 300 || q->info.sheet_w > 3600 || q->info.sheet_h < 300 ||
+        q->info.sheet_h > 6000) goto fail;
+    q->s = k * QDP_DPI / 72;
+    q->left = (float)l;
+    q->top = (float)t;
+    // The picture's own side that runs along a band.
+    const size_t along = q->info.sheet_w;
+    e = QDP_E_NOMEM;
+    q->play = big_malloc(qdp_play_size());
+    q->band = big_malloc(along * QDP_BAND);
+    q->line = big_malloc(q->info.sheet_w);
+    q->draw.qx = big_malloc((wide ? QDP_BAND : along) * sizeof(int16_t));
+    q->draw.edge = big_malloc(QDP_EDGES * sizeof(qdp_edge_t));
+    if (!q->play || !q->band || !q->line || !q->draw.qx || !q->draw.edge) goto fail;
+    q->draw.clip = &q->rgn[0];
+    q->draw.mask = &q->rgn[1];
+    q->draw.shape = &q->rgn[2];
+    q->draw.above = &q->rgn[3];
+    q->draw.below = &q->rgn[4];
+    q->draw.px = q->band;
+    q->draw.s = q->s;
+    q->draw.left = q->left;
+    q->draw.top = q->top;
+    q->band_page = -1;
+    q->page = -1;
+    if (err) *err = QDP_OK;
+    return q;
+fail:
+    qdp_free(q);
+    if (err) *err = e;
+    return NULL;
+}
+
+void qdp_free(qdp_t *q)
+{
+    if (!q) return;
+    free(q->play);
+    free(q->band);
+    free(q->line);
+    free(q->draw.qx);
+    free(q->draw.edge);
+    free(q);
+}
+
+void qdp_info(const qdp_t *q, qdp_info_t *o) { *o = q->info; }
+void qdp_notes(const qdp_t *q, qdp_notes_t *o) { *o = q->notes; }
+
+static void draw_band(qdp_t *q, int page, int32_t first)
+{
+    qdp_draw_t *d = &q->draw;
+    if (q->info.landscape) {            // a strip down the picture, turned as it is read
+        d->x0 = first;
+        d->x1 = first + QDP_BAND;
+        d->y0 = 0;
+        d->y1 = (int)q->info.sheet_w;
+    } else {
+        d->x0 = 0;
+        d->x1 = (int)q->info.sheet_w;
+        d->y0 = first;
+        d->y1 = first + QDP_BAND;
+    }
+    for (int x = d->x0; x < d->x1; x++)
+        d->qx[x - d->x0] = (int16_t)qfloor(((float)x + 0.5f) / q->s + q->left);
+    memset(q->band, 0xFF, (size_t)q->info.sheet_w * QDP_BAND);
+    qdp_buf_t p = page_pict(q, page);
+    if (p.p) qdp_play(q->play, d, p, q->fork, &q->notes);
+    else if (first == 0) q->notes.cut++;
+    q->band_page = page;
+    q->band_row = first;
+}
+
+const uint8_t *qdp_row(qdp_t *q, int page, uint32_t row)
+{
+    if (page < 0 || page >= q->info.pages || row >= q->info.sheet_h) return NULL;
+    const int32_t first = (int32_t)(row - row % QDP_BAND);
+    if (q->band_page != page || q->band_row != first) draw_band(q, page, first);
+    const uint32_t in = row - (uint32_t)first, w = q->info.sheet_w;
+    if (!q->info.landscape) return q->band + (size_t)in * w;
+    // The picture's top runs down the sheet's right side.
+    for (uint32_t x = 0; x < w; x++) q->line[x] = q->band[(size_t)(w - 1 - x) * QDP_BAND + in];
+    return q->line;
+}
+
+// ------------------------------------------------------------- URF
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
+}
+
+// urf_decode.c's line: repeats up to 128, or 2 to 128 bytes as they are.
+static size_t encode(uint8_t *o, const uint8_t *r, size_t w)
+{
+    size_t n = 0, i = 0;
+    o[n++] = 0;                         // the row once
+    while (i < w) {
+        size_t e = i + 1;
+        while (e < w && e - i < 128 && r[e] == r[i]) e++;
+        if (e - i > 1 || e == w) {
+            o[n++] = (uint8_t)(e - i - 1);
+            o[n++] = r[i];
+            i = e;
+            continue;
+        }
+        while (e < w && e - i < 128 && !(e + 2 < w && r[e] == r[e + 1] && r[e] == r[e + 2])) e++;
+        o[n++] = (uint8_t)(257 - (e - i));
+        memcpy(o + n, r + i, e - i);
+        n += e - i;
+        i = e;
+    }
+    return n;
+}
+
+// The next piece of the stream into out[]: 0 at its end.
+static int next_piece(qdp_t *q)
+{
+    q->out_o = 0;
+    if (q->page < 0) {
+        memcpy(q->out, "UNIRAST\0", 8);
+        put32(q->out + 8, (uint32_t)q->info.pages);
+        q->out_n = 12;
+        q->page = 0;
+        q->row = -1;
+        return 1;
+    }
+    if (q->page >= q->info.pages) return 0;
+    if (q->row < 0) {
+        memset(q->out, 0, 32);
+        q->out[0] = 8;                  // 8-bit gray
+        q->out[2] = 1;                  // one-sided
+        q->out[3] = 4;                  // normal quality
+        put32(q->out + 12, q->info.sheet_w);
+        put32(q->out + 16, q->info.sheet_h);
+        put32(q->out + 20, QDP_DPI);
+        q->out_n = 32;
+        q->row = 0;
+        return 1;
+    }
+    q->out_n = encode(q->out, qdp_row(q, q->page, (uint32_t)q->row), q->info.sheet_w);
+    if (++q->row >= (int32_t)q->info.sheet_h) {
+        q->page++;
+        q->row = -1;
+    }
+    return 1;
+}
+
+int qdp_urf_read(void *ctx, uint8_t *buf, size_t n)
+{
+    qdp_t *q = ctx;
+    while (n) {
+        if (q->out_o == q->out_n && !next_piece(q)) return 0;
+        size_t k = q->out_n - q->out_o;
+        if (k > n) k = n;
+        memcpy(buf, q->out + q->out_o, k);
+        q->out_o += k;
+        buf += k;
+        n -= k;
+    }
+    return 1;
+}
