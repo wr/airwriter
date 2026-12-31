@@ -362,7 +362,7 @@ static void test_at_imagewriter_from_before(void)
     CHECK_EQ_INT(L.n_notes, 0);
     CHECK_EQ_INT(pr_share_at_imagewriters(&L), 0);       // nothing left to share
 
-    // No room: six shared already, so the seventh gets the notice and stays unshared.
+    // No room: PR_SHARE_MAX shared already, so the next gets the notice and stays unshared.
     fresh();
     char nm[8];
     for (int i = 0; i < PR_SHARE_MAX; i++) {
@@ -405,60 +405,145 @@ static int shared_count(void)
     return c;
 }
 
-// W-1116: six shared, any mix of the port's records and AppleTalk printers. The seventh
+// A LaserWriter "LW <i>" on the network, found and its query answered. Its id.
+static int add_lw(int i, const lw_info_t *info)
+{
+    char nm[8];
+    snprintf(nm, sizeof nm, "LW %d", i);
+    uint8_t ps[9] = { (uint8_t)strlen(nm) };
+    memcpy(ps + 1, nm, ps[0]);
+    int id = pr_at_seen(&L, PR_WHERE_NETWORK, ps, P("LaserWriter"), 0);
+    pr_at_queried(&L, id, 1, info);
+    return id;
+}
+
+// W-1116: PR_SHARE_MAX shared, any mix of the port's records and AppleTalk printers. The next
 // identified printer is listed with the "too many" notice and shares once another stops.
 static void test_cap(void)
 {
+    enum { N = PR_SHARE_MAX };
     fresh();
     lw_info_t info;
     lw_info_default(&info);
     int port = seen_iw(PR_PORT_IW2);
-    int id[6];
-    const char *names[6] = { "A", "B", "C", "D", "E", "F" };
-    for (int i = 0; i < 6; i++) {
-        id[i] = pr_at_seen(&L, PR_WHERE_NETWORK, P(names[i]), P("LaserWriter"), 0);
-        pr_at_queried(&L, id[i], 1, &info);
-    }
-    CHECK_EQ_INT(PR_SHARE_MAX, 6);
-    CHECK_EQ_INT(shared_count(), 6);
+    int id[N];
+    for (int i = 0; i < N; i++) id[i] = add_lw(i, &info);
+    CHECK_EQ_INT(PR_SHARE_MAX, 32);
+    CHECK_EQ_INT(shared_count(), N);
     CHECK_EQ_INT(pr_get(&L, port)->shared, 1);
-    for (int i = 0; i < 5; i++) CHECK_EQ_INT(pr_get(&L, id[i])->shared, 1);
-    CHECK_EQ_INT(pr_get(&L, id[5])->shared, 0);
+    for (int i = 0; i < N - 1; i++) CHECK_EQ_INT(pr_get(&L, id[i])->shared, 1);
+    CHECK_EQ_INT(pr_get(&L, id[N - 1])->shared, 0);
     CHECK_EQ_INT(notes_of(PR_NOTE_TOO_MANY), 1);
-    CHECK_EQ_INT(pr_set_shared(&L, id[5], 1), -1);
+    CHECK_EQ_INT(pr_set_shared(&L, id[N - 1], 1), -1);
     char body[64];
     pr_post_t o;
-    snprintf(body, sizeof body, "{\"id\":%d,\"shared\":true}", id[5]);
+    snprintf(body, sizeof body, "{\"id\":%d,\"shared\":true}", id[N - 1]);
     CHECK_EQ_INT(pr_post(&L, body, &o), -1);
-    CHECK(strcmp(o.err, "You can share up to 6 printers.") == 0);
-    // A shared record at the cap keeps its place through a model change: it is not a seventh.
+    CHECK(strcmp(o.err, "You can share up to 32 printers.") == 0);
+    // A shared record at the cap keeps its place through a model change: it is not one more.
     CHECK_EQ_INT(pr_set_model(&L, port, PR_MODEL_IWLQ), 0);
     CHECK_EQ_INT(pr_get(&L, port)->shared, 1);
     CHECK_EQ_INT(notes_of(PR_NOTE_TOO_MANY), 1);
-    // A second port record is one of the six like any other: listed, not shared, its notice.
+    // A second port record counts like any other: listed, not shared, its notice.
     int second = pr_add_port(&L, PR_MODEL_IW2);
     CHECK(second >= 0);
     CHECK_EQ_INT(pr_get(&L, second)->shared, 0);
     CHECK_EQ_INT(notes_of(PR_NOTE_TOO_MANY), 2);
     CHECK_EQ_INT(pr_set_shared(&L, id[1], 0), 0);
-    CHECK_EQ_INT(pr_set_shared(&L, id[5], 1), 0);
+    CHECK_EQ_INT(pr_set_shared(&L, id[N - 1], 1), 0);
     CHECK_EQ_INT(notes_of(PR_NOTE_TOO_MANY), 1);
     CHECK_EQ_INT(pr_set_shared(&L, second, 1), -1);
-    CHECK_EQ_INT(shared_count(), 6);
+    CHECK_EQ_INT(shared_count(), N);
 
-    // Two port records and five LaserWriters: both ports and four of them.
+    // Two port records and N - 1 LaserWriters: both ports and all but one of them.
     fresh();
     int iw = seen_iw(PR_PORT_IW2), lq = seen_iw(PR_PORT_IWLQ);
-    for (int i = 0; i < 5; i++) {
-        id[i] = pr_at_seen(&L, PR_WHERE_NETWORK, P(names[i]), P("LaserWriter"), 0);
-        pr_at_queried(&L, id[i], 1, &info);
-    }
-    CHECK_EQ_INT(shared_count(), 6);
+    for (int i = 0; i < N - 1; i++) id[i] = add_lw(i, &info);
+    CHECK_EQ_INT(shared_count(), N);
     CHECK_EQ_INT(pr_get(&L, iw)->shared, 1);
     CHECK_EQ_INT(pr_get(&L, lq)->shared, 1);
-    for (int i = 0; i < 4; i++) CHECK_EQ_INT(pr_get(&L, id[i])->shared, 1);
-    CHECK_EQ_INT(pr_get(&L, id[4])->shared, 0);
+    for (int i = 0; i < N - 2; i++) CHECK_EQ_INT(pr_get(&L, id[i])->shared, 1);
+    CHECK_EQ_INT(pr_get(&L, id[N - 2])->shared, 0);
     CHECK_EQ_INT(notes_of(PR_NOTE_TOO_MANY), 1);
+}
+
+// A list longer than PR_PART is stored in parts. Part 0 is one a firmware with room for 8
+// reads (an OTA rollback), and the parts read back in order as the list they were.
+static void test_store_parts(void)
+{
+    static uint8_t part[PR_PARTS][4096];
+    size_t n[PR_PARTS];
+    static pr_list_t M;
+    lw_info_t info;
+    lw_info_default(&info);
+    fresh();
+    seen_iw(PR_PORT_IW2);
+    CHECK(pr_save_part(&L, 0, part[0], sizeof part[0]) > 0);
+    CHECK_EQ_INT(pr_save_part(&L, 1, part[1], sizeof part[1]), 0);     // no second part
+    while (L.n < PR_MAX) add_lw(L.n, &info);
+    for (int k = 0; k < PR_PARTS; k++) CHECK((n[k] = pr_save_part(&L, k, part[k], sizeof part[k])) > 0);
+    CHECK_EQ_INT(part[0][3], 8);
+    CHECK_EQ_INT(part[PR_PARTS - 1][3], PR_MAX - (PR_PARTS - 1) * PR_PART);
+    CHECK_EQ_INT(pr_save_part(&L, 1, part[1], n[1] - 1), 0);           // too small: nothing
+
+    pr_init(&M, MAC, 1);
+    CHECK_EQ_INT(pr_load(&M, part[0], n[0]), 0);
+    CHECK_EQ_INT(M.n, 8);
+    CHECK_EQ_INT(M.n_notes, L.n_notes);
+    for (int k = 1; k < PR_PARTS; k++) CHECK_EQ_INT(pr_load_part(&M, part[k], n[k]), 0);
+    CHECK_EQ_INT(M.n, PR_MAX);
+    CHECK_EQ_INT(M.next_id, L.next_id);
+    CHECK(memcmp(M.r, L.r, sizeof L.r) == 0);
+
+    // Damaged, or a newer firmware's: refused, the list as it was.
+    static uint8_t bad[4096];
+    memcpy(bad, part[1], n[1]);
+    bad[2] = PR_BLOB_VER + 1;
+    static pr_list_t keep;
+    pr_load(&M, part[0], n[0]);
+    keep = M;
+    CHECK_EQ_INT(pr_load_part(&M, bad, n[1]), -1);
+    CHECK_EQ_INT(pr_load_part(&M, part[1], n[1] - 1), -1);
+    CHECK(memcmp(&M, &keep, sizeof M) == 0);
+
+    // A record removed and the power cut at each point of the writing, first part to last: what
+    // is read back has every record that is left, once.
+    static pr_list_t was;
+    was = L;
+    int gone = L.r[3].id;
+    CHECK_EQ_INT(pr_remove(&L, gone), 0);
+    for (int cut = 0; cut <= PR_PARTS; cut++) {
+        pr_init(&M, MAC, 1);
+        for (int k = 0; k < PR_PARTS; k++) {
+            size_t m = pr_save_part(k < cut ? &L : &was, k, bad, sizeof bad);
+            if (m) CHECK_EQ_INT(k ? pr_load_part(&M, bad, m) : pr_load(&M, bad, m), 0);
+        }
+        CHECK_EQ_INT(M.n, cut ? L.n : was.n);
+        for (int i = 0; i < L.n; i++) CHECK(pr_get(&M, L.r[i].id) != NULL);
+    }
+}
+
+// The settings page's reply holds the longest list there can be (webui.c's PRINTERS_JSON).
+static void test_json_full(void)
+{
+    static char buf[24576];
+    static pr_live_t live[PR_MAX];
+    lw_info_t info;
+    lw_info_default(&info);
+    memset(info.product, '"', sizeof info.product - 1);     // each escaped, two bytes
+    info.product[sizeof info.product - 1] = 0;
+    fresh();
+    while (L.n < PR_MAX) add_lw(L.n, &info);
+    for (int i = 0; i < L.n; i++) {
+        memset(L.r[i].name, '"', PR_NAME_MAX - 1);
+        L.r[i].name[PR_NAME_MAX - 1] = 0;
+        memset(L.r[i].nbp + 1, 0x8e, 32);       // MacRoman e acute: two bytes
+        L.r[i].nbp[0] = 32;
+    }
+    size_t n = pr_json(&L, live, buf, sizeof buf);
+    CHECK(n > 0 && n < sizeof buf);
+    CHECK(strstr(buf, "\"max_shared\":32}") != NULL);
+    printf("  34 printers' JSON: %zu bytes\n", n);
 }
 
 static void test_names_unique(void)
@@ -994,7 +1079,7 @@ static void test_json(void)
     CHECK(strstr(buf, "\"state\":\"ready\"") != NULL);
     CHECK(strstr(buf, "\"state\":\"offline\"") != NULL);
     CHECK(strstr(buf, "\"notes\":[") != NULL);
-    CHECK(strstr(buf, "\"max_shared\":6") != NULL);
+    CHECK(strstr(buf, "\"max_shared\":32") != NULL);
 
     // W-1088: each shared printer's AirPrint path, for the AirPrint pane.
     CHECK(strstr(buf, "\"rp\":\"ipp/print\"") != NULL);
@@ -1225,7 +1310,9 @@ static void test_add_port_adds(void)
     pr_add_port(&L, PR_MODEL_SW1);
     pr_add_port(&L, PR_MODEL_SWC2400);
     pr_add_port(&L, PR_MODEL_SWC1500);
-    CHECK_EQ_INT(L.n, PR_MAX);
+    lw_info_t info;
+    lw_info_default(&info);
+    while (L.n < PR_MAX) add_lw(L.n, &info);
     CHECK_EQ_INT(pr_post(&L, "{\"add_port\":\"Color StyleWriter 2200\"}", &o), -1);
     CHECK(strcmp(o.err, "Printers is full. Remove a printer first.") == 0);
     // An Unknown printer the board found, or a Something else, converts, as before.
@@ -1876,7 +1963,7 @@ static void test_sw_add_port(void)
     CHECK_EQ_INT(pr_post(&L, "{\"add_port\":\"Color StyleWriter 9000\"}", &r), -1);
     CHECK_EQ_INT(pr_post(&L, "{\"add_port\":\"none\"}", &r), -1);
     // Every one of the seven by the name the page sends: the two there already are refused
-    // with the page's sentence, the rest add, up to the list's 8.
+    // with the page's sentence, the rest add.
     for (size_t i = 0; i < sizeof SW_ALL / sizeof SW_ALL[0]; i++) {
         char body[80];
         snprintf(body, sizeof body, "{\"add_port\":\"%s\"}", SW_NAMES[i]);
@@ -1891,8 +1978,8 @@ static void test_sw_add_port(void)
             CHECK_EQ_INT(r.confirm_sw_id, pr_port_of(&L, SW_ALL[i])->id);
         }
     }
-    CHECK_EQ_INT(L.n, PR_MAX);
-    CHECK_EQ_INT(pr_port_count(&L), PR_MAX);
+    CHECK_EQ_INT(L.n, 8);
+    CHECK_EQ_INT(pr_port_count(&L), 8);
 
     // The unknown printer's notice: the model picked in its detail.
     fresh();
@@ -2361,7 +2448,7 @@ static int old_reader_accepts(const uint8_t *b, size_t n)
     enum { HDR = 6 };
     if (n < HDR || b[0] != 'P' || b[1] != 'R' || b[2] != 1) return 0;
     uint8_t cnt = b[3], notes = b[5];
-    if (cnt > PR_MAX || notes > PR_NOTES_MAX) return 0;
+    if (cnt > 8 || notes > PR_NOTES_MAX) return 0;
     if (n != HDR + (size_t)cnt * sizeof(pr_rec_t) + (size_t)notes * sizeof(pr_note_t)) return 0;
     for (int i = 0; i < cnt; i++) {
         pr_rec_t r;
@@ -2785,7 +2872,7 @@ static void test_test_target_current(void)
 
 // W-1116: the page's JSON says which port record is the one on the port (0 for none), whether
 // a Something else record listed, the names vintage Macs see in the Chooser, each port
-// record's own AirPrint path (the oldest keeps ipp/print, the others ipp/p<id>), and six shared.
+// record's own AirPrint path (the oldest keeps ipp/print, the others ipp/p<id>), and the most shared.
 static void test_json_ports(void)
 {
     fresh();
@@ -2803,7 +2890,7 @@ static void test_json_ports(void)
     CHECK(strstr(buf, "\"port_on\":0,") != NULL);          // the LQ answered, but is not there
     CHECK(strstr(buf, "\"said_other\":false") != NULL);
     CHECK(strstr(buf, "\"chooser\":[\"ImageWriter II\",\"Office\"]") != NULL);
-    CHECK(strstr(buf, "\"max_shared\":6") != NULL);
+    CHECK(strstr(buf, "\"max_shared\":32") != NULL);
     CHECK(strstr(buf, "swapped") == NULL);
     snprintf(want, sizeof want, "\"id\":%d,\"name\":\"ImageWriter II\"", iw);
     const char *at = strstr(buf, want);
@@ -4124,6 +4211,8 @@ int main(void)
     test_link_preference();
     test_skip_airwriter();
     test_cap();
+    test_store_parts();
+    test_json_full();
     test_names_unique();
     test_macroman_name();
     test_remove();

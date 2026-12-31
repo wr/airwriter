@@ -443,6 +443,12 @@ Rulings made during the build that change what the sections above say:
   plugged in, because another is, at the wrong fix. What to check goes in the wiki's Offline
   row. Print Test Page's own refusal on an offline printer keeps its line of help.
 
+## Amended 2026-12-31: 32 shared printers
+
+`PR_SHARE_MAX` is 32, `IPP_PRINTERS` 33 and the list 34 records, where "Six shared printers" says
+6, 7 and 8. Bonjour has 34 services. A list longer than 8 is stored in parts (SPEC §3.15). The
+rules are the same, and the 33rd identified printer gets the "too many" notice.
+
 ## Amended 2026-12-08 by W-1266
 
 `W-1266 Add a Printer… lists every supported printer, and a printer AirWriter doesn't know shows

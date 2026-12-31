@@ -34,6 +34,7 @@ copies; `stats-worker/assets.mjs` copies them at deploy and none is committed th
 |---|---|---|
 | TashTalk 2.1.3 firmware (lampmerchant) | `firmware/components/pic_prog/tashtalk-2.1.3.hex`, source alongside | GPL-3.0; see that folder's `NOTICE` |
 | URF line decoding, ported from `_cupsRasterReadPixels()` in OpenPrinting CUPS `cups/raster-stream.c` | `firmware/components/urf_decode/urf_decode.c` | Apache-2.0 (CUPS); compatible with GPL-3.0 |
+| A patch to espressif/mdns 1.16.1 (Espressif), with a few lines of its source as context; the component itself is downloaded by the build | `firmware/patches/mdns-1.16.1-split-ptr-answers.patch` | Apache-2.0, as the component; compatible with GPL-3.0 |
 | WS2812B-2020 3D model, KiCad libraries | `hardware/airwriter/lib/airwriter.3dshapes/LED_WS2812B-2020_PLCC4_2.0x2.0mm.step` | CC-BY-SA-4.0 with the KiCad libraries exception |
 | Kycon KMDGX-8S-BS 3D model, from Kycon | `hardware/airwriter/lib/airwriter.3dshapes/MiniDIN-8_Kycon_KMDGX-8S-BS_RightAngle.step` | Manufacturer's model, redistributed for design use |
 | Apple's colour ImageWriter icon, redrawn pixel for pixel, used as the printer's icon and the settings page's favicon and sidebar | `tools/icon/imagewriter.txt`, `firmware/components/ipp_server/icons/icon-*.png`, inlined in `firmware/components/webui/webui_page.html.gz`, and in the test page's letterhead, `firmware/components/testpage/tp_icons.h` | © Apple; not licensed under this repository's licences |

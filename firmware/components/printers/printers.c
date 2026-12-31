@@ -25,17 +25,20 @@
 #include "lt_proto.h"
 #include "ipp_req.h"
 #include "at_printer.h"
+#include "lw_core.h"
 
 static const char *TAG = "printers";
 static const char *NS = "printers";
 
-enum { BLOB_MAX = 8 + sizeof(pr_list_t), SEEN_MAX = 4 + PR_MAX * 9 };
+enum { BLOB_MAX = 8 + PR_PART * sizeof(pr_rec_t) + PR_NOTES_MAX * sizeof(pr_note_t), SEEN_MAX = 4 + PR_MAX * 9 };
 
 // Every shared record has an AirPrint slot (W-1116, R14): slot 0 is the oldest port record's
 // alone and stays empty while that record is not shared (or there is none), so the other
 // PR_SHARE_MAX records need slots of their own.
 _Static_assert(IPP_PRINTERS >= PR_SHARE_MAX + 1,
                "slot 0 is the oldest port record's alone: a slot for every other shared printer");
+
+_Static_assert(LWC_TARGETS >= PR_MAX, "laser.c follows every record that may be on AppleTalk");
 
 // A shared record's AirPrint slot (1 to IPP_PRINTERS-1) as it is wanted, and as it was last
 // put there: a LaserWriter's, or (W-1116) a port record's other than the oldest.
@@ -51,8 +54,8 @@ typedef struct {
 // In PSRAM: internal RAM is Wi-Fi's (docs/traps.md).
 typedef struct {
     pr_list_t list, scratch;        // scratch: a post works on a copy, all or nothing
-    uint8_t   blob[BLOB_MAX], saved[BLOB_MAX];
-    size_t    saved_n;
+    uint8_t   blob[BLOB_MAX], saved[PR_PARTS][BLOB_MAX];
+    size_t    saved_n[PR_PARTS];    // 0: no such part in NVS
     uint8_t   seen[SEEN_MAX], seen_saved[SEEN_MAX];   // W-1098: key "seen", beside "list"
     size_t    seen_saved_n;
     slot_t    want[IPP_PRINTERS], now[IPP_PRINTERS];  // [0] unused: slot 0 is s_slot0's
@@ -96,6 +99,14 @@ int printers_stored(void)
     return ok;
 }
 
+// Part 0 is "list", the one key before a list could be longer than PR_PART, then "list2" on.
+static const char *part_key(int part)
+{
+    static const char *const key[] = { "list", "list2", "list3", "list4", "list5" };
+    _Static_assert(sizeof key / sizeof key[0] == PR_PARTS, "a key for each part");
+    return key[part];
+}
+
 // A newer firmware's list is in NVS: nothing here writes over it (review I1).
 static int s_keep;
 
@@ -103,27 +114,47 @@ static int s_keep;
 // newer firmware's sets s_keep).
 static int load(pr_list_t *l)
 {
+    // Until read, a part may hold anything: with no first part to go with, save() drops it.
+    for (int k = 1; k < PR_PARTS; k++) s_big->saved_n[k] = 1;
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return -1;
     size_t n = 0;
     esp_err_t err = nvs_get_blob(h, "list", NULL, &n);
-    if (err == ESP_OK && n > sizeof s_big->saved) {   // bigger than this firmware stores
+    if (err == ESP_OK && n > sizeof s_big->saved[0]) {   // bigger than this firmware stores
         nvs_close(h);
         ESP_LOGW(TAG, "the stored list (%u bytes) is a newer firmware's", (unsigned)n);
         s_keep = 1;
         return -2;
     }
-    n = sizeof s_big->saved;
-    if (err == ESP_OK) err = nvs_get_blob(h, "list", s_big->saved, &n);
-    nvs_close(h);
-    if (err != ESP_OK) return -1;
-    if (pr_load(l, s_big->saved, n)) {
-        s_keep = pr_blob_newer(s_big->saved, n);
+    n = sizeof s_big->saved[0];
+    if (err == ESP_OK) err = nvs_get_blob(h, "list", s_big->saved[0], &n);
+    if (err != ESP_OK) {
+        nvs_close(h);
+        return -1;
+    }
+    if (pr_load(l, s_big->saved[0], n)) {
+        nvs_close(h);
+        s_keep = pr_blob_newer(s_big->saved[0], n);
         ESP_LOGE(TAG, "the stored list (%u bytes) does not read back%s", (unsigned)n,
                  s_keep ? ": a newer firmware's, kept" : "");
         return -2;
     }
-    s_big->saved_n = n;
+    s_big->saved_n[0] = n;
+    for (int k = 1; k < PR_PARTS; k++) {
+        n = sizeof s_big->saved[k];
+        err = nvs_get_blob(h, part_key(k), s_big->saved[k], &n);
+        if (err == ESP_ERR_NVS_NOT_FOUND) {
+            s_big->saved_n[k] = 0;
+            continue;
+        }
+        if (err == ESP_OK) s_big->saved_n[k] = n;
+        if (err == ESP_OK && !pr_load_part(l, s_big->saved[k], n)) continue;
+        int newer = err == ESP_ERR_NVS_INVALID_LENGTH || (err == ESP_OK && pr_blob_newer(s_big->saved[k], n));
+        s_keep |= newer;
+        ESP_LOGE(TAG, "the stored list's part %d does not read back%s", k + 1,
+                 newer ? ": a newer firmware's, kept" : "");
+    }
+    nvs_close(h);
     // W-1098: where each printer last answered, and its page count. Without
     // them (a list from before, or one that won't read) none is told renamed.
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return 0;
@@ -153,24 +184,29 @@ static void save_seen(void)
     s_big->seen_saved_n = n;
 }
 
-// Stores the list if it differs from what NVS holds. Under s_mu.
+// Stores each part of the list that differs from what NVS holds, first to last, then drops
+// the parts past its end: a removal moves records down a part, so one cut short by a power
+// loss leaves a record in two parts (pr_load_part), never in none. Under s_mu.
 static void save(void)
 {
     if (s_keep) return;
     save_seen();
-    size_t n = pr_save(s_l, s_big->blob, sizeof s_big->blob);
-    if (!n || (n == s_big->saved_n && !memcmp(s_big->blob, s_big->saved, n))) return;
-    nvs_handle_t h;
-    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return;
-    esp_err_t err = nvs_set_blob(h, "list", s_big->blob, n);
-    if (err == ESP_OK) err = nvs_commit(h);
-    nvs_close(h);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "could not store the list: %s", esp_err_to_name(err));
-        return;
+    nvs_handle_t h = 0;
+    esp_err_t err = ESP_OK;
+    for (int k = 0; k < PR_PARTS && err == ESP_OK; k++) {
+        size_t n = pr_save_part(s_l, k, s_big->blob, sizeof s_big->blob);
+        if (n == s_big->saved_n[k] && !memcmp(s_big->blob, s_big->saved[k], n)) continue;
+        if (!n && !k) return;
+        if (!h && nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return;
+        err = n ? nvs_set_blob(h, part_key(k), s_big->blob, n) : nvs_erase_key(h, part_key(k));
+        if (!n && err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+        if (err == ESP_OK) err = nvs_commit(h);
+        if (err != ESP_OK) break;
+        memcpy(s_big->saved[k], s_big->blob, n);
+        s_big->saved_n[k] = n;
     }
-    memcpy(s_big->saved, s_big->blob, n);
-    s_big->saved_n = n;
+    if (h) nvs_close(h);
+    if (err != ESP_OK) ESP_LOGE(TAG, "could not store the list: %s", esp_err_to_name(err));
 }
 
 // ------------------------------------------------------------- the port's slot

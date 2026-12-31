@@ -134,7 +134,7 @@ static char *psram_buf(char **p, size_t n)
 
 // Each JSON route's answer, written into the room it is given. The page asks for all seven at
 // once (/api/state); each still has its own route for curl.
-enum { STATUS_JSON = 2048, PRINTERS_JSON = 6144, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
+enum { STATUS_JSON = 2048, PRINTERS_JSON = 24576, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
 // And jobs.h's JOBS_JSON_MAX and computers.h's CP_JSON_MAX.
 
 static void status_fill(char *b, size_t n)
@@ -143,7 +143,7 @@ static void status_fill(char *b, size_t n)
     if (s_cfg.status_json) s_cfg.status_json(s_cfg.ctx, b, n);
     if (!b[0]) snprintf(b, n, "{}");
 }
-// W-1088: eight records with the longest names and products run to about 4 KB. A board with
+// W-1088: 34 records with the longest names and products fit (test_printers.c). A board with
 // no printer list, LocalTalk or EtherTalk writes nothing: its route says 404, /api/state null.
 static void printers_fill(char *b, size_t n) { if (s_cfg.printers_json) s_cfg.printers_json(s_cfg.ctx, b, n); }
 static void lt_fill(char *b, size_t n) { if (s_cfg.lt_json) s_cfg.lt_json(s_cfg.ctx, b, n); }  // W-1186: a row a port
@@ -590,7 +590,7 @@ static esp_err_t laser_get(httpd_req_t *req)
 {
     if (!s_cfg.laser_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no laser");
     // In PSRAM: internal RAM is Wi-Fi's (W-1082 bench). One httpd task, so one buffer.
-    enum { LASER_JSON = 3072 };
+    enum { LASER_JSON = 20480 };
     static char *json;
     if (!json) json = heap_caps_malloc(LASER_JSON, MALLOC_CAP_SPIRAM);
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");

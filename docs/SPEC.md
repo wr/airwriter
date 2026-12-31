@@ -1206,7 +1206,11 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
 Design: `docs/superpowers/specs/2026-10-23-printers-design.md`. AirWriter keeps a list of the
 printers it has, found or told (`components/printers`: `printers_core.c` pure and host-tested,
 `printers.c` the board's), in NVS `printers`/`list` (`pr_save`, versioned; a blob that does not
-read back is a list made again). At most 8 records.
+read back is a list made again). At most 34 records, stored 8 to a key: `list`, then `list2`
+to `list5`, each written only when it changes, so a save needs room for one part and not for a
+second copy of the list (34 records are 9.7 KB, and all of nvs is 24). `list` alone is the whole
+of what a firmware with room for 8 stored: rolled back to one, a board has its first 8 printers,
+and the rest are there again after the next update.
 
 - **Two printer sockets** (W-1179, rev 2026.11; 3.19). Every rule below holds per socket: each
   has its own last answer, pending sighting, current record, Unknown printer and Something
@@ -1333,13 +1337,16 @@ read back is a list made again). At most 8 records.
   adds the original ImageWriter record under it, for a serial printer with an ImageWriter mode:
   one at a time, and not beside an original ImageWriter. Its Learn More… opens the wiki's Other
   Printers page, except in setup, whose network has no internet.
-- **Sharing.** Identified printers are shared at once, up to six (`PR_SHARE_MAX`, W-1116; any
+- **Sharing.** Identified printers are shared at once, up to 32 (`PR_SHARE_MAX`, six in W-1116; any
   mix of the port's records and AppleTalk printers, where before it was the port's and three
-  on AppleTalk), each its own AirPrint printer in one of `IPP_PRINTERS` (7) slots: printer 0
+  on AppleTalk), each its own AirPrint printer in one of `IPP_PRINTERS` (33) slots: printer 0
   is the oldest port record's alone and stays empty while that record is not shared or there
-  is none, printers 1-6 take every other shared record, so six fit either way (R14). Bonjour
-  by name (`CONFIG_MDNS_MAX_SERVICES` 10 in `sdkconfig.defaults`: only a slot with a record
-  registers, so at most six `_ipp`, printer 0's `_printer` stub and `_http`, 8 of the 10).
+  is none, printers 1-32 take every other shared record, so 32 fit either way (R14). Bonjour
+  by name (`CONFIG_MDNS_MAX_SERVICES` 34 in `sdkconfig.defaults`: only a slot with a record
+  registers, so at most 32 `_ipp`, printer 0's `_printer` stub and `_http`), its records in
+  PSRAM. A browse's answer past one packet goes on in another (`docs/traps.md`). One job still
+  prints at a time. Checked in an emulator with 32 software LaserWriters; the most on a board
+  is six.
   Every record answers at `ipp/p<id>` for as long as it exists, port records
   included; the oldest port record is also advertised at `ipp/print`, at printer 0, with the
   legacy routing of any other path, and W-1082's LaserWriter also answers at `ipp/laser`.

@@ -13,10 +13,15 @@
 #include "sw_model.h"
 #include "qd_model.h"
 
-// PR_SHARE_MAX (W-1116): six shared over AirPrint, any mix of the port's records and
-// AppleTalk printers (before, the port's and three on AppleTalk); ipp_server has a slot
-// for each (IPP_PRINTERS), and Bonjour room for their services.
-enum { PR_MAX = 8, PR_SHARE_MAX = 6, PR_NAME_MAX = 33, PR_NOTES_MAX = 8 };
+// PR_SHARE_MAX: 32 shared over AirPrint (W-1116: 6), any mix of the port's records and
+// AppleTalk printers; ipp_server has a slot for each (IPP_PRINTERS), and Bonjour room for
+// their services (CONFIG_MDNS_MAX_SERVICES).
+enum { PR_MAX = 34, PR_SHARE_MAX = 32, PR_NAME_MAX = 33, PR_NOTES_MAX = 8 };
+// The list is stored in parts of 8 records, the most a firmware with room for 8 reads: the
+// first part, with the notices, is the whole of the list such a firmware stored and is still
+// one it reads after an OTA rollback. A change rewrites its own part, so NVS never needs room
+// for two copies of a long list.
+enum { PR_PART = 8, PR_PARTS = (PR_MAX + PR_PART - 1) / PR_PART };
 // The stored form's version. 2 (W-1103) adds the StyleWriter kind and its
 // seven models to the numbers a record may hold; 3 (W-1116) is a second port
 // record in the list. The record's layout is the same throughout, so pr_load
@@ -460,8 +465,13 @@ int pr_to_bluenoise(pr_list_t *l, int kind);
 // How many were shared.
 int pr_share_at_imagewriters(pr_list_t *l);
 
-size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap);   // 0: too small
-int    pr_load(pr_list_t *l, const uint8_t *buf, size_t n);     // -1: refused, l untouched
+size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap);   // part 0; 0: too small
+int    pr_load(pr_list_t *l, const uint8_t *buf, size_t n);     // part 0; -1: refused, l untouched
+// Part 1 and up, after pr_load. 0 from pr_save_part: too small, or no records that far.
+// pr_load_part adds the records whose ids the list does not have: a power cut between two
+// parts' writes can leave one record in both.
+size_t pr_save_part(const pr_list_t *l, int part, uint8_t *buf, size_t cap);
+int    pr_load_part(pr_list_t *l, const uint8_t *buf, size_t n);   // -1: refused, l untouched
 // 1 when buf is a list stored by a newer firmware (a later PR_BLOB_VER): one
 // pr_load refuses but nothing here may write over, so that an OTA rollback or
 // the known-good reset leaves the newer firmware its printers.

@@ -1,2 +1,4 @@
 dependencies:
-  espressif/mdns: "^1.8.0"
+  # Pinned: firmware/CMakeLists.txt builds this version with a patch. To move it, change it
+  # here and in that file, and drop the patch once a release has the fix.
+  espressif/mdns: "==1.16.1"

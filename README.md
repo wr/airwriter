@@ -22,7 +22,7 @@ As featured in [RetroPC NEWS](https://retropcnews.com/archives/13103)
 
 AirWriter has 2 printer ports. Plug an ImageWriter II into one and a LaserWriter
 into the other, and both appear in the Print menu. With printers on a LocalTalk
-network, AirWriter can share up to 6 printers in all. [Check your model](../../wiki/Supported-Printers).
+network, AirWriter can share up to 32 printers in all. [Check your model](../../wiki/Supported-Printers).
 
 [Setup](../../wiki/Setup) takes about 5 minutes on your phone. Join AirWriter's Wi-Fi, check the
 printer list and choose your home network. That's it. There's no app or driver

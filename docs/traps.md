@@ -245,6 +245,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   the new one on the Mac for a while.
 - **Stale UUIDs linger as twins.** ESP mDNS does not cache-flush the previous boot's TXT record,
   so a UUID or name change shows two printers until client caches expire (~75 min).
+- **`espressif/mdns` 1.16.1 drops browse answers past one packet.** A PTR answer carries a
+  second record for each subtype, so an iPhone, which asks for `_universal._sub._ipp._tcp`,
+  found 24 of 32 printers, or 19 with longer names, and never the rest. `firmware/CMakeLists.txt`
+  builds a copy of `mdns_send.c` with `firmware/patches/mdns-1.16.1-split-ptr-answers.patch`,
+  offered upstream; the version is pinned in `main/idf_component.yml`, because a clean build
+  took the newest 1.x before. Moving the pin: the build stops if the patch no longer applies.
+  Drop it once a release has the fix.
 - **A printer's whole answer must fit `RESP_MAX`.** Get-Printer-Attributes is encoded into one
   buffer per IPP worker (`ipp_server.c`); an answer that does not fit fails on the board and
   nowhere else. The largest is a Personal LaserWriter 300's six sheets asked for as `all` with
@@ -767,7 +774,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   one, versions 1 to 3 still load, and a board rolled back to a firmware before it keeps a 4
   untouched and shares nothing until the next update. Version 5 (W-1145) adds the Personal
   LaserWriter LS's model, the same way: written only while a record or notice names an LS;
-  version 6 (W-1146) the LaserWriter Select 300's, written only while one names a Select.
+  version 6 (W-1146) the LaserWriter Select 300's, written only while one names a Select. Each
+  part of a list longer than 8 has a version of its own (SPEC §3.15).
 - **A printer switched on is not ready at its first frame.** The NTR spends 8 s on LLAP ENQs
   (TashTalk passes other nodes' ENQs; `/api/lt` counts them in `frames`, not `heard`), then
   looks up its own name five times 2 s apart, and answers lookups only after that. Look after

@@ -80,6 +80,9 @@ static int s_idle_workers;   // workers in accept(), free for a new connection
 static ipp_server_cfg_t s_cfg;
 static char s_adminurl[96];
 static char s_hostname[40];
+// An _ipp service a shared printer, slot 0's _printer and the page's _http.
+_Static_assert(CONFIG_MDNS_MAX_SERVICES >= IPP_PRINTERS + 1,
+               "an older sdkconfig: set CONFIG_MDNS_MAX_SERVICES as sdkconfig.defaults does");
 static volatile int s_mdns_up;
 
 // W-1082: each printer the server answers for. Printer 0 is the oldest port
