@@ -57,10 +57,13 @@ static void spool_end(out_t *o) { at32(o, 2, (uint32_t)o->n); }
 
 // ---- A font of one letter: 'A' is a box 500 wide on its baseline, 700 tall, in 1000 to the em
 // and 600 of advance. 'B' is a circle of curve points alone. Everything else has no shape.
+static int hinted;              // mk_sfnt's glyphs have instructions, and it a table of them
+
 static size_t mk_sfnt(uint8_t *d, uint8_t fill)
 {
     static out_t t, o;
-    size_t tab[7][2];
+    size_t tab[8][2], second;
+    const int h1 = hinted ? 9 : 0, h2 = hinted ? 40 : 0;
     memset(&t, 0, sizeof t);
     int i = 0;
 #define TAB(body) do { tab[i][0] = t.n; body; tab[i][1] = t.n - tab[i][0]; i++; while (t.n & 3) w8(&t, 0); } while (0)
@@ -68,26 +71,32 @@ static size_t mk_sfnt(uint8_t *d, uint8_t fill)
           w16(&t, 0); w16(&t, 262); w16(&t, 0);
           for (int c = 0; c < 256; c++) w8(&t, c == 'A' ? 1 : c == 'B' ? 2 : 0); });
     TAB({ w16(&t, 1); w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 700);      // glyf: the box
-          w16(&t, 3); w16(&t, 0); w8(&t, 1); w8(&t, 1); w8(&t, 1); w8(&t, 1);
+          w16(&t, 3); w16(&t, h1); for (int k = 0; k < h1; k++) w8(&t, 0xB0);
+          w8(&t, 1); w8(&t, 1); w8(&t, 1); w8(&t, 1);
           w16(&t, 0); w16(&t, 500); w16(&t, 0); w16(&t, -500);
           w16(&t, 0); w16(&t, 0); w16(&t, 700); w16(&t, 0);
+          if (h1 & 1) w8(&t, 0);
+          second = t.n - tab[i][0];
           // the circle: four corners, no point on it
           w16(&t, 1); w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 500);
-          w16(&t, 3); w16(&t, 0); w8(&t, 0); w8(&t, 0); w8(&t, 0); w8(&t, 0);
+          w16(&t, 3); w16(&t, h2); for (int k = 0; k < h2; k++) w8(&t, 0xB0);
+          w8(&t, 0); w8(&t, 0); w8(&t, 0); w8(&t, 0);
           w16(&t, 0); w16(&t, 500); w16(&t, 0); w16(&t, -500);
           w16(&t, 0); w16(&t, 0); w16(&t, 500); w16(&t, 0); });
     TAB({ for (int k = 0; k < 18; k++) w16(&t, k == 9 ? 1000 : 0); w16(&t, 0);
           for (int k = 0; k < 6; k++) w16(&t, 0); w16(&t, 0); w16(&t, 0); });
     TAB({ for (int k = 0; k < 17; k++) w16(&t, 0); w16(&t, 3); });              // hhea
     TAB({ w16(&t, 600); w16(&t, 0); w16(&t, 600); w16(&t, 0); w16(&t, 600); w16(&t, 0); });
-    TAB({ w16(&t, 0); w16(&t, 0); w16(&t, 17); w16(&t, 34); });
+    TAB({ w16(&t, 0); w16(&t, 0); w16(&t, (int)(second / 2)); w16(&t, (int)(tab[1][1] / 2)); });
     TAB({ w32(&t, 0x10000); w16(&t, 3); });
+    if (hinted) TAB({ for (int k = 0; k < 300; k++) w8(&t, 0xB0); });              // fpgm
+    const int n = i;
 #undef TAB
-    static const char *tag[7] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp" };
+    static const char *tag[8] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "fpgm" };
     memset(&o, 0, sizeof o);
-    w32(&o, 0x10000); w16(&o, 7); w16(&o, 0); w16(&o, 0); w16(&o, 0);
-    for (int k = 0; k < 7; k++) {
-        wn(&o, tag[k], 4); w32(&o, fill); w32(&o, (uint32_t)(12 + 7 * 16 + tab[k][0])); w32(&o, (uint32_t)tab[k][1]);
+    w32(&o, 0x10000); w16(&o, n); w16(&o, 0); w16(&o, 0); w16(&o, 0);
+    for (int k = 0; k < n; k++) {
+        wn(&o, tag[k], 4); w32(&o, fill); w32(&o, (uint32_t)(12 + (size_t)n * 16 + tab[k][0])); w32(&o, (uint32_t)tab[k][1]);
     }
     wn(&o, t.b, t.n);
     memcpy(d, o.b, o.n);
@@ -295,8 +304,10 @@ static int take(qdp_recv_t *r, size_t cap, size_t step)
     return qdp_recv_end(r);
 }
 
-static void repeats(void)
+// Drawn from what is kept as from what was sent, whatever is left out of it on the way in.
+static void repeats(int hints)
 {
+    hinted = hints;
     static uint8_t want[3300][2550];
     static const int ids[6] = { 20001, 20002, 20003, 20004, 20005, 20006 };
     mk_fork(&F, ids, 6, 1);                             // five the same, and one a byte away
@@ -314,10 +325,11 @@ static void repeats(void)
     for (int k = 0; k < 4; k++) {
         static qdp_recv_t r;
         CHECK_EQ_INT(take(&r, sizeof room, steps[k]), 0);
-        CHECK_EQ_INT((int)r.dropped, (int)(4 * one));
+        CHECK_EQ_INT((int)(r.dropped - r.slimmed), (int)(4 * one));
+        CHECK((int)r.slimmed >= (hints ? 2 * (300 + 16 + 48) : 0));
         size_t sn, fn;
         const uint8_t *s = qdp_recv_file(&r, 0, &sn), *g = qdp_recv_file(&r, 1, &fn);
-        CHECK(s && g && sn == S.n && fn == F.n - 4 * one);
+        CHECK(s && g && sn == S.n && fn == F.n - r.dropped);
         if (k) CHECK_EQ_INT((int)r.used, (int)had);
         had = r.used;
         qdp_t *q = qdp_open(s, sn, g, fn, NULL);
@@ -329,10 +341,11 @@ static void repeats(void)
         qdp_notes(q, &n);
         CHECK_EQ_INT((int)n.no_font, 0);
         qdp_free(q);
-        // It fits in exactly what it takes, and is refused with a byte less.
-        CHECK_EQ_INT(take(&r, had, steps[k]), 0);
+        // It fits in what it takes and a font more, and is refused with less than it takes.
+        CHECK_EQ_INT(take(&r, had + one, steps[k]), 0);
         CHECK_EQ_INT(take(&r, had - 1, steps[k]), -1);
     }
+    hinted = 0;
 }
 
 static uint32_t rnd(void)
@@ -408,7 +421,8 @@ int main(void)
     sideways();
     letters();
     as_urf();
-    repeats();
+    repeats(0);
+    repeats(1);
     damage();
     TEST_END;
 }

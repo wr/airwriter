@@ -51,7 +51,9 @@ typedef struct qdp qdp_t;
 // ---- Taking the files off the network
 // They go one after the other into one buffer. The driver writes a font into the fonts file
 // again for every page that names it (nine copies of Charcoal for a nine-page Read Me, 1.1 MB in
-// all), so a resource the same as one already here is not kept twice, and never takes room.
+// all), so a resource the same as one already here is not kept twice, and never takes room. An
+// outline font is cut down to what is drawn from as soon as it is in (qdp_slim.c), so one sent
+// again takes room until its last byte, when it is known by its length and a sum over it.
 typedef struct {
     uint8_t *buf;
     size_t   cap, used;
@@ -71,6 +73,9 @@ typedef struct {
     uint32_t dropped;               // bytes not kept
     struct { uint32_t at, as, before; } same[96];   // where one was, the one it is, dropped ahead of it
     int      n_same;
+    struct { uint64_t sum; uint32_t len, as; } slim[32];    // fonts cut down, as they were sent
+    int      n_slim;
+    uint32_t slimmed;               // of dropped, what that saved
 } qdp_recv_t;
 
 void qdp_recv_init(qdp_recv_t *r, uint8_t *buf, size_t cap);

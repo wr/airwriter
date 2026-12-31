@@ -3,7 +3,9 @@
 //
 // A resource file is a 256-byte head, the resources (a u32 length and the bytes, each), then a
 // map that says where each is. One that is the same as one already kept is told from it as it
-// comes, a byte at a time, so it takes no room even for a moment; the map is put right at the end.
+// comes, a byte at a time, so it takes no room even for a moment. An outline font is cut down
+// once it is in (qdp_slim.c), so a repeat of one is told by its length and sum, and dropped then.
+// The map is put right at the end.
 #include "qdp_int.h"
 
 enum { N_SAME = sizeof ((qdp_recv_t *)0)->same / sizeof ((qdp_recv_t *)0)->same[0] };
@@ -32,7 +34,8 @@ void qdp_recv_begin(qdp_recv_t *r, int which, uint32_t len)
     r->len_got = 0;
     r->cand = 0;
     r->dropped = 0;
-    r->n_same = 0;
+    r->n_same = r->n_slim = 0;
+    r->slimmed = 0;
     r->have[r->which] = 0;
     r->used += r->used & 1;
     r->at[r->which] = r->used;
@@ -76,15 +79,49 @@ static void unlike(qdp_recv_t *r, uint8_t c)
     keep(r, r->buf + from, r->res_got);
 }
 
+// The resource just in is at `as` of those kept, and took `less` bytes fewer than were sent.
+static void note(qdp_recv_t *r, uint32_t as, uint32_t less)
+{
+    r->same[r->n_same].at = r->res_at;
+    r->same[r->n_same].as = as;
+    r->same[r->n_same].before = r->dropped;
+    r->n_same++;
+    r->dropped += less;
+}
+
+// The one just kept, if it is a font with something to cut: the same one cut down before, or cut
+// down now.
+static void slim(qdp_recv_t *r)
+{
+    enum { N_SLIM = sizeof r->slim / sizeof r->slim[0] };
+    if (r->full || r->res_len < 64 || r->n_same >= N_SAME || r->n_slim >= N_SLIM) return;
+    uint8_t *d = r->buf + r->used - r->res_len;
+    const qdp_buf_t b = { d, r->res_len };
+    if (qb32(b, 0) != 0x00010000 && qb32(b, 0) != 0x74727565) return;
+    uint64_t sum = 0xCBF29CE484222325u;                     // FNV-1a
+    for (uint32_t i = 0; i < r->res_len; i++) sum = (sum ^ d[i]) * 0x100000001B3u;
+    for (int i = 0; i < r->n_slim; i++) {
+        if (r->slim[i].len != r->res_len || r->slim[i].sum != sum) continue;
+        r->used -= (size_t)r->res_len + 4;
+        note(r, r->slim[i].as, r->res_len + 4);
+        return;
+    }
+    const uint32_t len = (uint32_t)qdp_slim(d, r->res_len), less = r->res_len - len;
+    if (!less) return;
+    put32(d - 4, len);
+    r->used -= less;
+    const uint32_t as = r->res_at - r->dropped;
+    r->slim[r->n_slim].sum = sum;
+    r->slim[r->n_slim].len = r->res_len;
+    r->slim[r->n_slim++].as = as;
+    note(r, as, less);
+    r->slimmed += less;
+}
+
 static void res_over(qdp_recv_t *r)
 {
-    if (r->cand) {
-        r->same[r->n_same].at = r->res_at;
-        r->same[r->n_same].as = (uint32_t)(r->cand - 4 - r->at[1] - r->data_off);
-        r->same[r->n_same].before = r->dropped;
-        r->n_same++;
-        r->dropped += r->res_len + 4;
-    }
+    if (r->cand) note(r, (uint32_t)(r->cand - 4 - r->at[1] - r->data_off), r->res_len + 4);
+    else slim(r);
     r->cand = 0;
     r->res_got = 0;
     r->len_got = 0;

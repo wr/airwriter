@@ -5,6 +5,9 @@
 #include "bigmem.h"
 #include <string.h>
 
+// An sfnt made smaller in place, by what is never read from it: its new length (qdp_slim.c).
+size_t qdp_slim(uint8_t *d, size_t n);
+
 // ---- Big-endian reads that cannot leave the buffer: 0 past its end.
 typedef struct { const uint8_t *p; size_t n; } qdp_buf_t;
 static inline uint8_t  qb8(qdp_buf_t b, size_t o)  { return o < b.n ? b.p[o] : 0; }

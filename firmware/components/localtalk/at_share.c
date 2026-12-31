@@ -40,8 +40,9 @@ static void job_task(void *arg)
     at_lws_end_t e = { .ok = s_ok && !s_stop, .stopped = s_stop, .full = s_recv->full, .held = s_recv->used };
     e.spool = qdp_recv_file(s_recv, 0, &e.spool_len);
     e.fonts = qdp_recv_file(s_recv, 1, &e.fonts_len);
-    ESP_LOGI(TAG, "shared LaserWriter: %u bytes of pages, %u of fonts, %u sent twice and not kept",
-             (unsigned)e.spool_len, (unsigned)e.fonts_len, (unsigned)s_recv->dropped);
+    ESP_LOGI(TAG, "shared LaserWriter: %u bytes of pages, %u of fonts, %u sent twice and "
+             "%u of hints not kept", (unsigned)e.spool_len, (unsigned)e.fonts_len,
+             (unsigned)(s_recv->dropped - s_recv->slimmed), (unsigned)s_recv->slimmed);
     s_port.done(s_port.ctx, &e);
     ESP_LOGI(TAG, "shared LaserWriter's task: %u bytes of stack to spare",
              (unsigned)uxTaskGetStackHighWaterMark(NULL));
