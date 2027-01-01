@@ -92,6 +92,7 @@ static volatile int s_mdns_up;
 // and stop reason are each printer's; the print lock, below, is one: one job
 // at a time across all, since the job buffer and the rip are single.
 typedef struct {
+    int             idx;                 // its slot
     int             on;                  // a printer is in this slot (W-1088: shared)
     char            resource[24];        // "ipp/print": its path, TXT rp
     char            legacy[24];          // another path it answers at ("ipp/laser", slot 0's "ipp/p<id>"), or ""
@@ -122,7 +123,9 @@ typedef struct {
 
 // In PSRAM, allocated at start (internal RAM is Wi-Fi's: W-1082 bench). What
 // main.c sets for the ImageWriter before then waits in the s_pre_ ones.
-static printer_t *s_p;
+// Each is made when a printer first takes its slot, and kept: NULL has never had one. Slot 0's
+// is made at start.
+static printer_t *s_p[IPP_PRINTERS];
 static volatile int s_pre_airprint = 1;     // W-1079: on until set
 // AirPrint for the whole box (W-1079's switch; W-1088: every printer).
 static volatile int s_box_airprint = 1;
@@ -392,7 +395,7 @@ static int run_document(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
              ok ? "received" : "failed", (unsigned)(wait_max / 1000), (unsigned)wait_at,
              (unsigned)(push_max / 1000));
     if (sink->end) sink->end(sink->ctx, ok);
-    else ipp_server_job_done_for((int)(p - s_p), ok);
+    else ipp_server_job_done_for(p->idx, ok);
 
     // Respond only now, with the whole body in. A client that sees the
     // response while it is still sending treats the connection as finished,
@@ -603,8 +606,9 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
     const char *res[IPP_PRINTERS], *legacy[IPP_PRINTERS];
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
     for (int i = 0; i < IPP_PRINTERS; i++) {
-        res[i] = s_p[i].on ? s_p[i].resource : NULL;
-        legacy[i] = s_p[i].on && s_p[i].legacy[0] ? s_p[i].legacy : NULL;
+        const printer_t *p = s_p[i];
+        res[i] = p && p->on ? p->resource : NULL;
+        legacy[i] = p && p->on && p->legacy[0] ? p->legacy : NULL;
     }
     int idx = ipp_route(hr->uri, res, legacy);
     xSemaphoreGive(s_job_lock);
@@ -620,7 +624,7 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
         return send_status(w, fd, &r, IPP_STATUS_ERR_NOT_FOUND, hr->keep_alive);
     }
     return dispatch(w, fd, &r, &body, w->hdr + r.header_len, have - r.header_len,
-                    hr->keep_alive, &s_p[idx]);
+                    hr->keep_alive, s_p[idx]);
 }
 
 // Waits for the next request on a connection to start arriving. Returns 1 when
@@ -737,7 +741,7 @@ static void worker_task(void *arg)
 // Callers hold s_job_lock or are starting up.
 static esp_err_t add_services(printer_t *p)
 {
-    int slot0 = p == &s_p[0];
+    int slot0 = p->idx == 0;
     const printer_caps_t *caps = p->caps ? p->caps : &printer_caps_imagewriter;
     char urf[64], bare[sizeof p->uuid];
     p->txt_colour = p->colour;
@@ -763,14 +767,14 @@ static esp_err_t add_services(printer_t *p)
     esp_err_t err = mdns_service_add_for_host(p->name, "_ipp", "_tcp", NULL, s_cfg.port,
                                               txt, sizeof txt / sizeof txt[0]);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "printer %d: not advertised (%s)", (int)(p - s_p), esp_err_to_name(err));
+        ESP_LOGE(TAG, "printer %d: not advertised (%s)", p->idx, esp_err_to_name(err));
         return err;
     }
     snprintf(p->svc_name, sizeof p->svc_name, "%s", p->name);
     p->print_svcs = 1;
     err = mdns_service_subtype_add_for_host(p->name, "_ipp", "_tcp", NULL, "_universal");
     if (err != ESP_OK) ESP_LOGE(TAG, "printer %d: no _universal subtype, iOS will not list it (%s)",
-                                (int)(p - s_p), esp_err_to_name(err));
+                                p->idx, esp_err_to_name(err));
     if (slot0 && mdns_service_add_for_host(p->name, "_printer", "_tcp", NULL, 515, NULL, 0) != ESP_OK)
         ESP_LOGW(TAG, "no _printer._tcp advertisement");
     return ESP_OK;
@@ -780,7 +784,7 @@ static void remove_services(printer_t *p)
 {
     if (!p->print_svcs) return;
     mdns_service_remove_for_host(p->svc_name, "_ipp", "_tcp", NULL);
-    if (p == &s_p[0]) mdns_service_remove_for_host(p->svc_name, "_printer", "_tcp", NULL);
+    if (p->idx == 0) mdns_service_remove_for_host(p->svc_name, "_printer", "_tcp", NULL);
     p->print_svcs = 0;
 }
 
@@ -803,7 +807,7 @@ static esp_err_t start_mdns(void)
     ESP_ERROR_CHECK(mdns_instance_name_set(s_cfg.queue_name));
 
     for (int i = 0; i < IPP_PRINTERS; i++)
-        if (s_p[i].airprint && add_services(&s_p[i]) != ESP_OK && i == 0) return ESP_FAIL;
+        if (s_p[i] && s_p[i]->airprint && add_services(s_p[i]) != ESP_OK && i == 0) return ESP_FAIL;
     // The settings page, whether or not AirPrint is on.
     if (mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0) != ESP_OK)
         ESP_LOGW(TAG, "no _http._tcp advertisement");
@@ -813,7 +817,7 @@ static esp_err_t start_mdns(void)
 void ipp_server_set_airprint(int on)
 {
     on = on ? 1 : 0;
-    if (!s_p) {                                 // before start: start takes it from here
+    if (!s_p[0]) {                              // before start: start takes it from here
         s_pre_airprint = on;
         return;
     }
@@ -821,7 +825,7 @@ void ipp_server_set_airprint(int on)
     ESP_LOGI(TAG, "AirPrint %s", on ? "on" : "off: not advertised, not taking jobs");
     if (s_job_lock) xSemaphoreTake(s_job_lock, portMAX_DELAY);
     s_box_airprint = on;
-    for (int i = 0; i < IPP_PRINTERS; i++) refresh(&s_p[i]);
+    for (int i = 0; i < IPP_PRINTERS; i++) if (s_p[i]) refresh(s_p[i]);
     if (s_job_lock) xSemaphoreGive(s_job_lock);
 }
 
@@ -861,12 +865,21 @@ static esp_err_t start_listener(void)
 
 static void fill(printer_t *p, const ipp_printer_cfg_t *cfg);
 
+static printer_t *slot_new(int idx)
+{
+    printer_t *p = heap_caps_calloc(1, sizeof *p, MALLOC_CAP_SPIRAM);
+    if (!p) p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    p->idx = idx;
+    p->next_job_id = 1;
+    p->job.state = IPP_JSTATE_COMPLETED;       // no job yet; nothing is pending
+    return p;
+}
+
 esp_err_t ipp_server_start(const ipp_server_cfg_t *cfg)
 {
-    s_p = heap_caps_calloc(IPP_PRINTERS, sizeof *s_p, MALLOC_CAP_SPIRAM);
-    if (!s_p) s_p = calloc(IPP_PRINTERS, sizeof *s_p);
-    if (!s_p) return ESP_ERR_NO_MEM;
-    printer_t *p = &s_p[0];
+    printer_t *p = s_p[0] = slot_new(0);
+    if (!p) return ESP_ERR_NO_MEM;
     s_box_airprint = s_pre_airprint;
     p->stop_reason = s_pre_reason;
     snprintf(p->stop_message, sizeof p->stop_message, "%s", s_pre_message);
@@ -879,10 +892,6 @@ esp_err_t ipp_server_start(const ipp_server_cfg_t *cfg)
     if (cfg->port_printer) fill(p, cfg->port_printer);
     p->colour = cfg->colour || s_pre_colour ? 1 : 0;
     p->airprint = s_box_airprint;
-    for (int i = 0; i < IPP_PRINTERS; i++) {
-        s_p[i].next_job_id = 1;
-        s_p[i].job.state = IPP_JSTATE_COMPLETED;   // no job yet; nothing is pending
-    }
 
     s_job_lock   = xSemaphoreCreateMutex();
     s_print_lock = xSemaphoreCreateBinary();
@@ -911,25 +920,25 @@ void ipp_server_stop(void)
 
 void ipp_server_set_supply_for(int idx, ipp_supply_t supply)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p) return;
-    s_p[idx].supply = supply;
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx]) return;
+    s_p[idx]->supply = supply;
 }
 
 void ipp_server_set_pages_for(int idx, int32_t pages)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p) return;
-    s_p[idx].pages = pages > 0 ? pages : 0;
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx]) return;
+    s_p[idx]->pages = pages > 0 ? pages : 0;
 }
 
 void ipp_server_set_colour_for(int idx, int on)
 {
     on = on ? 1 : 0;
     if (idx < 0 || idx >= IPP_PRINTERS) return;
-    if (!s_p) {
-        if (idx == 0) s_pre_colour = on;
+    if (!s_p[idx]) {
+        if (idx == 0) s_pre_colour = on;        // before start
         return;
     }
-    printer_t *p = &s_p[idx];
+    printer_t *p = s_p[idx];
     if (on != p->colour) ESP_LOGI(TAG, "printer %d colour %s", idx, on ? "on: the colour ribbon is in" : "off");
     p->colour = on;
     // The TXT record is tracked on its own: a change during start_mdns lands
@@ -948,12 +957,12 @@ void ipp_server_set_colour_for(int idx, int on)
 
 void ipp_server_set_colour(int on) { ipp_server_set_colour_for(0, on); }
 
-const char *ipp_server_uri(void) { return s_p ? s_p[0].uri : ""; }
+const char *ipp_server_uri(void) { return s_p[0] ? s_p[0]->uri : ""; }
 
 void ipp_server_job_done_for(int idx, int ok)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p) return;
-    printer_t *p = &s_p[idx];
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx]) return;
+    printer_t *p = s_p[idx];
     uint8_t state;
     const char *reason;
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
@@ -974,10 +983,10 @@ void ipp_server_job_done(int ok) { ipp_server_job_done_for(0, ok); }
 
 int ipp_server_cancel_printing(void)
 {
-    if (!s_p) return 0;
     int n = 0;
     for (int i = 0; i < IPP_PRINTERS; i++) {
-        printer_t *p = &s_p[i];
+        printer_t *p = s_p[i];
+        if (!p) continue;
         // As Cancel-Job does: the paper stops under the lock, so the job cannot end in
         // between and hand the printer to the next one, which the cancel would land on.
         xSemaphoreTake(s_job_lock, portMAX_DELAY);
@@ -996,14 +1005,14 @@ int ipp_server_cancel_printing(void)
 void ipp_server_set_stopped_for(int idx, const char *reason_or_null, const char *message)
 {
     if (idx < 0 || idx >= IPP_PRINTERS) return;
-    if (!s_p) {                                 // before start: the ImageWriter's, kept
+    if (!s_p[idx]) {                            // before start: the ImageWriter's, kept
         if (idx == 0) {
             s_pre_reason = reason_or_null;
             snprintf(s_pre_message, sizeof s_pre_message, "%s", message ? message : "");
         }
         return;
     }
-    printer_t *p = &s_p[idx];
+    printer_t *p = s_p[idx];
     if (s_job_lock) xSemaphoreTake(s_job_lock, portMAX_DELAY);
     int changed = p->stop_reason != reason_or_null;
     p->stop_reason = reason_or_null;
@@ -1022,8 +1031,8 @@ void ipp_server_set_stopped(const char *reason_or_null, const char *message)
 void ipp_server_set_state_for(int idx, const char *reason, const char *message, int stopped,
                               int busy)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p || !s_job_lock) return;
-    printer_t *p = &s_p[idx];
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx] || !s_job_lock) return;
+    printer_t *p = s_p[idx];
     int real = reason && strcmp(reason, "none");
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
     p->stop_reason = stopped && real ? reason : NULL;
@@ -1035,16 +1044,16 @@ void ipp_server_set_state_for(int idx, const char *reason, const char *message, 
 
 void ipp_server_job_message_for(int idx, const char *msg)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p || !s_job_lock) return;
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx] || !s_job_lock) return;
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
-    snprintf(s_p[idx].job_message, sizeof s_p[idx].job_message, "%s", msg ? msg : "");
+    snprintf(s_p[idx]->job_message, sizeof s_p[idx]->job_message, "%s", msg ? msg : "");
     xSemaphoreGive(s_job_lock);
 }
 
 void ipp_server_job_pages_for(int idx, int32_t pages)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p || !s_job_lock) return;
-    printer_t *p = &s_p[idx];
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_p[idx] || !s_job_lock) return;
+    printer_t *p = s_p[idx];
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
     int32_t was = p->job.pages;
     ipp_job_pages(&p->job, pages);
@@ -1078,9 +1087,15 @@ static void fill(printer_t *p, const ipp_printer_cfg_t *cfg)
 
 esp_err_t ipp_server_set_printer(int idx, const ipp_printer_cfg_t *cfg)
 {
-    if (idx < 0 || idx >= IPP_PRINTERS || !s_p || !s_job_lock) return ESP_ERR_INVALID_ARG;
-    printer_t *p = &s_p[idx];
+    if (idx < 0 || idx >= IPP_PRINTERS || !s_job_lock) return ESP_ERR_INVALID_ARG;
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
+    if (!s_p[idx] && cfg) s_p[idx] = slot_new(idx);
+    printer_t *p = s_p[idx];
+    if (!p) {
+        xSemaphoreGive(s_job_lock);
+        if (cfg) ESP_LOGE(TAG, "no memory for printer %d", idx);
+        return cfg ? ESP_ERR_NO_MEM : ESP_OK;
+    }
     if (ipp_job_active(&p->job)) {
         xSemaphoreGive(s_job_lock);
         return ESP_ERR_INVALID_STATE;

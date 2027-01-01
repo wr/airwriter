@@ -2750,8 +2750,22 @@ static void test_sel_status(void)
     CHECK_EQ_INT(st, QDS_READY);
 }
 
+// The copy takes what the page can spare: all it wants, less, or nothing.
+static void test_copy_size(void)
+{
+    const size_t K = 1024;
+    CHECK_EQ_INT(qd_copy_size(2048 * K, 2048 * K), QD_COPY_CAP);
+    CHECK_EQ_INT(qd_copy_size(QD_COPY_CAP + QD_COPY_LEAVE, 600 * K), QD_COPY_CAP);
+    CHECK_EQ_INT(qd_copy_size(360 * K, 350 * K), 248 * K);      // 32 printers shared
+    CHECK_EQ_INT(qd_copy_size(360 * K + 5, 200 * K + 5), 200 * K);   // in pieces
+    CHECK_EQ_INT(qd_copy_size(QD_COPY_LEAVE + QD_COPY_MIN - 1, 500 * K), 0);
+    CHECK_EQ_INT(qd_copy_size(QD_COPY_LEAVE - 1, 500 * K), 0);
+    CHECK_EQ_INT(qd_copy_size(0, 0), 0);
+}
+
 int main(void)
 {
+    test_copy_size();
     test_identity_sequence();
     test_begin_refuses_other_engine();
     test_open_letter_is_apples();

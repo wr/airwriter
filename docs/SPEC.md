@@ -2236,8 +2236,10 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
     recovery prints again the page at the start of its memory, the first since the last
     `81 00`: after a jam on page 2 it printed page 1 (bench), and a jam as page 2 prints
     usually has page 1's sheet in the path too. So the board never relies on it for a job.
-    `qdlaser_job_begin` takes 512 KB of PSRAM (`QD_COPY_CAP`; the log gives PSRAM free before
-    and after) and the session keeps in it, as a ring, every row it puts into the printer
+    `qdlaser_job_begin` takes 512 KB of PSRAM (`QD_COPY_CAP`; the log gives its size and PSRAM
+    free before and after), or what is left over 112 KB for the page (`qd_copy_size`), which on
+    rev A with 32 printers shared is less; under 64 KB it takes none. The session keeps in
+    it, as a ring, every row it puts into the printer
     (`[u16 n][codes]`), with a record a page: its number, sheet, place, bytes, rows, whether
     it is loading, printing or done, and when its done came. Room comes back from the oldest
     page that is done, never from one still in the printer; two pages at the budget with two

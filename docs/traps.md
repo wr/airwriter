@@ -21,6 +21,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   failed the job at its first page (`mem job done: … 2 failed allocations`, the job ended as
   cancelled, -5). A new per-page buffer on the 300's path counts against that; read the `mem`
   lines of a 300 job on board 1 before shipping one.
+- **An array sized for 32 printers is PSRAM every rev A board pays for.** Going from 6 to 32
+  first took 170 KB more on board 1 with its four printers, and the LaserWriter 300's 512 KB copy
+  no longer fitted, so a jam after a job's first page would have stopped it. A printer's block
+  (`laser.c`'s `tg`, `ipp_server.c`'s `s_p`, `printers.c`'s `want` and `now`) is made when a
+  printer first needs it and kept, and the web page's JSON replies share one buffer. Before
+  raising a limit or adding a per-printer field, compare PSRAM free with a few printers and
+  with 32: the log's `copy of the printer's pages` line gives it on board 1.
 - **`make -C tools/rip build/rip` doesn't rebuild when only a header changed.** Its rule lists
   the `.c` files alone, so after an edit to a header (`qd_page.h`, `tools/rip/sw_rip.h`) the
   old binary runs on. `rm tools/rip/build/rip` first, or `make -B`. W-1174 read a colour preview

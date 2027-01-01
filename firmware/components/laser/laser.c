@@ -82,8 +82,7 @@ typedef struct {
 // bench, 2026-10-22), as with the relay's TLS buffers (docs/traps.md).
 typedef struct {
     lwc_t      core;                                // under s_mu
-    tgt_t      tg[LWC_TARGETS];                     // under s_mu
-    tgt_t      was[LWC_TARGETS];                    // laser_set_targets' scratch
+    tgt_t     *tg[LWC_TARGETS];                     // under s_mu: made as printers come (1 KB each)
     int        n_tg;
     lw_caps_t  job_caps;                            // the job's, steady while it prints
     pap_relay_t relay;                              // W-1088: a Mac's job for another link's printer
@@ -191,11 +190,11 @@ static int ti_of(int id) { return id < 0 ? -1 : lwc_target(&s_core, id); }
 // Under s_mu.
 static void iw_take(int ti)
 {
-    s_big->iw = s_tg[ti].iw;
+    s_big->iw = s_tg[ti]->iw;
     iw_link_job_start(&s_big->iw);
     iw_scan_init(&s_big->iw_scan);
     s_iw_fresh = 1;
-    s_iw_id = s_tg[ti].id;
+    s_iw_id = s_tg[ti]->id;
 }
 
 // Before each write of the stream: what goes ahead of its first byte. out takes the bytes.
@@ -219,7 +218,7 @@ static void iw_give(int clean, int at_tof)
     int ti = ti_of(s_iw_id);
     s_iw_id = -1;
     iw_link_job_end_at(&s_big->iw, clean, at_tof);
-    if (ti >= 0 && s_pc->sent_bytes) s_tg[ti].iw = s_big->iw;
+    if (ti >= 0 && s_pc->sent_bytes) s_tg[ti]->iw = s_big->iw;
 }
 
 // A printer switched on takes where its paper is for top of form: no form feed is owed
@@ -227,9 +226,9 @@ static void iw_give(int clean, int at_tof)
 static void iw_powered_up(void)
 {
     for (int k = 0; k < s_big->n_tg; k++) {
-        if (!lwc_powered_up(&s_core, k) || s_tg[k].kind != LASER_KIND_IW) continue;
-        iw_link_power_lost(&s_tg[k].iw);
-        if (s_iw_id == s_tg[k].id) iw_link_power_lost(&s_big->iw);
+        if (!lwc_powered_up(&s_core, k) || s_tg[k]->kind != LASER_KIND_IW) continue;
+        iw_link_power_lost(&s_tg[k]->iw);
+        if (s_iw_id == s_tg[k]->id) iw_link_power_lost(&s_big->iw);
     }
 }
 
@@ -338,7 +337,7 @@ static void pc_status(void *ctx, const uint8_t *pstr)
     int id = s_pc->phase == PAPC_OPENING ? s_open_id : s_status_id;
     int ti = ti_of(id);
     lwc_status(&s_core, ti, pstr, now_ms());
-    if (ti >= 0) memcpy(s_tg[ti].raw_status, pstr, 1 + (size_t)pstr[0]);
+    if (ti >= 0) memcpy(s_tg[ti]->raw_status, pstr, 1 + (size_t)pstr[0]);
     unlock();
     if (s_use == USE_RELAY && id == s_big->relay.to) pap_relay_prn_status(&s_big->relay, pstr);
 }
@@ -409,17 +408,44 @@ void laser_set_targets(const laser_target_t *in, int n)
     if (n > LWC_TARGETS) n = LWC_TARGETS;
     lwc_target_in_t ci[LWC_TARGETS];
     lock();
-    tgt_t *old = s_big->was;
-    int old_n = s_big->n_tg;
-    memcpy(old, s_tg, sizeof s_big->was);
+    // Each printer keeps its block as the list moves; the others' are for the new ones, and wait
+    // past n_tg when there are too many. None is freed: the laser task may be reading one.
+    tgt_t *old[LWC_TARGETS];
+    const int old_n = s_big->n_tg;
+    memcpy(old, s_tg, sizeof old);
+    memset(s_tg, 0, sizeof old);
+    for (int k = 0; k < n; k++)
+        for (int j = 0; j < old_n && !s_tg[k]; j++)
+            if (old[j] && old[j]->id == in[k].id) {
+                s_tg[k] = old[j];
+                old[j] = NULL;
+            }
+    for (int k = 0, j = 0; k < LWC_TARGETS; k++) {
+        if (s_tg[k]) continue;
+        while (j < LWC_TARGETS && !old[j]) j++;
+        if (j < LWC_TARGETS) {
+            s_tg[k] = old[j++];
+            s_tg[k]->id = 0;                       // nobody's now
+        } else if (k < n) {
+            s_tg[k] = heap_caps_calloc(1, sizeof(tgt_t), MALLOC_CAP_SPIRAM);
+            if (!s_tg[k]) s_tg[k] = calloc(1, sizeof(tgt_t));
+            if (s_tg[k]) continue;
+            ESP_LOGE(TAG, "no memory for AppleTalk printer %d of %d", k + 1, n);
+            n = k;
+        }
+    }
     for (int k = 0; k < n; k++) {
         ci[k] = (lwc_target_in_t){ .id = in[k].id, .kind = in[k].kind,
                                    .cable = in[k].any_cable ? LWC_ANY
                                           : in[k].where == AT_LINK_CABLE ? LWC_ON_CABLE
                                           : in[k].where == AT_LINK_CABLE_P1 ? LWC_ON_CABLE_P1 : LWC_ANY };
         memcpy(ci[k].name, in[k].name, sizeof ci[k].name);
-        tgt_t *g = &s_tg[k];
-        memset(g, 0, sizeof *g);
+        tgt_t *g = s_tg[k];
+        // A cut stream is owed its resync, shared or not; what its slot was told holds while it
+        // keeps the slot, and else its slot hears the whole state again.
+        const int known = g->id == in[k].id;
+        if (!known) memset(g, 0, sizeof *g);
+        if (!known || g->slot != in[k].slot || g->slot <= 0) g->pushed_slot = -1;
         g->id = in[k].id;
         g->kind = in[k].kind;
         g->where = in[k].where;
@@ -432,18 +458,7 @@ void laser_set_targets(const laser_target_t *in, int n)
         g->have_info = in[k].have_info;
         g->info = in[k].info;
         if (g->have_info) lw_caps_fill(&g->caps, &g->info);
-        g->pushed_slot = -1;                       // its slot hears the whole state again
-        for (int j = 0; j < old_n; j++)            // a cut stream is owed its resync, shared or not
-            if (old[j].id == g->id) g->iw = old[j].iw;
-        for (int j = 0; j < old_n; j++)
-            if (old[j].id == g->id && old[j].slot == g->slot && g->slot > 0) {
-                g->pushed_slot = old[j].pushed_slot;
-                g->pushed_state = old[j].pushed_state;
-                g->pushed_busy = old[j].pushed_busy;
-                g->pushed_ribbon = old[j].pushed_ribbon;
-                g->pushed_reason = old[j].pushed_reason;
-                memcpy(g->pushed_msg, old[j].pushed_msg, sizeof g->pushed_msg);
-            }
+        g->raw_status[0] = 0;
     }
     s_big->n_tg = n;
     lwc_targets(&s_core, ci, n, now_ms());
@@ -528,7 +543,7 @@ static void start_page_start(void)
     lwc_view_t v = lwc_view(&s_core, ti, now_ms());
     lt_route_t r = v.idx >= 0 ? s_core.heard[v.idx].route : (lt_route_t){ 0 };
     int link = v.idx >= 0 ? s_core.heard[v.idx].link : -1;
-    int ok = ti >= 0 && s_tg[ti].kind == LASER_KIND_LW && s_tg[ti].have_info && link >= 0;
+    int ok = ti >= 0 && s_tg[ti]->kind == LASER_KIND_LW && s_tg[ti]->have_info && link >= 0;
     unlock();
     if (id < 0) return;
     if (!ok) {
@@ -558,9 +573,9 @@ static void start_page_done(void)
     int tell = 0;
     lock();
     int ti = ti_of(id);
-    if (ti >= 0 && got && s_tg[ti].have_info) {
-        s_tg[ti].info.start_page = (uint8_t)got;
-        info = s_tg[ti].info;
+    if (ti >= 0 && got && s_tg[ti]->have_info) {
+        s_tg[ti]->info.start_page = (uint8_t)got;
+        info = s_tg[ti]->info;
         tell = 1;
     }
     unlock();
@@ -619,7 +634,7 @@ static void query_done(void)
         return;
     }
     if (ok) {
-        tgt_t *g = &s_tg[ti];
+        tgt_t *g = s_tg[ti];
         g->info = s_parse.info;
         g->have_info = 1;
         lw_caps_fill(&g->caps, &g->info);
@@ -658,7 +673,7 @@ static int target_of_reg(int link, const lt_node_t *node, int reg)
     int sock = at_link_cable_sock(link);
     int id = sock >= 0 ? localtalk_offer_id(sock, reg) : ethertalk_offer_id(link, reg);
     for (int k = 0; id > 0 && k < s_big->n_tg; k++)
-        if (s_tg[k].id == id) return k;
+        if (s_tg[k]->id == id) return k;
     const uint8_t *obj = node->reg[reg].obj, *type = node->reg[reg].type;
     uint8_t lw[NBP_NAME_MAX + 1], iw[NBP_NAME_MAX + 1];
     nbp_name(lw, "LaserWriter");
@@ -666,10 +681,10 @@ static int target_of_reg(int link, const lt_node_t *node, int reg)
     int kind = nbp_match(lw, type) ? LASER_KIND_LW : nbp_match(iw, type) ? LASER_KIND_IW : 0;
     int same = -1;
     for (int k = 0; kind && k < s_big->n_tg; k++) {
-        if (s_tg[k].kind != kind || s_tg[k].name[0] != obj[0] ||
-            memcmp(s_tg[k].name + 1, obj + 1, obj[0]))
+        if (s_tg[k]->kind != kind || s_tg[k]->name[0] != obj[0] ||
+            memcmp(s_tg[k]->name + 1, obj + 1, obj[0]))
             continue;
-        if (s_tg[k].where != link) return k;
+        if (s_tg[k]->where != link) return k;
         if (same < 0) same = k;
     }
     return same;
@@ -685,7 +700,7 @@ static int r_open(int link, const lt_node_t *node, int reg, uint64_t now)
     if (s_use == USE_NONE) {                        // else the relay, a job or a query has the client
         lock();
         int k = target_of_reg(link, node, reg);     // -1: not in the list; nor is it any use unheard
-        if (k >= 0 && lwc_view(&s_core, k, now_ms()).idx >= 0) id = s_tg[k].id;
+        if (k >= 0 && lwc_view(&s_core, k, now_ms()).idx >= 0) id = s_tg[k]->id;
         unlock();
     }
     int busy = pap_relay_mac_open(&s_big->relay, node, reg, link, id, now);
@@ -731,9 +746,9 @@ static size_t r_status(int link, const lt_node_t *node, int reg, uint8_t *pstr, 
     if (!s_started) return 0;
     lock();
     int k = target_of_reg(link, node, reg);
-    size_t n = k >= 0 && s_tg[k].raw_status[0] ? 1 + (size_t)s_tg[k].raw_status[0] : 0;
+    size_t n = k >= 0 && s_tg[k]->raw_status[0] ? 1 + (size_t)s_tg[k]->raw_status[0] : 0;
     if (n > cap) n = 0;
-    if (n) memcpy(pstr, s_tg[k].raw_status, n);
+    if (n) memcpy(pstr, s_tg[k]->raw_status, n);
     unlock();
     return n;
 }
@@ -764,7 +779,7 @@ static void relay_act(uint64_t now)
             s_status_id = s_open_id = r->to;
             k = ti_of(r->to);
             lwc_job(&s_core, k, 1);
-            s_relay_iw = k >= 0 && s_tg[k].kind == LASER_KIND_IW;
+            s_relay_iw = k >= 0 && s_tg[k]->kind == LASER_KIND_IW;
             if (s_relay_iw) iw_take(k);
             s_relay_end = -1;
             unlock();
@@ -841,7 +856,7 @@ static void links(void)
     int want[3] = { 1, 0, 0 };
     lock();
     for (int k = 0; k < s_big->n_tg; k++) {
-        int w = s_tg[k].where;
+        int w = s_tg[k]->where;
         want[0] |= at_link_cable_sock(w) >= 0;
         want[1] |= w == AT_LINK_TUNNEL;
         want[2] |= w == AT_LINK_RADIO;
@@ -860,7 +875,7 @@ static void push_states(uint64_t now)
     for (int k = 0; k < LWC_TARGETS; k++) {
         lock();
         if (k >= s_big->n_tg) { unlock(); break; }
-        tgt_t *g = &s_tg[k];
+        tgt_t *g = s_tg[k];
         lwc_view_t v = lwc_view(&s_core, k, now);
         int slot = g->slot;
         // The panel's line: the first shared printer's, or (W-1090) while a job holds one, that
@@ -1061,7 +1076,7 @@ int laser_shared(void)
     if (!s_started) return 0;
     int any = 0;
     lock();
-    for (int k = 0; k < s_big->n_tg; k++) any |= s_tg[k].slot > 0;
+    for (int k = 0; k < s_big->n_tg; k++) any |= s_tg[k]->slot > 0;
     unlock();
     return any;
 }
@@ -1160,7 +1175,7 @@ static int begin(int id, const char *name, job_pipe_target_t *t, int raw, int te
     xSemaphoreTake(s_client_mx, portMAX_DELAY);
     lock();
     int ti = ti_of(id);
-    tgt_t *g = ti >= 0 ? &s_tg[ti] : NULL;
+    tgt_t *g = ti >= 0 ? s_tg[ti] : NULL;
     lwc_view_t v = lwc_view(&s_core, ti, now_ms());
     lt_route_t r = v.idx >= 0 ? s_core.heard[v.idx].route : (lt_route_t){ 0 };
     int link = v.idx >= 0 ? s_core.heard[v.idx].link : -1;
@@ -1285,7 +1300,7 @@ int laser_test_page(int id, const tp_info_t *info, const char *icon)
     lw_info_t li;
     lock();
     int ti = ti_of(id);
-    if (ti >= 0) li = s_tg[ti].info;
+    if (ti >= 0) li = s_tg[ti]->info;
     unlock();
     if (ti < 0) return laser_job_end(0);
     // W-1140: the page every printer prints, in this printer's screen and gain, through the
@@ -1441,7 +1456,7 @@ void laser_json(char *buf, size_t cap)
     }
     if (k < cap) k += (size_t)snprintf(buf + k, cap - k, "],\"targets\":[");
     for (int i = 0; i < s_big->n_tg && k < cap; i++) {
-        const tgt_t *g = &s_tg[i];
+        const tgt_t *g = s_tg[i];
         lwc_view_t v = lwc_view(&s_core, i, now);
         char e_name[200], e_msg[300], e_product[200];
         esc(e_name, sizeof e_name, g->name_utf8);

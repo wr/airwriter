@@ -154,9 +154,10 @@ record; the bench that answered this design's open question is there too):
   to the start of the printer's memory and clears nothing.
 - **After a jam the board sends the pages again itself.** Apple's recovery reprints the first
   page since the last `81 00`, which is where it starts: after a jam on page 2 it printed
-  page 1. So a job keeps a 512 KB copy of what the printer holds and, once the jam has
+  page 1. So a job keeps a copy of what the printer holds and, once the jam has
   cleared, sends again the page whose sheet may still have been on its way out, the page that
-  was printing and the rows of the page loading. With no memory for the copy, a jam on the
+  was printing and the rows of the page loading. The copy is up to 512 KB, less where memory
+  is short (many printers shared on rev A). With no memory for the copy, a jam on the
   job's first page has the printer's recovery and any other stops the job and names the page.
 - **Cancel lets the sheet that is printing come out**, then stops: stopped mid-sheet it comes
   out blank.

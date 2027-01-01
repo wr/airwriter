@@ -57,11 +57,12 @@ typedef struct {
 // In PSRAM: internal RAM is Wi-Fi's (docs/traps.md).
 typedef struct {
     pr_list_t list, scratch;        // scratch: a post works on a copy, all or nothing
-    uint8_t   blob[BLOB_MAX], saved[PR_PARTS][BLOB_MAX];
-    size_t    saved_n[PR_PARTS];    // 0: no such part in NVS
+    uint8_t   blob[BLOB_MAX];          // what save() and load() work in
+    uint8_t  *saved[PR_PARTS];      // each part as NVS holds it, BLOB_MAX, made as one is stored
+    size_t    saved_n[PR_PARTS];    // 0: no such part in NVS; 1: not known, so written again
     uint8_t   seen[SEEN_MAX], seen_saved[SEEN_MAX];   // W-1098: key "seen", beside "list"
     size_t    seen_saved_n;
-    slot_t    want[IPP_PRINTERS], now[IPP_PRINTERS];  // [0] unused: slot 0 is s_slot0's
+    slot_t   *want[IPP_PRINTERS], *now[IPP_PRINTERS];  // slot_see(); [0] unused: slot 0 is s_slot0's
     laser_target_t targets[PR_MAX];
     lw_caps_t caps;
 } big_t;
@@ -154,6 +155,15 @@ static const char *part_key(int part)
     return key[part];
 }
 
+// Part k is in NVS as blob[] has it.
+static void saved_is(int k, size_t n)
+{
+    uint8_t **p = &s_big->saved[k];
+    if (!*p) *p = heap_caps_malloc(BLOB_MAX, MALLOC_CAP_SPIRAM);
+    if (*p) memcpy(*p, s_big->blob, n);
+    s_big->saved_n[k] = *p ? n : 1;
+}
+
 // A newer firmware's list is in NVS: nothing here writes over it (review I1).
 static int s_keep;
 
@@ -171,40 +181,40 @@ static int load(pr_list_t *l)
     }
     size_t n = 0;
     err = nvs_get_blob(h, "list", NULL, &n);
-    if (err == ESP_OK && n > sizeof s_big->saved[0]) {   // bigger than this firmware stores
+    if (err == ESP_OK && n > sizeof s_big->blob) {   // bigger than this firmware stores
         nvs_close(h);
         ESP_LOGW(TAG, "the stored list (%u bytes) is a newer firmware's", (unsigned)n);
         s_keep = 1;
         return -2;
     }
-    n = sizeof s_big->saved[0];
-    if (err == ESP_OK) err = nvs_get_blob(h, "list", s_big->saved[0], &n);
+    n = sizeof s_big->blob;
+    if (err == ESP_OK) err = nvs_get_blob(h, "list", s_big->blob, &n);
     if (err != ESP_OK) {
         nvs_close(h);
         if (err == ESP_ERR_NVS_NOT_FOUND) more_forget();
         return -1;
     }
-    if (pr_load(l, s_big->saved[0], n)) {
+    if (pr_load(l, s_big->blob, n)) {
         nvs_close(h);
-        s_keep = pr_blob_newer(s_big->saved[0], n);
+        s_keep = pr_blob_newer(s_big->blob, n);
         ESP_LOGE(TAG, "the stored list (%u bytes) does not read back%s", (unsigned)n,
                  s_keep ? ": a newer firmware's, kept" : "");
         return -2;
     }
     nvs_close(h);
-    s_big->saved_n[0] = n;
+    saved_is(0, n);
     err = s_more.size ? part_open(1, NVS_READONLY, &h) : ESP_ERR_NVS_NOT_FOUND;
     int more = err == ESP_OK;
     for (int k = 1; k < PR_PARTS; k++) {
-        n = sizeof s_big->saved[k];
-        if (more) err = nvs_get_blob(h, part_key(k), s_big->saved[k], &n);
+        n = sizeof s_big->blob;
+        if (more) err = nvs_get_blob(h, part_key(k), s_big->blob, &n);
         if (err == ESP_ERR_NVS_NOT_FOUND) {
             s_big->saved_n[k] = 0;
             continue;
         }
-        if (err == ESP_OK) s_big->saved_n[k] = n;
-        if (err == ESP_OK && !pr_load_part(l, s_big->saved[k], n)) continue;
-        int newer = err == ESP_ERR_NVS_INVALID_LENGTH || (err == ESP_OK && pr_blob_newer(s_big->saved[k], n));
+        if (err == ESP_OK) saved_is(k, n);
+        if (err == ESP_OK && !pr_load_part(l, s_big->blob, n)) continue;
+        int newer = err == ESP_ERR_NVS_INVALID_LENGTH || (err == ESP_OK && pr_blob_newer(s_big->blob, n));
         s_keep |= newer;
         ESP_LOGE(TAG, "the stored list's part %d does not read back%s", k + 1,
                  newer ? ": a newer firmware's, kept" : "");
@@ -250,7 +260,7 @@ static void save(void)
     esp_err_t err = ESP_OK;
     for (int k = 0; k < PR_PARTS && err == ESP_OK; k++) {
         size_t n = pr_save_part(s_l, k, s_big->blob, sizeof s_big->blob);
-        if (n == s_big->saved_n[k] && !memcmp(s_big->blob, s_big->saved[k], n)) continue;
+        if (n == s_big->saved_n[k] && (!n || !memcmp(s_big->blob, s_big->saved[k], n))) continue;
         if (!n && !k) return;
         err = part_open(k, NVS_READWRITE, &h);
         if (err != ESP_OK) break;
@@ -259,8 +269,8 @@ static void save(void)
         if (err == ESP_OK) err = nvs_commit(h);
         nvs_close(h);
         if (err != ESP_OK) break;
-        memcpy(s_big->saved[k], s_big->blob, n);
-        s_big->saved_n[k] = n;
+        if (n) saved_is(k, n);
+        else s_big->saved_n[k] = 0;
     }
     if (err != ESP_OK) ESP_LOGE(TAG, "could not store the list: %s", esp_err_to_name(err));
 }
@@ -352,6 +362,21 @@ const ipp_printer_cfg_t *printers_port_ipp(void)
     return on ? &c : NULL;
 }
 
+// A slot of want[] or now[]: empty until one is made for it (slot_make), and kept after.
+static const slot_t *slot_see(slot_t *const *a, int k)
+{
+    static const slot_t none;
+    return a[k] ? a[k] : &none;
+}
+
+static slot_t *slot_make(slot_t **a, int k)
+{
+    if (!a[k]) a[k] = heap_caps_calloc(1, sizeof *a[k], MALLOC_CAP_SPIRAM);
+    if (!a[k]) a[k] = calloc(1, sizeof *a[k]);
+    if (!a[k]) ESP_LOGE(TAG, "no memory to share printer %d", k);
+    return a[k];
+}
+
 // Whether a record takes one of slots 1 to IPP_PRINTERS-1: a shared, identified LaserWriter
 // or (W-1090) AppleTalk ImageWriter, or (W-1116) a shared port record other than the oldest
 // (slot 0's) that has capabilities.
@@ -366,19 +391,20 @@ static int wants_slot(const pr_rec_t *r)
 // the lowest free one. Under s_mu.
 static void others_want(void)
 {
-    slot_t *want = s_big->want, *now = s_big->now;
-    memset(want, 0, sizeof s_big->want);
+    slot_t **want = s_big->want, **now = s_big->now;
+    for (int k = 1; k < IPP_PRINTERS; k++) if (want[k]) memset(want[k], 0, sizeof *want[k]);
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < s_l->n; i++) {
             const pr_rec_t *r = &s_l->r[i];
             if (!wants_slot(r)) continue;
             int k = 0, placed = 0;
-            for (int j = 1; j < IPP_PRINTERS; j++) placed |= want[j].id == r->id;
+            for (int j = 1; j < IPP_PRINTERS; j++) placed |= slot_see(want, j)->id == r->id;
             if (placed) continue;
             for (int j = 1; j < IPP_PRINTERS && !k; j++)
-                if (pass == 0 ? now[j].id == r->id : !want[j].id) k = j;
+                if (pass == 0 ? slot_see(now, j)->id == r->id : !slot_see(want, j)->id) k = j;
             if (!k) continue;
-            slot_t *w = &want[k];
+            slot_t *w = slot_make(want, k);
+            if (!w) return;
             w->id = r->id;
             w->kind = r->kind;
             w->model = r->model;
@@ -398,7 +424,7 @@ static void others_want(void)
 static int slot_of(int id)
 {
     if (s_slot0.on && s_slot0.id == id) return 0;
-    for (int k = 1; k < IPP_PRINTERS; k++) if (s_big->now[k].id == id) return k;
+    for (int k = 1; k < IPP_PRINTERS; k++) if (slot_see(s_big->now, k)->id == id) return k;
     return -1;
 }
 
@@ -434,8 +460,8 @@ static int others_apply(void)
     int changed = 0;
     for (int k = 1; k < IPP_PRINTERS; k++) {
         lock();
-        slot_t w = s_big->want[k];
-        int same = !memcmp(&w, &s_big->now[k], sizeof w);
+        slot_t w = *slot_see(s_big->want, k);
+        int same = !memcmp(&w, slot_see(s_big->now, k), sizeof w) || !slot_make(s_big->now, k);
         unlock();
         if (same) continue;
         esp_err_t err;
@@ -476,7 +502,7 @@ static int others_apply(void)
         }
         if (err == ESP_OK) {
             lock();
-            s_big->now[k] = w;
+            *s_big->now[k] = w;
             if (w.id && w.kind == PR_KIND_LASERWRITER) {    // W-1137: a Mac's Supply Levels
                 const pr_seen_t *seen = pr_seen_of(s_l, w.id);
                 ipp_server_set_supply_for(k, IPP_SUPPLY_TONER);
@@ -860,7 +886,7 @@ void printers_at_queried(int id, int ok, const lw_info_t *info, int at_link, uin
     int now = r && pr_get(s_l, id) && pr_get(s_l, id)->identified;
     if (ok && pages >= 0)           // W-1137: a Mac's Supply Levels
         for (int k = 0; k < IPP_PRINTERS; k++)
-            if (s_big->now[k].id == id) ipp_server_set_pages_for(k, pages);
+            if (slot_see(s_big->now, k)->id == id) ipp_server_set_pages_for(k, pages);
     after_change(renamed || now != was);
 }
 

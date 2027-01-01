@@ -453,6 +453,15 @@ static int wait_paper(qd_session_t *s, uint32_t most)
 
 // ---- the copy of what is in the printer (W-1144)
 
+size_t qd_copy_size(size_t avail, size_t largest)
+{
+    size_t n = avail > QD_COPY_LEAVE ? avail - QD_COPY_LEAVE : 0;
+    if (n > largest) n = largest;
+    if (n > QD_COPY_CAP) n = QD_COPY_CAP;
+    n &= ~(size_t)4095;
+    return n < QD_COPY_MIN ? 0 : n;
+}
+
 static int copying(const qd_session_t *s) { return s->c.copy && s->c.copy_cap; }
 
 // Lets go of the oldest page, which the caller knows is done.
