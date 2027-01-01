@@ -19,8 +19,8 @@
 enum { PR_MAX = 34, PR_SHARE_MAX = 32, PR_NAME_MAX = 33, PR_NOTES_MAX = 8 };
 // The list is stored in parts of 8 records, the most a firmware with room for 8 reads: the
 // first part, with the notices, is the whole of the list such a firmware stored and is still
-// one it reads after an OTA rollback. A change rewrites its own part, so NVS never needs room
-// for two copies of a long list.
+// one it reads after an OTA rollback. A change rewrites its own part. Where each part is kept is
+// printers.c's.
 enum { PR_PART = 8, PR_PARTS = (PR_MAX + PR_PART - 1) / PR_PART };
 // The stored form's version. 2 (W-1103) adds the StyleWriter kind and its
 // seven models to the numbers a record may hold; 3 (W-1116) is a second port

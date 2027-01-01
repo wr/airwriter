@@ -84,7 +84,7 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   driver and expected to work, untested; docs say so. A LaserWriter Select 300 is found and
   shared the same way, built from its own driver (its page memory as well as the 300's path),
   untested; docs say so. Up to 32 printers are shared at once, any mix of the port's records
-  and AppleTalk printers: 32 run in an emulator with software LaserWriters, six on board 1.
+  and AppleTalk printers: 32 run on board 1, 28 of them software LaserWriters.
 - **Ways in.** AirPrint (`image/urf`, Print-Job only) for phones and Macs. For vintage Macs, the
   LocalTalk port (TashTalk 2.1.3 in U7, which the ESP32 flashes over LVP) and three EtherTalk
   links: the board's own Wi-Fi, Basilisk II's UDP tunnel (port 6066) and Infinite Mac's zone

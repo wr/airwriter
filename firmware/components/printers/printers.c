@@ -15,7 +15,9 @@
 #include <stdio.h>
 #include "esp_log.h"
 #include "esp_heap_caps.h"
+#include "esp_partition.h"
 #include "nvs.h"
+#include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "imagewriter.h"
@@ -26,6 +28,7 @@
 #include "ipp_req.h"
 #include "at_printer.h"
 #include "lw_core.h"
+#include "logbook_core.h"
 
 static const char *TAG = "printers";
 static const char *NS = "printers";
@@ -99,7 +102,51 @@ int printers_stored(void)
     return ok;
 }
 
-// Part 0 is "list", the one key before a list could be longer than PR_PART, then "list2" on.
+// Part 0 is "list" in nvs, the one key before a list could be longer than PR_PART. "list2" on
+// are in an NVS of their own, MORE, because 24 KB has no room for them beside the rest: 32 KB of
+// `storage` past the log, which nothing used and every board's table has. A factory reset erases
+// nvs alone, so a list with no "list" takes MORE with it (load).
+#define MORE "printers2"
+enum { MORE_AT = LB_SECTORS * LB_SECTOR_BYTES, MORE_SIZE = 32 * 1024 };
+static esp_partition_t s_more;      // size 0: none
+
+static void more_start(void)
+{
+    const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                        ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "storage");
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+    if (p && p->size >= MORE_AT + MORE_SIZE) {
+        s_more = *p;
+        s_more.address += MORE_AT;
+        s_more.size = MORE_SIZE;
+        strlcpy(s_more.label, MORE, sizeof s_more.label);
+        err = nvs_flash_init_partition_ptr(&s_more);
+        if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+            err = nvs_flash_erase_partition_ptr(&s_more);
+            if (err == ESP_OK) err = nvs_flash_init_partition_ptr(&s_more);
+        }
+    }
+    if (err == ESP_OK) return;
+    s_more.size = 0;
+    ESP_LOGE(TAG, "nowhere to store printers past the first %d: %s", PR_PART, esp_err_to_name(err));
+}
+
+static esp_err_t part_open(int part, nvs_open_mode_t mode, nvs_handle_t *h)
+{
+    return part ? nvs_open_from_partition(MORE, NS, mode, h) : nvs_open(NS, mode, h);
+}
+
+// The printers past the first part, when the first is gone: erased, names and all.
+static void more_forget(void)
+{
+    nvs_handle_t h;
+    if (!s_more.size || part_open(1, NVS_READONLY, &h) != ESP_OK) return;   // never written
+    nvs_close(h);
+    esp_err_t err = nvs_flash_erase_partition_ptr(&s_more);
+    if (err == ESP_OK) err = nvs_flash_init_partition_ptr(&s_more);
+    if (err != ESP_OK) ESP_LOGE(TAG, "could not erase the old list: %s", esp_err_to_name(err));
+}
+
 static const char *part_key(int part)
 {
     static const char *const key[] = { "list", "list2", "list3", "list4", "list5" };
@@ -115,11 +162,15 @@ static int s_keep;
 static int load(pr_list_t *l)
 {
     // Until read, a part may hold anything: with no first part to go with, save() drops it.
-    for (int k = 1; k < PR_PARTS; k++) s_big->saved_n[k] = 1;
+    for (int k = 1; k < PR_PARTS; k++) s_big->saved_n[k] = s_more.size ? 1 : 0;
     nvs_handle_t h;
-    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return -1;
+    esp_err_t err = nvs_open(NS, NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        if (err == ESP_ERR_NVS_NOT_FOUND) more_forget();
+        return -1;
+    }
     size_t n = 0;
-    esp_err_t err = nvs_get_blob(h, "list", NULL, &n);
+    err = nvs_get_blob(h, "list", NULL, &n);
     if (err == ESP_OK && n > sizeof s_big->saved[0]) {   // bigger than this firmware stores
         nvs_close(h);
         ESP_LOGW(TAG, "the stored list (%u bytes) is a newer firmware's", (unsigned)n);
@@ -130,6 +181,7 @@ static int load(pr_list_t *l)
     if (err == ESP_OK) err = nvs_get_blob(h, "list", s_big->saved[0], &n);
     if (err != ESP_OK) {
         nvs_close(h);
+        if (err == ESP_ERR_NVS_NOT_FOUND) more_forget();
         return -1;
     }
     if (pr_load(l, s_big->saved[0], n)) {
@@ -139,10 +191,13 @@ static int load(pr_list_t *l)
                  s_keep ? ": a newer firmware's, kept" : "");
         return -2;
     }
+    nvs_close(h);
     s_big->saved_n[0] = n;
+    err = s_more.size ? part_open(1, NVS_READONLY, &h) : ESP_ERR_NVS_NOT_FOUND;
+    int more = err == ESP_OK;
     for (int k = 1; k < PR_PARTS; k++) {
         n = sizeof s_big->saved[k];
-        err = nvs_get_blob(h, part_key(k), s_big->saved[k], &n);
+        if (more) err = nvs_get_blob(h, part_key(k), s_big->saved[k], &n);
         if (err == ESP_ERR_NVS_NOT_FOUND) {
             s_big->saved_n[k] = 0;
             continue;
@@ -154,7 +209,7 @@ static int load(pr_list_t *l)
         ESP_LOGE(TAG, "the stored list's part %d does not read back%s", k + 1,
                  newer ? ": a newer firmware's, kept" : "");
     }
-    nvs_close(h);
+    if (more) nvs_close(h);
     // W-1098: where each printer last answered, and its page count. Without
     // them (a list from before, or one that won't read) none is told renamed.
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return 0;
@@ -191,21 +246,22 @@ static void save(void)
 {
     if (s_keep) return;
     save_seen();
-    nvs_handle_t h = 0;
+    nvs_handle_t h;
     esp_err_t err = ESP_OK;
     for (int k = 0; k < PR_PARTS && err == ESP_OK; k++) {
         size_t n = pr_save_part(s_l, k, s_big->blob, sizeof s_big->blob);
         if (n == s_big->saved_n[k] && !memcmp(s_big->blob, s_big->saved[k], n)) continue;
         if (!n && !k) return;
-        if (!h && nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return;
+        err = part_open(k, NVS_READWRITE, &h);
+        if (err != ESP_OK) break;
         err = n ? nvs_set_blob(h, part_key(k), s_big->blob, n) : nvs_erase_key(h, part_key(k));
         if (!n && err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
         if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
         if (err != ESP_OK) break;
         memcpy(s_big->saved[k], s_big->blob, n);
         s_big->saved_n[k] = n;
     }
-    if (h) nvs_close(h);
     if (err != ESP_OK) ESP_LOGE(TAG, "could not store the list: %s", esp_err_to_name(err));
 }
 
@@ -564,6 +620,7 @@ esp_err_t printers_start(const printers_cfg_t *cfg)
     if (!s_big || !s_mu || !s_apply_mx) return ESP_ERR_NO_MEM;
     s_cfg = *cfg;
 
+    more_start();
     int rc = load(s_l);
     if (rc == 0) {
         // The MAC and epoch are the board's, whatever the blob said.

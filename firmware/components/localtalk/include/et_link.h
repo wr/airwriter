@@ -18,7 +18,9 @@
 #include "et_proto.h"
 #include "lt_node.h"
 
-#define ET_MAP_SLOTS     16
+// Every printer the list can hold (PR_MAX, 34) and some computers: a full map forgets the one
+// heard longest ago, and what is next sent there is lost while AARP asks for it again.
+#define ET_MAP_SLOTS     64
 #define AARP_PROBES      10     // Inside AppleTalk: 10 probes,
 #define AARP_PROBE_MS    200    // a fifth of a second apart
 #define AARP_REQ_TRIES   3
