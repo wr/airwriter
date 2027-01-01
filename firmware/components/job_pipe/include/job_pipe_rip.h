@@ -70,6 +70,9 @@ typedef struct {
     // task, and job_pipe_data and job_pipe_end are not called. NULL: from the ring.
     int                 (*read)(void *ctx, uint8_t *buf, size_t n);
     void                 *read_ctx;
+    // Takes that document back to the start of the page just read (ripjob_cfg_t.again; gets
+    // read_ctx). NULL when it can't.
+    int                 (*again)(void *ctx);
     // What the document takes at the start of the pool (job_pipe_lend); `keep` gets the rest.
     size_t                held;
 } job_pipe_target_t;

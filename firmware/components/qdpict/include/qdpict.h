@@ -114,6 +114,9 @@ void   qdp_notes(const qdp_t *q, qdp_notes_t *o);
 
 // urf_decode.h's urf_read_fn; ctx is the qdp_t. The whole job for each copy.
 int    qdp_urf_read(void *ctx, uint8_t *buf, size_t n);
+// Back to the start of the page whose last row was just read: its header comes next, and then
+// the same rows. 0, or -1 anywhere else in the stream.
+int    qdp_urf_again(void *ctx);
 
 // One row of the page being read, for a host tool: draws page `page` from the top when row is 0,
 // and gives sheet_w gray bytes, 0 black. Rows in order. NULL past the end.

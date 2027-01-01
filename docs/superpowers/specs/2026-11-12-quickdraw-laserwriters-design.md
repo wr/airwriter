@@ -20,6 +20,10 @@ ADSP, and the board stands in for that Mac. The choices:
 - **Less is kept, not less drawn.** Repeated fonts, font instructions and color go as they arrive,
   for rev A's 1 MB. A job that still doesn't fit is refused whole, after it is sent, because only
   then does the Mac give the right reason.
+- **A page with no room for its second screen is drawn twice.** The first build failed a big
+  detailed picture on rev A and blamed the printer's memory: the Mac's job had taken the room
+  the Apple-screen page is kept in. The job is still in memory, so the page is drawn again
+  instead, at the cost of that page's drawing time.
 
 **Amended 2026-12-13 by `W-1280 Docs: the LS's and Select 300's 909 kHz clock, and rev A's
 U3 measured to 5 MHz`** (SPEC §2.4 is the record). Apple's spec sheets give the LS and the

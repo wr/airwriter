@@ -123,6 +123,9 @@ esp_err_t job_pipe_data(const uint8_t *buf, size_t n);
 // *cap 0 otherwise, or on a board with no PSRAM.
 uint8_t  *job_pipe_keep(size_t *cap);
 
+// Whether the job in the pipeline can read a page a second time (job_pipe_target_t.again).
+int       job_pipe_again(void);
+
 // W-1301: the whole pool, for a document that has to be here before it can be read: from when
 // the caller took the job lock, with no job in the pipeline, until that job is done
 // (job_pipe_begin_to, its target's `read` and `held`) or the lock is given. NULL with a job in

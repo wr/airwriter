@@ -25,6 +25,8 @@
 #define RIPJOB_DPI_X 144
 #define RIPJOB_DPI_Y  72
 
+#define RIP_PAGE_AGAIN 0x4147       // page_end's answer: give me this page again
+
 // An output stage other than the ImageWriter's strips (W-1082): a LaserWriter's
 // PostScript bands (ps_page.h), a StyleWriter's bands (sw_page.h, W-1103). It
 // takes the page's 1bpp rows in order, MSB the leftmost pixel and a set bit ink,
@@ -33,7 +35,8 @@ typedef struct {
     // A page starts; w x h rows follow. Non-zero aborts the job.
     int  (*page_begin)(void *ctx, int index, uint32_t w, uint32_t h);
     void (*row)(void *ctx, const uint8_t *bits);
-    // The page's last row has been given. Non-zero aborts the job.
+    // The page's last row has been given. RIP_PAGE_AGAIN: the same page once more, from
+    // page_begin (only with ripjob_cfg_t.again). Any other non-zero aborts the job.
     int  (*page_end)(void *ctx);
     void  *ctx;
     // Set: an RGB page, when the job is in colour, comes as four rows a pixel
@@ -123,6 +126,10 @@ typedef struct {
     // the stage's page_end has taken it, with the pages whole so far, 1 the first (W-1141).
     // Never for a page that failed. Gets page_ctx.
     void      (*page_done)(void *ctx, int pages);
+    // Takes the document back to the start of the page just read, for a stage that wants it
+    // again. Non-zero: it can't, which aborts the job. NULL for a document read once.
+    int       (*again)(void *ctx);
+    void       *again_ctx;
 
     // Called once per halftoned destination row, in order, before it reaches
     // the printer stage. The host tool builds its preview from this; the

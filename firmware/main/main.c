@@ -3081,6 +3081,7 @@ static void lws_port_done(void *ctx, const at_lws_end_t *e)
         goto over;
     t.read = qdp_urf_read;
     t.read_ctx = s_lws_doc;
+    t.again = qdp_urf_again;
     t.held = held + i.room;
     s_doc_ok = 1;
     if (job_pipe_begin_to(s_last_job, &t) != ESP_OK) goto over;

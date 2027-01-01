@@ -26,6 +26,8 @@ ripjob_cfg_t job_pipe_rip_cfg(ripjob_cfg_t base, int (*colour_ok)(void *ctx), vo
     base.lineart_light = 0;
     base.inkjet     = t->inkjet;
     base.top_margin = 0;
+    base.again      = t->again;
+    base.again_ctx  = t->read_ctx;
     return base;
 }
 

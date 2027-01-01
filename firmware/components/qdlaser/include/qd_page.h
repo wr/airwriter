@@ -12,6 +12,9 @@
 // keeps those codes in a buffer of the caller's. A page that passes the budget stops being sent;
 // at its end the sink is opened again for the same page (which drops the rows of it the printer
 // holds, once the page printing before it is done) and the kept page goes instead. A page that passes it in both fails: the sink is told so, and the job goes on.
+// A page with no room to be kept, whose document can be read again (`again`, a vintage Mac's job,
+// which takes the room itself), is asked for once more when it would fit: page_end gives
+// RIP_PAGE_AGAIN and the second time its rows go straight out in Apple's screen.
 // A record set to Apple's screen keeps nothing: ripjob screens its rows in Apple's screen.
 // Pure C; tools/rip builds it on the host.
 #pragma once
@@ -43,6 +46,7 @@ typedef struct {
     int        gain;        // the record's dot gain (halftone.h), for the kept page's screen
     uint8_t   *keep;        // where the Apple-screen page is kept, or NULL: the page then goes in
     size_t     keep_cap;    // Apple's screen alone. Each row is kept as [u16 LE n][codes].
+    int        again;       // the document can give a page a second time (ripjob_cfg_t.again)
     uint32_t   budget;      // bytes of codes a page may take; 0: the model's (500000)
     qd_sink_t  sink;
 } qd_page_cfg_t;
@@ -57,7 +61,7 @@ enum { QD_KEEP_CAP = 520 * 1024 };
 // made per page. NULL for QD_NONE, a sink without open, row or print, or no memory.
 qd_page_t *qd_page_new(const qd_page_cfg_t *cfg);
 // What ripjob screens `row` with: cfg->screen, or HT_APPLE_LW when that is HT_APPLE (or
-// HT_APPLE_LW) or there is no keep buffer.
+// HT_APPLE_LW) or there is no keep buffer and no reading a page again.
 ht_algo_t  qd_page_rip_screen(const qd_page_cfg_t *cfg);
 // W-1174: how much a QuickDraw LaserWriter's curve makes up for its toner's spread, in percent at
 // a half tint (halftone.h ht_set_gain). Board 1's 300 spreads more, about 29 measured from a

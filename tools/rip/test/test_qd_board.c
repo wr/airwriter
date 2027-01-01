@@ -54,6 +54,7 @@ void vTaskDelay(TickType_t ticks) { F.ms += (uint32_t)ticks * 10u; }
 void job_pipe_abort(void) { F.aborts++; }
 
 static uint8_t *g_keep;
+int job_pipe_again(void) { return 0; }
 uint8_t *job_pipe_keep(size_t *cap)
 {
     if (!g_keep) g_keep = malloc(512 * 1024);

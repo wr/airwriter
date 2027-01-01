@@ -439,6 +439,11 @@ uint8_t *job_pipe_keep(size_t *cap)
     return s_pool + s_pool_bytes - OUT_BYTES;
 }
 
+int job_pipe_again(void)
+{
+    return s_task && s_target.again;
+}
+
 uint8_t *job_pipe_lend(size_t *cap)
 {
     *cap = s_task ? 0 : s_pool_bytes;

@@ -2177,7 +2177,10 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
   budget too, the page is skipped and the job goes on to the next, as Apple's alert's Continue
   did; the job then ends failed, with "Page N didn’t fit in the printer’s memory." as its
   `job-state-message` and in `/api/status`'s `job_error`. A record set to Apple's screen keeps
-  nothing. After the last row, once the page before it is done: `8E 00`, `82 00`, `83 2A` (paper
+  nothing. A vintage Mac's job fills the job buffer itself and may leave no room to keep a page
+  (a detailed picture on rev A: 68 KB left, 424 KB needed). Its page is then drawn a second time,
+  straight to the printer in Apple's screen (`RIP_PAGE_AGAIN`; log: `page N: read again, for its
+  other screen`). After the last row, once the page before it is done: `8E 00`, `82 00`, `83 2A` (paper
   at the chosen source), `84` with the Paper light off, `8B 8B` twice, `8A 01`. Page done is
   `8E 00` bit 2, asked every 500 ms and at once after the printer's BREAK; 85 s from `8A 01`
   with none fails the page (Apple's limit). On board 1 the printer's BREAK came with every page

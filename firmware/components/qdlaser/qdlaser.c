@@ -313,11 +313,12 @@ static int job_rip_begin(void *ctx)
     s_job.began = 1;
     size_t cap = 0;
     uint8_t *keep = s_job.keep ? job_pipe_keep(&cap) : NULL;
-    if (s_job.keep && !keep)
+    const int again = s_job.keep && job_pipe_again();
+    if (s_job.keep && !keep && !again)
         ESP_LOGW(TAG, "no room to keep a page: one too big for the printer will fail");
     qd_page_cfg_t pc = {
         .model = s_job.model, .screen = s_job.screen, .gain = s_job.gain,
-        .keep = keep, .keep_cap = cap,
+        .keep = keep, .keep_cap = cap, .again = again,
         .sink = { .open = sk_open, .row = sk_row, .print = sk_print, .note = sk_note },
     };
     s_job.page = qd_page_new(&pc);
