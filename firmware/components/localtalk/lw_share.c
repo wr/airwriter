@@ -40,7 +40,15 @@ static void job_over(lw_share_t *s, int ok, const char *how)
 static void gone(lw_share_t *s, int c, const char *how)
 {
     memset(&s->conn[c], 0, sizeof s->conn[c]);
-    if (c == s->job) job_over(s, 0, how);
+    if (c != s->job) return;
+    // Why a job's Mac stopped: with its place past ours, bytes of its were lost for good.
+    const adsp_conn_t *e = &s->adsp.c[c];
+    const int32_t past = (int32_t)(e->far_seq - e->rx_seq);
+    char line[128];
+    snprintf(line, sizeof line, "shared LaserWriter: no data for %u ms; its Mac %d bytes past ours, asked again %u times",
+             (unsigned)(s->now - s->heard), (int)(past > 0 ? past : 0), (unsigned)e->n_advised);
+    say(s, line);
+    job_over(s, 0, how);
 }
 
 static void drop(lw_share_t *s, int c, const char *how)

@@ -48,8 +48,8 @@
 #include "lt_node.h"
 #include "lw_status.h"
 
-#define LW_HEARD_MAX       8
-#define LWC_TARGETS        8
+#define LW_HEARD_MAX       40     // every printer the list may hold, and some AirWriters
+#define LWC_TARGETS        34     // PR_MAX
 #define LWC_AW_MAX         8
 #define LW_LOOK_MS         30000
 #define LW_LOOK_SLOW_MS    300000

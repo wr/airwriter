@@ -84,8 +84,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   driver and expected to work, untested; docs say so. A LaserWriter Select 300 is found and
   shared the same way, built from its own driver (its page memory as well as the 300's path),
   untested; docs say so. A vintage Mac's own LaserWriter 300 driver prints to all three too
-  (Ways in). Up to six printers are shared at once, any mix of the port's records
-  and AppleTalk printers.
+  (Ways in). Up to 32 printers are shared at once, any mix of the port's records
+  and AppleTalk printers: 32 run on board 1, 28 of them software LaserWriters.
 - **Ways in.** AirPrint (`image/urf`, Print-Job only) for phones and Macs. For vintage Macs, the
   LocalTalk port (TashTalk 2.1.3 in U7, which the ESP32 flashes over LVP) and three EtherTalk
   links: the board's own Wi-Fi, Basilisk II's UDP tunnel (port 6066) and Infinite Mac's zone
@@ -220,6 +220,10 @@ http://192.168.4.1/.
     `/update` refuses another until `/api/status` shows `"trial":false` (up to 2 min). 409 while
     a job prints, or while printers are still being looked for (up to 20 s after start-up or
     Look for Printers), 400 for an unsigned or tampered image
+  - Bonjour: `espressif/mdns` is pinned to 1.16.1 and built with
+    `firmware/patches/mdns-1.16.1-split-ptr-answers.patch` (`docs/traps.md`). A local sdkconfig
+    from before 32 printers needs `CONFIG_MDNS_MAX_SERVICES=34` and
+    `CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y`; the build stops without the first
   - release: `tools/release/release.sh vX.Y.Z [notes]` from a clean `main` level with origin
     (`--dry-run` builds and checks only). It builds both boards from the defaults alone, never a
     local sdkconfig, and publishes `airwriter-esp32s3.bin`, `airwriter-2026.11.bin` and

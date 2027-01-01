@@ -332,7 +332,7 @@ static int shared_besides(const pr_list_t *l, const pr_rec_t *r)
     return c;
 }
 
-// W-1116: six shared, any mix of the port's records and AppleTalk printers.
+// W-1116: at most PR_SHARE_MAX shared, any mix of the port's records and AppleTalk printers.
 static int can_share(const pr_list_t *l, const pr_rec_t *r)
 {
     return shared_besides(l, r) < PR_SHARE_MAX;
@@ -1501,28 +1501,30 @@ enum { HDR = 6 };
 // OTA rollback to a firmware from before still reads a one-printer list and the person's
 // printers keep their identity on their phones. A rolled-back firmware keeps a 3 unread
 // (pr_blob_newer) for the next update.
-static uint8_t blob_version(const pr_list_t *l)
+// Each part has its own version, by the records from..to in it; the notices are part 0's.
+static uint8_t blob_version(const pr_list_t *l, int from, int to)
 {
+    int notes = from ? 0 : l->n_notes;
     // W-1146: 6 holds a LaserWriter Select 300, which a 5 never does.
-    for (int i = 0; i < l->n; i++)
+    for (int i = from; i < to; i++)
         if (l->r[i].model == PR_MODEL_SEL300) return 6;
-    for (int i = 0; i < l->n_notes; i++)
+    for (int i = 0; i < notes; i++)
         if (l->notes[i].model == PR_MODEL_SEL300) return 6;
     // W-1145: 5 holds a Personal LaserWriter LS, which a 4 never does.
-    for (int i = 0; i < l->n; i++)
+    for (int i = from; i < to; i++)
         if (l->r[i].model == PR_MODEL_PLWLS) return 5;
-    for (int i = 0; i < l->n_notes; i++)
+    for (int i = 0; i < notes; i++)
         if (l->notes[i].model == PR_MODEL_PLWLS) return 5;
     // W-1102: 4 holds a QuickDraw LaserWriter; a 3 never does, so a board rolled back keeps a 4
     // untouched (pr_blob_newer).
-    for (int i = 0; i < l->n; i++)
+    for (int i = from; i < to; i++)
         if (l->r[i].kind == PR_KIND_QDLASER || l->r[i].model == PR_MODEL_PLW300) return 4;
-    for (int i = 0; i < l->n_notes; i++)
+    for (int i = 0; i < notes; i++)
         if (l->notes[i].model == PR_MODEL_PLW300) return 4;
     if (pr_port_count(l) >= 2) return 3;
-    for (int i = 0; i < l->n; i++)
+    for (int i = from; i < to; i++)
         if (l->r[i].kind > PR_KIND_AT_IMAGEWRITER || l->r[i].model > PR_MODEL_IW1) return 2;
-    for (int i = 0; i < l->n_notes; i++)
+    for (int i = 0; i < notes; i++)
         if (l->notes[i].model > PR_MODEL_IW1) return 2;
     return 1;
 }
@@ -1537,19 +1539,33 @@ int pr_dark(const pr_rec_t *r)
     return r && pr_has_dark(r->kind) && (r->ribbon & PR_IW_DARK);
 }
 
-size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap)
+size_t pr_save_part(const pr_list_t *l, int part, uint8_t *buf, size_t cap)
 {
-    size_t need = HDR + (size_t)l->n * sizeof(pr_rec_t) + (size_t)l->n_notes * sizeof(pr_note_t);
+    int from = part * PR_PART, to = from + PR_PART < l->n ? from + PR_PART : l->n;
+    if (part < 0 || (part && from >= l->n)) return 0;
+    size_t cnt = (size_t)(to - from), notes = part ? 0 : l->n_notes;
+    size_t need = HDR + cnt * sizeof(pr_rec_t) + notes * sizeof(pr_note_t);
     if (cap < need) return 0;
-    buf[0] = 'P'; buf[1] = 'R'; buf[2] = blob_version(l);
-    buf[3] = l->n; buf[4] = l->next_id; buf[5] = l->n_notes;
-    memcpy(buf + HDR, l->r, (size_t)l->n * sizeof(pr_rec_t));
-    memcpy(buf + HDR + (size_t)l->n * sizeof(pr_rec_t), l->notes,
-           (size_t)l->n_notes * sizeof(pr_note_t));
+    buf[0] = 'P'; buf[1] = 'R'; buf[2] = blob_version(l, from, to);
+    buf[3] = (uint8_t)cnt; buf[4] = l->next_id; buf[5] = (uint8_t)notes;
+    memcpy(buf + HDR, l->r + from, cnt * sizeof(pr_rec_t));
+    memcpy(buf + HDR + cnt * sizeof(pr_rec_t), l->notes, notes * sizeof(pr_note_t));
     return need;
 }
 
-int pr_load(pr_list_t *l, const uint8_t *buf, size_t n)
+size_t pr_save(const pr_list_t *l, uint8_t *buf, size_t cap) { return pr_save_part(l, 0, buf, cap); }
+
+// W-1179: a record's socket is stored (a byte no firmware before it wrote but 0). W-1186: and
+// a cable printer's port, 1 or 2.
+static void port_fix(pr_rec_t *r)
+{
+    if (r->where == PR_WHERE_PORT ? r->port >= PR_PORTS
+        : r->where == PR_WHERE_CABLE ? r->port > PR_PORTS : r->port != 0)
+        r->port = 0;
+}
+
+// 0 if buf is a part this firmware reads.
+static int part_check(const uint8_t *buf, size_t n)
 {
     if (!buf || n < HDR || buf[0] != 'P' || buf[1] != 'R' || buf[2] < 1 || buf[2] > PR_BLOB_VER)
         return -1;
@@ -1563,10 +1579,10 @@ int pr_load(pr_list_t *l, const uint8_t *buf, size_t n)
     int max_model = buf[2] == 1 ? PR_MODEL_IW1 : buf[2] <= 3 ? PR_MODEL_SWC2500
                   : buf[2] == 4 ? PR_MODEL_PLW300 : buf[2] == 5 ? PR_MODEL_PLWLS : PR_MODEL_SEL300;
     uint8_t cnt = buf[3], notes = buf[5];
-    if (cnt > PR_MAX || notes > PR_NOTES_MAX) return -1;
+    if (cnt > PR_PART || notes > PR_NOTES_MAX) return -1;
     if (n != HDR + (size_t)cnt * sizeof(pr_rec_t) + (size_t)notes * sizeof(pr_note_t)) return -1;
     // Checked a record at a time from buf, so nothing here takes internal RAM.
-    uint8_t ids[PR_MAX];
+    uint8_t ids[PR_PART];
     for (int i = 0; i < cnt; i++) {
         pr_rec_t r;
         memcpy(&r, buf + HDR + (size_t)i * sizeof r, sizeof r);
@@ -1579,11 +1595,35 @@ int pr_load(pr_list_t *l, const uint8_t *buf, size_t n)
         for (int j = 0; j < i; j++) if (ids[j] == r.id) return -1;
         ids[i] = r.id;
     }
+    for (int i = 0; i < notes; i++) {
+        pr_note_t t;
+        memcpy(&t, buf + HDR + (size_t)cnt * sizeof(pr_rec_t) + (size_t)i * sizeof t, sizeof t);
+        if (t.kind > PR_NOTE_TOO_MANY || t.model > max_model) return -1;
+    }
+    return 0;
+}
+
+int pr_load_part(pr_list_t *l, const uint8_t *buf, size_t n)
+{
+    if (part_check(buf, n)) return -1;
+    for (int i = 0; i < buf[3] && l->n < PR_MAX; i++) {
+        pr_rec_t *r = &l->r[l->n];
+        memcpy(r, buf + HDR + (size_t)i * sizeof *r, sizeof *r);
+        if (pr_index(l, r->id) >= 0) continue;
+        port_fix(r);
+        l->n++;
+    }
+    return 0;
+}
+
+int pr_load(pr_list_t *l, const uint8_t *buf, size_t n)
+{
+    if (part_check(buf, n)) return -1;
+    uint8_t cnt = buf[3], notes = buf[5];
     pr_note_t nt[PR_NOTES_MAX];
     memcpy(nt, buf + HDR + (size_t)cnt * sizeof(pr_rec_t), (size_t)notes * sizeof(pr_note_t));
     uint8_t kept = 0;
     for (int i = 0; i < notes; i++) {
-        if (nt[i].kind > PR_NOTE_TOO_MANY || nt[i].model > max_model) return -1;
         // A "found" from before W-1088, a "changed" from before W-1116: its printer becomes a
         // record at the next look if it answers.
         if (nt[i].kind != PR_NOTE_FOUND && nt[i].kind != PR_NOTE_CHANGED) nt[kept++] = nt[i];
@@ -1593,16 +1633,9 @@ int pr_load(pr_list_t *l, const uint8_t *buf, size_t n)
     l->n = cnt;
     l->n_notes = kept;
     l->next_id = buf[4] ? buf[4] : 1;
-    // Who answered on the port, and a model answered once, are not stored. W-1179: a record's
-    // socket is (a byte no firmware before it wrote but 0). W-1186: and a cable printer's
-    // port, 1 or 2.
+    // Who answered on the port, and a model answered once, are not stored.
     memset(l->ports, 0, sizeof l->ports);
-    for (int i = 0; i < l->n; i++) {
-        pr_rec_t *r = &l->r[i];
-        if (r->where == PR_WHERE_PORT ? r->port >= PR_PORTS
-            : r->where == PR_WHERE_CABLE ? r->port > PR_PORTS : r->port != 0)
-            r->port = 0;
-    }
+    for (int i = 0; i < l->n; i++) port_fix(&l->r[i]);
     return 0;
 }
 

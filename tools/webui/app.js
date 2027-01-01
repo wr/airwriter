@@ -1170,7 +1170,7 @@ function stWords(p){
 const NOTE={
   unknown_port:(p)=>['Unrecognized printer on '+(twoPorts()&&p&&p.port?'port '+p.port:'the printer port'),'If it’s an ImageWriter or StyleWriter, choose its model.',[['Choose Model…','open'],['Dismiss','dismiss']]],
   no_answer:(p)=>[q(p)+' isn’t responding','Make sure it’s connected and switched on.',[['Share Anyway','use_anyway'],['Dismiss','dismiss']]],
-  too_many:(p)=>[q(p)+' isn’t shared','You can share up to '+(PR.max_shared||6)+' printers. To share this one, stop sharing another.',[['OK','dismiss']]]};
+  too_many:(p)=>[q(p)+' isn’t shared','You can share up to '+(PR.max_shared||32)+' printers. To share this one, stop sharing another.',[['OK','dismiss']]]};
 const q=p=>nb(esc(p?p.name:'A printer'));
 function prDraw(){
   $('v-printers').textContent=sideWord();

@@ -157,6 +157,14 @@ typedef struct {
 // each. Two pages at the budget with two bytes a row (Legal's 3,750 rows) are 515,000 bytes.
 // Room comes back from the oldest page that is done, never from one still in the printer.
 enum { QD_COPY_CAP = 512 * 1024 };
+// What the copy leaves of PSRAM for the page itself (docs/traps.md), and the least worth having.
+enum { QD_COPY_LEAVE = 112 * 1024, QD_COPY_MIN = 64 * 1024 };
+
+// How big a copy to ask for, with `avail` bytes of PSRAM free and `largest` in one piece:
+// QD_COPY_CAP if the page still has its room, less if not (with many printers shared on rev A),
+// 0 if too little. Most pages take far less than a page at the budget, and one that does not
+// fit is as with no copy.
+size_t qd_copy_size(size_t avail, size_t largest);
 
 typedef struct qd_session qd_session_t;
 

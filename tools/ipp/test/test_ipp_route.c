@@ -28,12 +28,12 @@ static void test_route_slots(void)
     CHECK_EQ_INT(ipp_route("/ipp/p3", no_port, NONE), 1);
 }
 
-// W-1116: seven slots for six shared printers, any mix of the port's records and AppleTalk
-// printers (R14: slot 0 is the oldest port record's alone, so six others fit beside an empty
+// W-1116: 33 slots for 32 shared printers, any mix of the port's records and AppleTalk
+// printers (R14: slot 0 is the oldest port record's alone, so 32 others fit beside an empty
 // slot 0); the last answers at its own path like the rest.
-static void test_route_seven(void)
+static void test_route_all(void)
 {
-    CHECK_EQ_INT(IPP_PRINTERS, 7);
+    CHECK_EQ_INT(IPP_PRINTERS, 33);
     const char *res[IPP_PRINTERS] = { "ipp/print", "ipp/p3", "ipp/p4", "ipp/p5", "ipp/p6",
                                       "ipp/p7", "ipp/p8" };
     CHECK_EQ_INT(ipp_route("/ipp/p8", res, NONE), 6);
@@ -49,6 +49,16 @@ static void test_route_seven(void)
     CHECK_EQ_INT(ipp_route("/ipp/p3", six, NONE), 1);
     CHECK_EQ_INT(ipp_route("/ipp/print", six, NONE), -1);
     CHECK_EQ_INT(ipp_route("/", six, NONE), -1);
+    // All 32, in slots 1-32.
+    static char path[IPP_PRINTERS][12];
+    const char *all[IPP_PRINTERS] = { NULL };
+    for (int i = 1; i < IPP_PRINTERS; i++) {
+        snprintf(path[i], sizeof path[i], "ipp/p%d", i + 2);
+        all[i] = path[i];
+    }
+    CHECK_EQ_INT(ipp_route("/ipp/p34", all, NONE), 32);
+    CHECK_EQ_INT(ipp_route("/ipp/p3", all, NONE), 1);
+    CHECK_EQ_INT(ipp_route("/ipp/p35", all, NONE), -1);
 }
 
 // W-1116 (R9): the oldest port record's slot answers at ipp/print and at its own ipp/p<id>,
@@ -78,7 +88,7 @@ int main(void)
     const char *iw_only[IPP_PRINTERS] = { "ipp/print", NULL };
 
     test_route_slots();
-    test_route_seven();
+    test_route_all();
     test_route_port_legacy();
 
     CHECK_EQ_INT(ipp_route("/ipp/print", both, NONE), 0);

@@ -373,6 +373,21 @@ static int rx_data(adsp_t *a, int i, const adsp_hdr_t *h, const uint8_t *d, size
     return alive(c, id);
 }
 
+// The far end has sent, or is about to send, from `first`. Past the byte we are at, what is
+// between was lost: ask for it. One the window let it send; not while we could take nothing.
+static void advise(adsp_t *a, int i, uint32_t first, uint64_t now)
+{
+    adsp_conn_t *c = &a->c[i];
+    uint32_t gap = first - c->rx_seq;
+    c->far_seq = first;
+    if (!gap || gap > c->rx_limit - c->rx_seq || !window(a, i)) return;
+    if (c->advised_at && c->advised == c->rx_seq && now - c->advised_at < ADSP_ADVISE_MS) return;
+    c->advised = c->rx_seq;
+    c->advised_at = now ? now : 1;
+    c->n_advised++;
+    send_control(a, i, ADSP_CONTROL | ADSP_RETRANSMIT);
+}
+
 void adsp_rx(adsp_t *a, uint8_t local_sock, const lt_route_t *from,
              const uint8_t *p, size_t n, uint64_t now)
 {
@@ -427,6 +442,7 @@ void adsp_rx(adsp_t *a, uint8_t local_sock, const lt_route_t *from,
     }
     apply_ack(c, &h);
     if (h.desc & ADSP_ACK_REQ) send_control(a, i, ADSP_CONTROL | ADSP_PROBE_OR_ACK);
+    advise(a, i, h.first, now);
     pump(a, i, now);
 }
 

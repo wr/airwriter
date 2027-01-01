@@ -337,32 +337,36 @@ size_t et_link_printers(const et_link_t *l, uint64_t now, uint32_t within_ms, ui
     return k;
 }
 
+// One computer, one peer: a MAC heard under an older address too (an emulator restarted, a Mac
+// that took another node) keeps only its newest.
+static int peer_stale(const et_link_t *l, const et_map_t *m)
+{
+    for (int i = 0; i < ET_MAP_SLOTS; i++) {
+        const et_map_t *o = &l->map[i];
+        if (o == m || !o->node || memcmp(o->hw, m->hw, ETH_ALEN)) continue;
+        if ((o->at > m->at || (o->at == m->at && o < m)) &&
+            !lt_node_is_printer(&l->node, o->net, o->node)) return 1;
+    }
+    return 0;
+}
+
 size_t et_link_peers(const et_link_t *l, uint64_t now, uint32_t within_ms, et_peer_t *out, size_t max)
 {
-    et_peer_t all[ET_MAP_SLOTS];
     size_t k = 0;
-    for (int i = 0; i < ET_MAP_SLOTS; i++) {
+    for (int i = 0; i < ET_MAP_SLOTS && max; i++) {
         const et_map_t *m = &l->map[i];
-        if (!m->node || now - m->at > within_ms || lt_node_is_printer(&l->node, m->net, m->node))
+        if (!m->node || now - m->at > within_ms || lt_node_is_printer(&l->node, m->net, m->node) ||
+            peer_stale(l, m))
             continue;
         et_peer_t p = { m->net, m->node, {0}, (uint32_t)((now - m->at) / 1000),
                         lt_node_name(&l->node, m->net, m->node) };
         memcpy(p.hw, m->hw, ETH_ALEN);
-        size_t j = k++;
-        while (j > 0 && all[j - 1].ago_s > p.ago_s) { all[j] = all[j - 1]; j--; }   // newest first
-        all[j] = p;
+        if (k == max && out[k - 1].ago_s <= p.ago_s) continue;
+        size_t j = k < max ? k++ : k - 1;              // full: the oldest goes
+        while (j > 0 && out[j - 1].ago_s > p.ago_s) { out[j] = out[j - 1]; j--; }   // newest first
+        out[j] = p;
     }
-    // One computer, one peer: a MAC heard under an older address too (an
-    // emulator restarted, a Mac that took another node) keeps only its newest.
-    size_t n = 0;
-    for (size_t i = 0; i < k; i++) {
-        int dup = 0;
-        for (size_t j = 0; j < n && !dup; j++) dup = !memcmp(all[j].hw, all[i].hw, ETH_ALEN);
-        if (!dup) all[n++] = all[i];
-    }
-    if (n > max) n = max;
-    memcpy(out, all, n * sizeof *out);
-    return n;
+    return k;
 }
 
 void et_link_down(et_link_t *l, uint64_t now)

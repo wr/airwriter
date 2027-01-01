@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define STATS_SLOTS      6      // models with something to report, as the printer list's six
+#define STATS_SLOTS      6      // models with something to report; a seventh waits for the next report
 #define STATS_SEEN       16     // models this board has reported a printed page on
 #define STATS_MODEL_MAX  33     // 32 characters and the end
 #define STATS_BODY_MAX   2000   // holds six full slots; the server takes 2 KB

@@ -323,7 +323,7 @@
     "LaserWriter II NT",
     "Office LaserWriter"
    ],
-   "max_shared": 6
+   "max_shared": 32
   },
   "POST /api/printers": {
    "printers": [
@@ -391,7 +391,7 @@
     "LaserWriter II NT",
     "Office LaserWriter"
    ],
-   "max_shared": 6
+   "max_shared": 32
   },
   "POST /api/test": {
    "ok": true
@@ -506,7 +506,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -536,7 +536,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -669,7 +669,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -699,7 +699,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -1761,7 +1761,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6,
+     "max_shared": 32,
      "port2_on": 1
     },
     "GET /api/lt": {
@@ -2315,7 +2315,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [],
@@ -2323,7 +2323,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "ps": "offline",
@@ -2377,7 +2377,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -2407,7 +2407,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -2454,7 +2454,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -2487,7 +2487,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -2560,7 +2560,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -2628,7 +2628,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -2701,7 +2701,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -2769,7 +2769,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [
@@ -2870,7 +2870,7 @@
       "ImageWriter II",
       "Personal LaserWriter NTR"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [
@@ -2978,7 +2978,7 @@
       "ImageWriter II",
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -3051,7 +3051,7 @@
       "ImageWriter II",
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -3103,7 +3103,7 @@
      "chooser": [
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -3150,7 +3150,7 @@
      "chooser": [
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -3241,7 +3241,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -3327,7 +3327,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -3430,7 +3430,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -3516,7 +3516,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -3619,7 +3619,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6,
+     "max_shared": 32,
      "port_unrecognized": [
       1
      ]
@@ -3708,7 +3708,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6,
+     "max_shared": 32,
      "port_unrecognized": [
       1
      ]
@@ -3815,7 +3815,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -3902,7 +3902,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -3984,7 +3984,7 @@
       "ImageWriter II",
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -4051,7 +4051,7 @@
       "ImageWriter II",
       "LaserWriter II NT"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -4063,8 +4063,8 @@
     }
    }
   },
-  "six-shared": {
-   "about": "Printers: six shared, as many as AirWriter can",
+  "32-shared": {
+   "about": "Printers: 32 shared, as many as AirWriter can",
    "patch": {
     "GET /api/printers": {
      "printers": [
@@ -4176,6 +4176,474 @@
        "rp": "ipp/p6",
        "start_page": true,
        "icon": "plw"
+      },
+      {
+       "id": 8,
+       "name": "Room 101 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0008",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p8",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 9,
+       "name": "Room 102 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0009",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p9",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 10,
+       "name": "Room 103 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000a",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p10",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 11,
+       "name": "Room 104 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000b",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p11",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 12,
+       "name": "Room 105 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000c",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p12",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 13,
+       "name": "Room 106 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000d",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p13",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 14,
+       "name": "Room 107 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000e",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p14",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 15,
+       "name": "Room 108 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000f",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p15",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 16,
+       "name": "Room 109 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0010",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p16",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 17,
+       "name": "Room 110 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0011",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p17",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 18,
+       "name": "Room 111 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0012",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p18",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 19,
+       "name": "Room 112 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0013",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p19",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 20,
+       "name": "Room 113 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0014",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p20",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 21,
+       "name": "Room 114 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0015",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p21",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 22,
+       "name": "Room 115 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0016",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p22",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 23,
+       "name": "Room 116 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0017",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p23",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 24,
+       "name": "Room 117 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0018",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p24",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 25,
+       "name": "Room 118 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0019",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p25",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 26,
+       "name": "Room 119 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001a",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p26",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 27,
+       "name": "Room 120 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001b",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p27",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 28,
+       "name": "Room 121 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001c",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p28",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 29,
+       "name": "Room 122 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001d",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p29",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 30,
+       "name": "Room 123 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001e",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p30",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 31,
+       "name": "Room 124 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001f",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p31",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 32,
+       "name": "Room 125 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0020",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p32",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 33,
+       "name": "Room 126 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0021",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p33",
+       "start_page": true,
+       "icon": "lwpro600"
       }
      ],
      "notes": [],
@@ -4186,9 +4654,35 @@
       "LaserWriter II NT",
       "Office LaserWriter",
       "Studio LaserWriter",
-      "Hall LaserWriter"
+      "Hall LaserWriter",
+      "Room 101 LaserWriter",
+      "Room 102 LaserWriter",
+      "Room 103 LaserWriter",
+      "Room 104 LaserWriter",
+      "Room 105 LaserWriter",
+      "Room 106 LaserWriter",
+      "Room 107 LaserWriter",
+      "Room 108 LaserWriter",
+      "Room 109 LaserWriter",
+      "Room 110 LaserWriter",
+      "Room 111 LaserWriter",
+      "Room 112 LaserWriter",
+      "Room 113 LaserWriter",
+      "Room 114 LaserWriter",
+      "Room 115 LaserWriter",
+      "Room 116 LaserWriter",
+      "Room 117 LaserWriter",
+      "Room 118 LaserWriter",
+      "Room 119 LaserWriter",
+      "Room 120 LaserWriter",
+      "Room 121 LaserWriter",
+      "Room 122 LaserWriter",
+      "Room 123 LaserWriter",
+      "Room 124 LaserWriter",
+      "Room 125 LaserWriter",
+      "Room 126 LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -4300,6 +4794,474 @@
        "gain": 0,
        "rp": "ipp/p6",
        "start_page": true
+      },
+      {
+       "id": 8,
+       "name": "Room 101 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0008",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p8",
+       "start_page": true
+      },
+      {
+       "id": 9,
+       "name": "Room 102 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0009",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p9",
+       "start_page": true
+      },
+      {
+       "id": 10,
+       "name": "Room 103 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000a",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p10",
+       "start_page": true
+      },
+      {
+       "id": 11,
+       "name": "Room 104 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000b",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p11",
+       "start_page": true
+      },
+      {
+       "id": 12,
+       "name": "Room 105 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000c",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p12",
+       "start_page": true
+      },
+      {
+       "id": 13,
+       "name": "Room 106 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000d",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p13",
+       "start_page": true
+      },
+      {
+       "id": 14,
+       "name": "Room 107 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000e",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p14",
+       "start_page": true
+      },
+      {
+       "id": 15,
+       "name": "Room 108 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000f",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p15",
+       "start_page": true
+      },
+      {
+       "id": 16,
+       "name": "Room 109 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0010",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p16",
+       "start_page": true
+      },
+      {
+       "id": 17,
+       "name": "Room 110 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0011",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p17",
+       "start_page": true
+      },
+      {
+       "id": 18,
+       "name": "Room 111 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0012",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p18",
+       "start_page": true
+      },
+      {
+       "id": 19,
+       "name": "Room 112 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0013",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p19",
+       "start_page": true
+      },
+      {
+       "id": 20,
+       "name": "Room 113 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0014",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p20",
+       "start_page": true
+      },
+      {
+       "id": 21,
+       "name": "Room 114 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0015",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p21",
+       "start_page": true
+      },
+      {
+       "id": 22,
+       "name": "Room 115 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0016",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p22",
+       "start_page": true
+      },
+      {
+       "id": 23,
+       "name": "Room 116 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0017",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p23",
+       "start_page": true
+      },
+      {
+       "id": 24,
+       "name": "Room 117 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0018",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p24",
+       "start_page": true
+      },
+      {
+       "id": 25,
+       "name": "Room 118 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0019",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p25",
+       "start_page": true
+      },
+      {
+       "id": 26,
+       "name": "Room 119 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001a",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p26",
+       "start_page": true
+      },
+      {
+       "id": 27,
+       "name": "Room 120 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001b",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p27",
+       "start_page": true
+      },
+      {
+       "id": 28,
+       "name": "Room 121 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001c",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p28",
+       "start_page": true
+      },
+      {
+       "id": 29,
+       "name": "Room 122 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001d",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p29",
+       "start_page": true
+      },
+      {
+       "id": 30,
+       "name": "Room 123 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001e",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p30",
+       "start_page": true
+      },
+      {
+       "id": 31,
+       "name": "Room 124 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001f",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p31",
+       "start_page": true
+      },
+      {
+       "id": 32,
+       "name": "Room 125 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0020",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p32",
+       "start_page": true
+      },
+      {
+       "id": 33,
+       "name": "Room 126 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0021",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p33",
+       "start_page": true
       }
      ],
      "notes": [],
@@ -4310,9 +5272,35 @@
       "LaserWriter II NT",
       "Office LaserWriter",
       "Studio LaserWriter",
-      "Hall LaserWriter"
+      "Hall LaserWriter",
+      "Room 101 LaserWriter",
+      "Room 102 LaserWriter",
+      "Room 103 LaserWriter",
+      "Room 104 LaserWriter",
+      "Room 105 LaserWriter",
+      "Room 106 LaserWriter",
+      "Room 107 LaserWriter",
+      "Room 108 LaserWriter",
+      "Room 109 LaserWriter",
+      "Room 110 LaserWriter",
+      "Room 111 LaserWriter",
+      "Room 112 LaserWriter",
+      "Room 113 LaserWriter",
+      "Room 114 LaserWriter",
+      "Room 115 LaserWriter",
+      "Room 116 LaserWriter",
+      "Room 117 LaserWriter",
+      "Room 118 LaserWriter",
+      "Room 119 LaserWriter",
+      "Room 120 LaserWriter",
+      "Room 121 LaserWriter",
+      "Room 122 LaserWriter",
+      "Room 123 LaserWriter",
+      "Room 124 LaserWriter",
+      "Room 125 LaserWriter",
+      "Room 126 LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -4324,8 +5312,8 @@
     }
    }
   },
-  "seven-too-many": {
-   "about": "Printers: seven, one more than AirWriter can share",
+  "33-too-many": {
+   "about": "Printers: 33, one more than AirWriter can share",
    "patch": {
     "GET /api/printers": {
      "printers": [
@@ -4439,6 +5427,474 @@
        "icon": "plw"
       },
       {
+       "id": 8,
+       "name": "Room 101 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0008",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p8",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 9,
+       "name": "Room 102 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0009",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p9",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 10,
+       "name": "Room 103 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000a",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p10",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 11,
+       "name": "Room 104 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000b",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p11",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 12,
+       "name": "Room 105 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000c",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p12",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 13,
+       "name": "Room 106 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000d",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p13",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 14,
+       "name": "Room 107 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000e",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p14",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 15,
+       "name": "Room 108 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000f",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p15",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 16,
+       "name": "Room 109 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0010",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p16",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 17,
+       "name": "Room 110 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0011",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p17",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 18,
+       "name": "Room 111 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0012",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p18",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 19,
+       "name": "Room 112 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0013",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p19",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 20,
+       "name": "Room 113 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0014",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p20",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 21,
+       "name": "Room 114 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0015",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p21",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 22,
+       "name": "Room 115 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0016",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p22",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 23,
+       "name": "Room 116 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0017",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p23",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 24,
+       "name": "Room 117 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0018",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p24",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 25,
+       "name": "Room 118 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0019",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p25",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 26,
+       "name": "Room 119 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001a",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p26",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 27,
+       "name": "Room 120 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001b",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p27",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 28,
+       "name": "Room 121 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001c",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p28",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 29,
+       "name": "Room 122 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001d",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p29",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 30,
+       "name": "Room 123 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001e",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p30",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 31,
+       "name": "Room 124 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001f",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p31",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 32,
+       "name": "Room 125 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0020",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p32",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
+       "id": 33,
+       "name": "Room 126 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0021",
+       "product": "LaserWriter 16/600 PS",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p33",
+       "start_page": true,
+       "icon": "lwpro600"
+      },
+      {
        "id": 7,
        "name": "Wells’s Personal LaserWriter NTR in the back room",
        "where": "cable",
@@ -4472,9 +5928,35 @@
       "Office LaserWriter",
       "Studio LaserWriter",
       "Hall LaserWriter",
+      "Room 101 LaserWriter",
+      "Room 102 LaserWriter",
+      "Room 103 LaserWriter",
+      "Room 104 LaserWriter",
+      "Room 105 LaserWriter",
+      "Room 106 LaserWriter",
+      "Room 107 LaserWriter",
+      "Room 108 LaserWriter",
+      "Room 109 LaserWriter",
+      "Room 110 LaserWriter",
+      "Room 111 LaserWriter",
+      "Room 112 LaserWriter",
+      "Room 113 LaserWriter",
+      "Room 114 LaserWriter",
+      "Room 115 LaserWriter",
+      "Room 116 LaserWriter",
+      "Room 117 LaserWriter",
+      "Room 118 LaserWriter",
+      "Room 119 LaserWriter",
+      "Room 120 LaserWriter",
+      "Room 121 LaserWriter",
+      "Room 122 LaserWriter",
+      "Room 123 LaserWriter",
+      "Room 124 LaserWriter",
+      "Room 125 LaserWriter",
+      "Room 126 LaserWriter",
       "Wells’s Personal LaserWriter NTR in the back room"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -4588,6 +6070,474 @@
        "start_page": true
       },
       {
+       "id": 8,
+       "name": "Room 101 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0008",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p8",
+       "start_page": true
+      },
+      {
+       "id": 9,
+       "name": "Room 102 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0009",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p9",
+       "start_page": true
+      },
+      {
+       "id": 10,
+       "name": "Room 103 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000a",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p10",
+       "start_page": true
+      },
+      {
+       "id": 11,
+       "name": "Room 104 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000b",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p11",
+       "start_page": true
+      },
+      {
+       "id": 12,
+       "name": "Room 105 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000c",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p12",
+       "start_page": true
+      },
+      {
+       "id": 13,
+       "name": "Room 106 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000d",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p13",
+       "start_page": true
+      },
+      {
+       "id": 14,
+       "name": "Room 107 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000e",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p14",
+       "start_page": true
+      },
+      {
+       "id": 15,
+       "name": "Room 108 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e000f",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p15",
+       "start_page": true
+      },
+      {
+       "id": 16,
+       "name": "Room 109 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0010",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p16",
+       "start_page": true
+      },
+      {
+       "id": 17,
+       "name": "Room 110 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0011",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p17",
+       "start_page": true
+      },
+      {
+       "id": 18,
+       "name": "Room 111 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0012",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p18",
+       "start_page": true
+      },
+      {
+       "id": 19,
+       "name": "Room 112 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0013",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p19",
+       "start_page": true
+      },
+      {
+       "id": 20,
+       "name": "Room 113 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0014",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p20",
+       "start_page": true
+      },
+      {
+       "id": 21,
+       "name": "Room 114 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0015",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p21",
+       "start_page": true
+      },
+      {
+       "id": 22,
+       "name": "Room 115 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0016",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p22",
+       "start_page": true
+      },
+      {
+       "id": 23,
+       "name": "Room 116 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0017",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p23",
+       "start_page": true
+      },
+      {
+       "id": 24,
+       "name": "Room 117 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0018",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p24",
+       "start_page": true
+      },
+      {
+       "id": 25,
+       "name": "Room 118 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0019",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p25",
+       "start_page": true
+      },
+      {
+       "id": 26,
+       "name": "Room 119 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001a",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p26",
+       "start_page": true
+      },
+      {
+       "id": 27,
+       "name": "Room 120 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "offline",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001b",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p27",
+       "start_page": true
+      },
+      {
+       "id": 28,
+       "name": "Room 121 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001c",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p28",
+       "start_page": true
+      },
+      {
+       "id": 29,
+       "name": "Room 122 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001d",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p29",
+       "start_page": true
+      },
+      {
+       "id": 30,
+       "name": "Room 123 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001e",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p30",
+       "start_page": true
+      },
+      {
+       "id": 31,
+       "name": "Room 124 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e001f",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p31",
+       "start_page": true
+      },
+      {
+       "id": 32,
+       "name": "Room 125 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0020",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p32",
+       "start_page": true
+      },
+      {
+       "id": 33,
+       "name": "Room 126 LaserWriter",
+       "where": "network",
+       "kind": "laserwriter",
+       "model": "",
+       "shared": true,
+       "identified": true,
+       "found": "auto",
+       "state": "ready",
+       "uuid": "urn:uuid:41575254-4c57-0001-78fa-10bda36e0021",
+       "product": "LaserWriter 16/600 PS",
+       "icon": "lwpro600",
+       "dither": "bluenoise",
+       "gain": 0,
+       "rp": "ipp/p33",
+       "start_page": true
+      },
+      {
        "id": 7,
        "name": "Wells’s Personal LaserWriter NTR in the back room",
        "where": "cable",
@@ -4621,9 +6571,35 @@
       "Office LaserWriter",
       "Studio LaserWriter",
       "Hall LaserWriter",
+      "Room 101 LaserWriter",
+      "Room 102 LaserWriter",
+      "Room 103 LaserWriter",
+      "Room 104 LaserWriter",
+      "Room 105 LaserWriter",
+      "Room 106 LaserWriter",
+      "Room 107 LaserWriter",
+      "Room 108 LaserWriter",
+      "Room 109 LaserWriter",
+      "Room 110 LaserWriter",
+      "Room 111 LaserWriter",
+      "Room 112 LaserWriter",
+      "Room 113 LaserWriter",
+      "Room 114 LaserWriter",
+      "Room 115 LaserWriter",
+      "Room 116 LaserWriter",
+      "Room 117 LaserWriter",
+      "Room 118 LaserWriter",
+      "Room 119 LaserWriter",
+      "Room 120 LaserWriter",
+      "Room 121 LaserWriter",
+      "Room 122 LaserWriter",
+      "Room 123 LaserWriter",
+      "Room 124 LaserWriter",
+      "Room 125 LaserWriter",
+      "Room 126 LaserWriter",
       "Wells’s Personal LaserWriter NTR in the back room"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -4684,7 +6660,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -4732,7 +6708,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -4822,7 +6798,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -4890,7 +6866,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "ps": "printing",
@@ -4967,7 +6943,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5034,7 +7010,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -5077,7 +7053,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5105,7 +7081,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5156,7 +7132,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5183,7 +7159,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5236,7 +7212,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5265,7 +7241,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5321,7 +7297,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5349,7 +7325,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5405,7 +7381,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5433,7 +7409,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5490,7 +7466,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5519,7 +7495,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5574,7 +7550,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5601,7 +7577,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5656,7 +7632,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5683,7 +7659,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -5739,7 +7715,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "_status": 409,
@@ -5834,7 +7810,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5901,7 +7877,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "printers": {
@@ -5952,7 +7928,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -5985,7 +7961,7 @@
      "port_on": 1,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -6072,7 +8048,7 @@
       "ImageWriter II",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6121,7 +8097,7 @@
       "ImageWriter II",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -6168,7 +8144,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [],
@@ -6176,7 +8152,7 @@
      "port_on": 0,
      "said_other": false,
      "chooser": [],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -6245,7 +8221,7 @@
       "ImageWriter II",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6294,7 +8270,7 @@
       "ImageWriter II",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -6369,7 +8345,7 @@
        "LaserWriter II NT",
        "Office LaserWriter"
       ],
-      "max_shared": 6
+      "max_shared": 32
      }
     }
    }
@@ -6462,7 +8438,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6490,7 +8466,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6542,7 +8518,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6570,7 +8546,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6627,7 +8603,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6656,7 +8632,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6713,7 +8689,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6742,7 +8718,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6799,7 +8775,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6828,7 +8804,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6885,7 +8861,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6914,7 +8890,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -6970,7 +8946,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -6998,7 +8974,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -7054,7 +9030,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7082,7 +9058,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -7139,7 +9115,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7167,7 +9143,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -7219,7 +9195,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7247,7 +9223,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -7299,7 +9275,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "QuickDraw LaserWriter",
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7327,7 +9303,7 @@
      "said_other": false,
      "chooser": [],
      "port_unsupported": "QuickDraw LaserWriter",
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [],
@@ -7405,7 +9381,7 @@
       "ImageWriter II",
       "Kitchen"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7456,7 +9432,7 @@
       "ImageWriter II",
       "Kitchen"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [
@@ -7541,7 +9517,7 @@
       "ImageWriter II",
       "Kitchen"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7592,7 +9568,7 @@
       "ImageWriter II",
       "Kitchen"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/laser": {
      "heard": [
@@ -7765,7 +9741,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/printers": {
      "printers": [
@@ -7795,7 +9771,7 @@
      "chooser": [
       "ImageWriter II"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },
@@ -7942,7 +9918,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "ps": "printing",
@@ -8083,7 +10059,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "GET /api/status": {
      "ps": "attention",
@@ -8226,7 +10202,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     },
     "POST /api/jobs": {
      "_then": "jobs-empty",
@@ -8307,7 +10283,7 @@
       "LaserWriter II NT",
       "Office LaserWriter"
      ],
-     "max_shared": 6
+     "max_shared": 32
     }
    }
   },

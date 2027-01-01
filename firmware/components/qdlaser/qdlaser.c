@@ -216,14 +216,19 @@ static unsigned psram_free(void)
 #endif
 }
 
-// The copy is PSRAM's or nothing: half a megabyte never comes out of internal RAM.
-static uint8_t *copy_alloc(void)
+// The copy is PSRAM's or nothing: it never comes out of internal RAM. *cap its bytes, 0 none.
+static uint8_t *copy_alloc(size_t *cap)
 {
 #ifdef ESP_PLATFORM
-    return heap_caps_malloc(QD_COPY_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    const uint32_t caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    *cap = qd_copy_size(heap_caps_get_free_size(caps), heap_caps_get_largest_free_block(caps));
+    uint8_t *p = *cap ? heap_caps_malloc(*cap, caps) : NULL;
 #else
-    return malloc(QD_COPY_CAP);
+    *cap = QD_COPY_CAP;
+    uint8_t *p = malloc(*cap);
 #endif
+    if (!p) *cap = 0;
+    return p;
 }
 
 static void job_free(void)
@@ -335,16 +340,17 @@ int qdlaser_job_begin(qd_model_t m, ht_algo_t screen, int gain, int manual, job_
     // has the printer's own recovery, which prints again only the first page it was sent.
     const unsigned before = psram_free();
     (void)before;                    // (the log's alone)
-    s_job.copy = copy_alloc();
+    size_t cap;
+    s_job.copy = copy_alloc(&cap);
     if (s_job.copy)
         ESP_LOGI(TAG, "copy of the printer's pages: %u bytes; PSRAM free %u, then %u",
-                 (unsigned)QD_COPY_CAP, before, psram_free());
+                 (unsigned)cap, before, psram_free());
     else
         ESP_LOGW(TAG, "no memory for a copy of the printer's pages (PSRAM free %u): a jam "
                       "after the first page will stop the job", before);
     const qd_job_cfg_t jc = { .model = m, .manual = manual,
                               .stall_ms = CONFIG_AIRWRITER_STALL_ABORT * 1000u,
-                              .copy = s_job.copy, .copy_cap = s_job.copy ? QD_COPY_CAP : 0 };
+                              .copy = s_job.copy, .copy_cap = cap };
     s_job.s = qd_session_new(qdlaser_ops(), &jc);
     if (!s_job.s) {
         ESP_LOGE(TAG, "no memory for the session");

@@ -708,7 +708,7 @@ An owner must always be able to get back to a working printer without a computer
 
 **Partitions** (`firmware/partitions.csv`, 8 MB): nvs 24K at 0x9000, otadata at 0xf000,
 phy_init, **known_good** 8K at 0x12000, ota_0 2M at 0x20000, ota_1 2M at 0x220000, ota_2 2M at
-0x420000, storage 1.9M (its first 256 KB is the log, 3.17). Three equal app slots, no factory
+0x420000, storage 1.9M (its first 256 KB is the log, 3.17, and the next 32 KB printers, 3.15). Three equal app slots, no factory
 slot. Rev 2026.11 (`partitions-16mb.csv`, 16 MB): the same up to 0x20000, then ota_0, ota_1 and
 ota_2 3M each at 0x20000, 0x320000 and 0x620000, storage 6.9M at 0x920000.
 
@@ -918,7 +918,8 @@ printer (`components/localtalk`):
 
 All three EtherTalk links are AppleTalk Phase 2 with no router: an address in the startup range
 (network FF00-FFFE, node 1-253) taken by 10 AARP probes 200 ms apart and kept in NVS for the
-next boot, AARP answered for it, MACs learned from AARP and every datagram received, long DDP
+next boot, AARP answered for it, MACs learned from AARP and every datagram received and kept for
+64 addresses (`ET_MAP_SLOTS`: with fewer than there are printers, they drop offline in turn), long DDP
 headers, broadcasts to `09:00:07:FF:FF:FF`. A network with a router is noted, not joined.
 
 **One printer.** Every link prints through one spool and print task (`at_printer.c`): one job
@@ -956,8 +957,11 @@ been tried.
   for every one, a repeat acked and not delivered, nothing of them reaching the stream's ack
   or window. A probe gets one ack; 5 s of silence from the far end sends one, and the fourth
   silent 5 s closes, so a Mac that vanishes is noticed in 20 s. Forward Reset is answered,
-  Close Advice is final and sent once. Sequence numbers wrap. Not built: sending attentions,
-  Forward Reset or Retransmit Advice, keeping packets that come out of order, Open Denial.
+  Close Advice is final and sent once. Sequence numbers wrap. A packet
+  from the far end past a byte that never came, an ack or a probe's answer too, gets Retransmit
+  Advice, and again each second until it comes: on a lossy Wi-Fi link an SE/30's LaserWriter 300
+  job stopped for good without it. Not built: sending attentions,
+  Forward Reset, keeping packets that come out of order, Open Denial.
 - **Names and sockets** (`sw_adapter.c`, pure C, one a link, made when the link is first
   offered a StyleWriter). Each shared port StyleWriter whose printer is on its port now
   (3.15) is `<name>:ColorStyleWriter2400AT@*` (2200, 2400, 2500) or
@@ -1206,7 +1210,13 @@ ImageWriter on the port keeps its identity, UUID and bytes (`tools/ipp/test/gold
 Design: `docs/superpowers/specs/2026-10-23-printers-design.md`. AirWriter keeps a list of the
 printers it has, found or told (`components/printers`: `printers_core.c` pure and host-tested,
 `printers.c` the board's), in NVS `printers`/`list` (`pr_save`, versioned; a blob that does not
-read back is a list made again). At most 8 records.
+read back is a list made again). At most 34 records, stored 8 to a key, each key written only
+when it changes. `list`, the first 8, is where and what it always was. `list2` to `list5` are in
+an NVS of their own, `printers2`: 32 KB of `storage` straight after the log, because the board's
+24 KB nvs has no room for them (on board 1, 32 printers filled it, and after a restart 14 were
+still shared). A factory reset erases nvs alone; the next start finds no `list` and erases
+`printers2` too. Rolled back to a firmware with room for 8, a board has its first 8 printers,
+and the rest are there again after the next update.
 
 - **Two printer sockets** (W-1179, rev 2026.11; 3.19). Every rule below holds per socket: each
   has its own last answer, pending sighting, current record, Unknown printer and Something
@@ -1333,13 +1343,17 @@ read back is a list made again). At most 8 records.
   adds the original ImageWriter record under it, for a serial printer with an ImageWriter mode:
   one at a time, and not beside an original ImageWriter. Its Learn More… opens the wiki's Other
   Printers page, except in setup, whose network has no internet.
-- **Sharing.** Identified printers are shared at once, up to six (`PR_SHARE_MAX`, W-1116; any
+- **Sharing.** Identified printers are shared at once, up to 32 (`PR_SHARE_MAX`, six in W-1116; any
   mix of the port's records and AppleTalk printers, where before it was the port's and three
-  on AppleTalk), each its own AirPrint printer in one of `IPP_PRINTERS` (7) slots: printer 0
+  on AppleTalk), each its own AirPrint printer in one of `IPP_PRINTERS` (33) slots: printer 0
   is the oldest port record's alone and stays empty while that record is not shared or there
-  is none, printers 1-6 take every other shared record, so six fit either way (R14). Bonjour
-  by name (`CONFIG_MDNS_MAX_SERVICES` 10 in `sdkconfig.defaults`: only a slot with a record
-  registers, so at most six `_ipp`, printer 0's `_printer` stub and `_http`, 8 of the 10).
+  is none, printers 1-32 take every other shared record, so 32 fit either way (R14). Bonjour
+  by name (`CONFIG_MDNS_MAX_SERVICES` 34 in `sdkconfig.defaults`: only a slot with a record
+  registers, so at most 32 `_ipp`, printer 0's `_printer` stub and `_http`), its records in
+  PSRAM. A browse's answer past one packet goes on in another (`docs/traps.md`). One job still
+  prints at a time. Checked with software LaserWriters, in an emulator and on board 1 (four real
+  printers and 28 of them): three clients asking all 32 for 10 minutes, no failures, the slowest
+  answer 1.1 s, 131 KB of internal RAM free. 32 on a LocalTalk cable are untested.
   Every record answers at `ipp/p<id>` for as long as it exists, port records
   included; the oldest port record is also advertised at `ipp/print`, at printer 0, with the
   legacy routing of any other path, and W-1082's LaserWriter also answers at `ipp/laser`.
@@ -2225,8 +2239,10 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
     recovery prints again the page at the start of its memory, the first since the last
     `81 00`: after a jam on page 2 it printed page 1 (bench), and a jam as page 2 prints
     usually has page 1's sheet in the path too. So the board never relies on it for a job.
-    `qdlaser_job_begin` takes 512 KB of PSRAM (`QD_COPY_CAP`; the log gives PSRAM free before
-    and after) and the session keeps in it, as a ring, every row it puts into the printer
+    `qdlaser_job_begin` takes 512 KB of PSRAM (`QD_COPY_CAP`; the log gives its size and PSRAM
+    free before and after), or what is left over 112 KB for the page (`qd_copy_size`), which on
+    rev A with 32 printers shared is less; under 64 KB it takes none. The session keeps in
+    it, as a ring, every row it puts into the printer
     (`[u16 n][codes]`), with a record a page: its number, sheet, place, bytes, rows, whether
     it is loading, printing or done, and when its done came. Room comes back from the oldest
     page that is done, never from one still in the printer; two pages at the budget with two

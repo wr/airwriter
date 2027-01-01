@@ -947,6 +947,26 @@ static void test_peers(void)
     CHECK_EQ_INT(p[0].ago_s, 1);
 }
 
+// 34 printers (PR_MAX) and ten computers heard in turn: each still has its MAC, and a short list
+// of peers is the newest.
+static void test_map_holds_printers(void)
+{
+    et_link_t l;
+    uint64_t t = link_online(&l, &ID_A, MAC_A, 0xFF23, 77);
+    uint8_t f[ELAP_MAX_FRAME], hw[6];
+    memcpy(hw, THEM, 6);
+    for (int i = 0; i < 44; i++) {
+        hw[5] = (uint8_t)(100 + i);
+        size_t fl = aarp_frame(f, hw, ET_AT_MCAST, AARP_REQUEST, 0xFF10, (uint8_t)(10 + i), 0xFF23, 77);
+        et_link_rx(&l, f, fl, t + 1000 * (uint64_t)i);
+    }
+    et_peer_t p[ET_MAP_SLOTS];
+    CHECK_EQ_INT(et_link_peers(&l, t + 44000, 600000, p, ET_MAP_SLOTS), 44);
+    CHECK_EQ_INT(p[43].node, 10);
+    CHECK_EQ_INT(et_link_peers(&l, t + 44000, 600000, p, 3), 3);
+    for (int i = 0; i < 3; i++) CHECK_EQ_INT(p[i].node, 53 - i);
+}
+
 // Macintosh names (as test_localtalk.c has them on the cable): each peer is
 // asked for its <name>:Workstation, and the name is kept by its address,
 // network and node, since every Mac picks its own startup-range network.
@@ -1213,6 +1233,7 @@ int main(void)
     test_zone_pong();
     test_radio_normalize();
     test_peers();
+    test_map_holds_printers();
     test_peer_printer();
     test_peer_names();
     test_adapter_names_on_a_link();

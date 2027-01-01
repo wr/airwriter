@@ -16,6 +16,7 @@ typedef struct { int to_mac; uint8_t sock; size_t n; uint8_t p[ADSP_HDR + ADSP_M
 #define QUEUE 256
 static pkt_t       q[QUEUE];
 static int         q_in, q_out, lose, passed;
+static int         no_timer;               // the Mac sends nothing again but what it is asked for
 static lw_share_t *S;
 static adsp_t     *M;
 static uint64_t    T;
@@ -108,6 +109,7 @@ static void step(uint64_t ms)
             lws_rx(S, &d, T);
         }
     }
+    for (int i = 0; no_timer && i < ADSP_CONNS; i++) M->c[i].tx_at = T;
     adsp_tick(M, T);
     lws_tick(S, T);
 }
@@ -154,7 +156,7 @@ static void setup(void)
     const lws_ops_t o = { .send = b_send, .log = b_log, .job_begin = b_begin, .job_file = b_file,
                           .job_data = b_data, .job_filed = b_filed, .job_end = b_end };
     const adsp_ops_t m = { NULL, m_send, NULL, m_opened, m_closed, NULL, m_data, m_room };
-    q_in = q_out = lose = passed = 0;
+    q_in = q_out = lose = passed = no_timer = 0;
     busy = begun = ended = end_ok = no_room = 0;
     T = 1000000;
     lws_init(S, &o, 7);
@@ -296,10 +298,11 @@ static void test_fonts(void)
 
 static void test_job(void)
 {
-    static const int losses[] = { 0, 50, 7 };
-    for (int l = 0; l < 3; l++) {
+    static const int losses[] = { 0, 50, 7, 50 };
+    for (int l = 0; l < 4; l++) {
         setup();
         lose = losses[l];
+        no_timer = l == 3;
         const int c = mac_open();
         CHECK(c >= 0 && start_job(c));
         CHECK_EQ_INT(begun_id, 5);

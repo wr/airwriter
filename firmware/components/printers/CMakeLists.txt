@@ -4,4 +4,4 @@
 # stylewriter is for sw_model.h's names and caps, which are pure too; qdlaser for qd_model.h's.
 idf_component_register(SRCS "printers_core.c" "port_policy.c" "printers.c"
                        INCLUDE_DIRS "include"
-                       REQUIRES laser localtalk ipp_server printer_caps imagewriter stylewriter qdlaser nvs_flash heap)
+                       REQUIRES laser localtalk ipp_server printer_caps imagewriter stylewriter qdlaser logbook nvs_flash esp_partition heap)

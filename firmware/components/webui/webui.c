@@ -125,7 +125,7 @@ static esp_err_t page_get(httpd_req_t *req)
 
 // The JSON replies' buffers are in PSRAM, made at their first use, as
 // printers_get's and laser_get's: as statics they were 11 KB of the internal
-// RAM Wi-Fi buffers in (W-1094). One httpd task, so one buffer each.
+// RAM Wi-Fi buffers in (W-1094).
 static char *psram_buf(char **p, size_t n)
 {
     if (!*p) *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
@@ -134,8 +134,21 @@ static char *psram_buf(char **p, size_t n)
 
 // Each JSON route's answer, written into the room it is given. The page asks for all seven at
 // once (/api/state); each still has its own route for curl.
-enum { STATUS_JSON = 2048, PRINTERS_JSON = 6144, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
+enum { STATUS_JSON = 2048, PRINTERS_JSON = 24576, LT_JSON = 8192, ET_JSON = 4608, UPDATE_JSON = 512 };
 // And jobs.h's JOBS_JSON_MAX and computers.h's CP_JSON_MAX.
+enum { LASER_JSON = 20480, MEM_JSON = 6144 };
+
+// Every JSON reply is written in one buffer, the size of the longest, /api/state's: with one
+// httpd task there is one at a time. Each having its own took tens of KB more once each had
+// been asked for, which a LaserWriter 300's copy of its pages needs on rev A (docs/traps.md).
+enum { STATE_JSON = STATUS_JSON + PRINTERS_JSON + LT_JSON + ET_JSON + UPDATE_JSON +
+       JOBS_JSON_MAX + CP_JSON_MAX + 96 };
+_Static_assert((int)STATE_JSON >= (int)LASER_JSON && (int)STATE_JSON >= (int)MEM_JSON, "json_buf holds every reply");
+static char *json_buf(void)
+{
+    static char *buf;
+    return psram_buf(&buf, STATE_JSON);
+}
 
 static void status_fill(char *b, size_t n)
 {
@@ -143,7 +156,7 @@ static void status_fill(char *b, size_t n)
     if (s_cfg.status_json) s_cfg.status_json(s_cfg.ctx, b, n);
     if (!b[0]) snprintf(b, n, "{}");
 }
-// W-1088: eight records with the longest names and products run to about 4 KB. A board with
+// W-1088: 34 records with the longest names and products fit (test_printers.c). A board with
 // no printer list, LocalTalk or EtherTalk writes nothing: its route says 404, /api/state null.
 static void printers_fill(char *b, size_t n) { if (s_cfg.printers_json) s_cfg.printers_json(s_cfg.ctx, b, n); }
 static void lt_fill(char *b, size_t n) { if (s_cfg.lt_json) s_cfg.lt_json(s_cfg.ctx, b, n); }  // W-1186: a row a port
@@ -152,9 +165,9 @@ static void update_fill(char *b, size_t n) { fw_update_json(b, n); }
 static void jobs_fill(char *b, size_t n) { jobs_web_json(b, n); }
 static void computers_fill(char *b, size_t n) { computers_web_json(b, n); }
 
-static esp_err_t json_send(httpd_req_t *req, char **buf, size_t n, void (*fill)(char *, size_t))
+static esp_err_t json_send(httpd_req_t *req, size_t n, void (*fill)(char *, size_t))
 {
-    char *json = psram_buf(buf, n);
+    char *json = json_buf();
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
     fill(json, n);
     httpd_resp_set_type(req, "application/json");
@@ -163,8 +176,7 @@ static esp_err_t json_send(httpd_req_t *req, char **buf, size_t n, void (*fill)(
 
 static esp_err_t status_get(httpd_req_t *req)
 {
-    static char *buf;
-    return json_send(req, &buf, STATUS_JSON, status_fill);
+    return json_send(req, STATUS_JSON, status_fill);
 }
 
 // The page's one ask, every 4 s: {"status", "printers", "lt", "et", "update", "jobs", "computers"}, each as its
@@ -181,10 +193,7 @@ static esp_err_t state_get(httpd_req_t *req)
         { ",\"jobs\":",      JOBS_JSON_MAX, jobs_fill },
         { ",\"computers\":", CP_JSON_MAX,   computers_fill },
     };
-    enum { STATE_JSON = STATUS_JSON + PRINTERS_JSON + LT_JSON + ET_JSON + UPDATE_JSON +
-           JOBS_JSON_MAX + CP_JSON_MAX + 96 };
-    static char *buf;
-    char *json = psram_buf(&buf, STATE_JSON), *p = json;
+    char *json = json_buf(), *p = json;
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
     for (size_t i = 0; i < sizeof part / sizeof part[0]; i++) {
         p = stpcpy(p, part[i].key);
@@ -253,8 +262,7 @@ static esp_err_t log_get(httpd_req_t *req)
 static esp_err_t lt_get(httpd_req_t *req)
 {
     if (!s_cfg.lt_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no localtalk log");
-    static char *buf;
-    return json_send(req, &buf, LT_JSON, lt_fill);
+    return json_send(req, LT_JSON, lt_fill);
 }
 
 static esp_err_t lt_echo_post(httpd_req_t *req)
@@ -272,16 +280,13 @@ static esp_err_t lt_echo_post(httpd_req_t *req)
 static esp_err_t et_get(httpd_req_t *req)
 {
     if (!s_cfg.et_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no ethertalk");
-    static char *buf;
-    return json_send(req, &buf, ET_JSON, et_fill);
+    return json_send(req, ET_JSON, et_fill);
 }
 
 // W-1094: what holds internal RAM, now and at its lowest (memdiag.h). In PSRAM.
 static esp_err_t mem_get(httpd_req_t *req)
 {
-    enum { MEM_JSON = 6144 };
-    static char *json;
-    if (!json) json = heap_caps_malloc(MEM_JSON, MALLOC_CAP_SPIRAM);
+    char *json = json_buf();
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
     memdiag_json(json, MEM_JSON);
     httpd_resp_set_type(req, "application/json");
@@ -521,8 +526,7 @@ static int json_bool(const char *body, const char *key)
 static esp_err_t printers_get(httpd_req_t *req)
 {
     if (!s_cfg.printers_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no printers");
-    static char *buf;
-    return json_send(req, &buf, PRINTERS_JSON, printers_fill);
+    return json_send(req, PRINTERS_JSON, printers_fill);
 }
 
 static esp_err_t printers_post(httpd_req_t *req)
@@ -544,8 +548,7 @@ static esp_err_t printers_post(httpd_req_t *req)
 
 static esp_err_t jobs_get(httpd_req_t *req)
 {
-    static char *buf;
-    return json_send(req, &buf, JOBS_JSON_MAX, jobs_fill);
+    return json_send(req, JOBS_JSON_MAX, jobs_fill);
 }
 
 static esp_err_t jobs_post(httpd_req_t *req)
@@ -567,8 +570,7 @@ static esp_err_t jobs_post(httpd_req_t *req)
 // W-1299: the computers heard.
 static esp_err_t computers_get(httpd_req_t *req)
 {
-    static char *buf;
-    return json_send(req, &buf, CP_JSON_MAX, computers_fill);
+    return json_send(req, CP_JSON_MAX, computers_fill);
 }
 
 static esp_err_t computers_set(httpd_req_t *req)
@@ -589,10 +591,7 @@ static esp_err_t computers_set(httpd_req_t *req)
 static esp_err_t laser_get(httpd_req_t *req)
 {
     if (!s_cfg.laser_json) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "no laser");
-    // In PSRAM: internal RAM is Wi-Fi's (W-1082 bench). One httpd task, so one buffer.
-    enum { LASER_JSON = 3072 };
-    static char *json;
-    if (!json) json = heap_caps_malloc(LASER_JSON, MALLOC_CAP_SPIRAM);
+    char *json = json_buf();
     if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
     s_cfg.laser_json(s_cfg.ctx, json, LASER_JSON);
     httpd_resp_set_type(req, "application/json");
@@ -680,8 +679,7 @@ static esp_err_t update_post(httpd_req_t *req)
 
 static esp_err_t update_get(httpd_req_t *req)
 {
-    static char *buf;
-    return json_send(req, &buf, UPDATE_JSON, update_fill);
+    return json_send(req, UPDATE_JSON, update_fill);
 }
 
 static esp_err_t update_check_post(httpd_req_t *req)

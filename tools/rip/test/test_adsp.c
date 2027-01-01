@@ -881,11 +881,22 @@ static void test_duplicate_ahead_and_overlap(void)
     CHECK_EQ_INT(got_n, 4);
     CHECK_EQ_INT(nsent, 2);
 
-    // Ahead of sequence: dropped; the ack still names the old sequence.
+    // Ahead of sequence: dropped; the ack still names the old sequence, and the missing bytes
+    // are asked for, once however many packets come, and again a second on.
     rx(&MACD, 0x4D02, 6, 0, 0x0800, 0x40, "gh", 2);
     CHECK_EQ_INT(got_n, 4);
-    CHECK_EQ_INT(nsent, 3);
+    CHECK_EQ_INT(nsent, 4);
     EXPECT(2, &MACD, 0xA003, 0, 4, 0x1000, 0x80, NULL, 0);
+    EXPECT(3, &MACD, 0xA003, 0, 4, 0x1000, 0x88, NULL, 0);
+    rx(&MACD, 0x4D02, 8, 0, 0x0800, 0x00, "ij", 2);
+    CHECK_EQ_INT(nsent, 4);
+    T += ADSP_ADVISE_MS;
+    rx(&MACD, 0x4D02, 10, 0, 0x0800, 0x80, NULL, 0);        // its ack shows the gap as well
+    EXPECT(4, &MACD, 0xA003, 0, 4, 0x1000, 0x88, NULL, 0);
+    CHECK_EQ_INT(nsent, 5);
+    rx(&MACD, 0x4D02, 4 + 0x1001, 0, 0x0800, 0x00, "zz", 2); // past the window: not its
+    CHECK_EQ_INT(nsent, 5);
+    nsent = 3;
 
     // Overlapping by 2 bytes: only the new bytes are delivered.
     rx(&MACD, 0x4D02, 2, 0, 0x0800, 0x40, "cdef", 4);

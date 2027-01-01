@@ -21,6 +21,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   failed the job at its first page (`mem job done: … 2 failed allocations`, the job ended as
   cancelled, -5). A new per-page buffer on the 300's path counts against that; read the `mem`
   lines of a 300 job on board 1 before shipping one.
+- **An array sized for 32 printers is PSRAM every rev A board pays for.** Going from 6 to 32
+  first took 170 KB more on board 1 with its four printers, and the LaserWriter 300's 512 KB copy
+  no longer fitted, so a jam after a job's first page would have stopped it. A printer's block
+  (`laser.c`'s `tg`, `ipp_server.c`'s `s_p`, `printers.c`'s `want` and `now`) is made when a
+  printer first needs it and kept, and the web page's JSON replies share one buffer. Before
+  raising a limit or adding a per-printer field, compare PSRAM free with a few printers and
+  with 32: the log's `copy of the printer's pages` line gives it on board 1.
 - **`make -C tools/rip build/rip` doesn't rebuild when only a header changed.** Its rule lists
   the `.c` files alone, so after an edit to a header (`qd_page.h`, `tools/rip/sw_rip.h`) the
   old binary runs on. `rm tools/rip/build/rip` first, or `make -B`. W-1174 read a colour preview
@@ -245,6 +252,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   the new one on the Mac for a while.
 - **Stale UUIDs linger as twins.** ESP mDNS does not cache-flush the previous boot's TXT record,
   so a UUID or name change shows two printers until client caches expire (~75 min).
+- **`espressif/mdns` 1.16.1 drops browse answers past one packet.** A PTR answer carries a
+  second record for each subtype, so an iPhone, which asks for `_universal._sub._ipp._tcp`,
+  found 24 of 32 printers, or 19 with longer names, and never the rest. `firmware/CMakeLists.txt`
+  builds a copy of `mdns_send.c` with `firmware/patches/mdns-1.16.1-split-ptr-answers.patch`,
+  offered upstream; the version is pinned in `main/idf_component.yml`, because a clean build
+  took the newest 1.x before. Moving the pin: the build stops if the patch no longer applies.
+  Drop it once a release has the fix.
 - **A printer's whole answer must fit `RESP_MAX`.** Get-Printer-Attributes is encoded into one
   buffer per IPP worker (`ipp_server.c`); an answer that does not fit fails on the board and
   nowhere else. The largest is a Personal LaserWriter 300's six sheets asked for as `all` with
@@ -593,6 +607,11 @@ Traps already explained in a code comment are listed only when the comment is ea
   `00 FF FF FF 49` would then count as that block's data; InkTalk sends the same five bytes
   knowing no more. The pipe counts bytes and reads none of them, so it cannot pad the block
   out. Not tried on a printer.
+- **Ask a Mac for lost ADSP bytes; don't wait for it to send them again** (W-1301). An SE/30
+  printing over EtherTalk stopped mid-job twice on a poor Wi-Fi day: it stayed connected and kept
+  sending for 38 s, and none of it was the next byte. `adsp.c` sends Retransmit Advice for a gap. A
+  job cut short logs `no data for N ms; its Mac N bytes past ours, asked again N times`: past
+  ours is lost data, 0 is a Mac that paused.
 - **The adapter asks before it tells** (W-1193). The ADSP engine asks `room` for a connection
   before `opened` names it (inside `adsp_open`, and for the Request+Ack that accepts one), so
   `sw_adapter.c` answers for the pipe from its `opening` flag; and the adapter asks
@@ -774,7 +793,8 @@ Traps already explained in a code comment are listed only when the comment is ea
   one, versions 1 to 3 still load, and a board rolled back to a firmware before it keeps a 4
   untouched and shares nothing until the next update. Version 5 (W-1145) adds the Personal
   LaserWriter LS's model, the same way: written only while a record or notice names an LS;
-  version 6 (W-1146) the LaserWriter Select 300's, written only while one names a Select.
+  version 6 (W-1146) the LaserWriter Select 300's, written only while one names a Select. Each
+  part of a list longer than 8 has a version of its own (SPEC §3.15).
 - **A printer switched on is not ready at its first frame.** The NTR spends 8 s on LLAP ENQs
   (TashTalk passes other nodes' ENQs; `/api/lt` counts them in `frames`, not `heard`), then
   looks up its own name five times 2 s apart, and answers lookups only after that. Look after
