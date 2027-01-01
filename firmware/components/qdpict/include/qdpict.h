@@ -78,6 +78,10 @@ typedef struct {
     uint32_t slimmed;               // of dropped, what that saved
 } qdp_recv_t;
 
+// The next pixel image in a spool file, whole or cut short, from *at on, as a line for the log;
+// 0 when there are no more.
+int qdp_pics(const uint8_t *d, size_t n, size_t *at, char *line, size_t cap);
+
 void qdp_recv_init(qdp_recv_t *r, uint8_t *buf, size_t cap);
 // A file of len bytes follows: 0 the spool file, 1 the fonts. Of two of a kind the last counts.
 void qdp_recv_begin(qdp_recv_t *r, int which, uint32_t len);

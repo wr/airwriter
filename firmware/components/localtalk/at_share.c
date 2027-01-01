@@ -43,6 +43,11 @@ static void job_task(void *arg)
     ESP_LOGI(TAG, "shared LaserWriter: %u bytes of pages, %u of fonts, %u sent twice and "
              "%u of hints not kept", (unsigned)e.spool_len, (unsigned)e.fonts_len,
              (unsigned)(s_recv->dropped - s_recv->slimmed), (unsigned)s_recv->slimmed);
+    // Of a job that did not fit, as much as was kept.
+    size_t at = 0, held = e.spool ? e.spool_len : s_recv->used;
+    char line[112];
+    for (int i = 0; i < 6 && s_recv->buf && qdp_pics(s_recv->buf, held, &at, line, sizeof line); i++)
+        ESP_LOGI(TAG, "%s", line);
     s_port.done(s_port.ctx, &e);
     ESP_LOGI(TAG, "shared LaserWriter's task: %u bytes of stack to spare",
              (unsigned)uxTaskGetStackHighWaterMark(NULL));
