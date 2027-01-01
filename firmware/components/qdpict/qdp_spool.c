@@ -316,3 +316,11 @@ int qdp_urf_read(void *ctx, uint8_t *buf, size_t n)
     }
     return 1;
 }
+
+int qdp_urf_again(void *ctx)
+{
+    qdp_t *q = ctx;
+    if (q->row >= 0 || q->page < 1 || q->out_o != q->out_n) return -1;
+    q->page--;
+    return 0;
+}

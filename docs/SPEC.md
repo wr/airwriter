@@ -1521,7 +1521,7 @@ and the rest are there again after the next update.
   else), "remove", "use_anyway", "dither", "gain", "dark", "clean"}`; 400 with a sentence for the page
   ("<model> is already in Printers." for `add_port` or `model` naming a model another port
   record has, "Something else is already in Printers." for `model` `none` while another port
-  record is one, "You can share up to 6 printers." at the cap, W-1116). A StyleWriter's record
+  record is one, "You can share up to 32 printers." at the cap, W-1116). A StyleWriter's record
   also carries `cartridge` and `fault` (3.16), an ImageWriter's `dark`.
 - **Darkness** (W-1286; 3.8). `dark`, an ImageWriter's only, port or AppleTalk: true for Dark.
   It is bit 0x80 of the record's `ribbon` byte (`PR_IW_DARK`, `pr_dark`), which no firmware has
@@ -2177,7 +2177,10 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
   budget too, the page is skipped and the job goes on to the next, as Apple's alert's Continue
   did; the job then ends failed, with "Page N didn’t fit in the printer’s memory." as its
   `job-state-message` and in `/api/status`'s `job_error`. A record set to Apple's screen keeps
-  nothing. After the last row, once the page before it is done: `8E 00`, `82 00`, `83 2A` (paper
+  nothing. A vintage Mac's job fills the job buffer itself and may leave no room to keep a page
+  (a detailed picture on rev A: 68 KB left, 424 KB needed). Its page is then drawn a second time,
+  straight to the printer in Apple's screen (`RIP_PAGE_AGAIN`; log: `page N: read again, for its
+  other screen`). After the last row, once the page before it is done: `8E 00`, `82 00`, `83 2A` (paper
   at the chosen source), `84` with the Paper light off, `8B 8B` twice, `8A 01`. Page done is
   `8E 00` bit 2, asked every 500 ms and at once after the printer's BREAK; 85 s from `8A 01`
   with none fails the page (Apple's limit). On board 1 the printer's BREAK came with every page
@@ -2480,6 +2483,8 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
     with 1.3 MB of fonts (702 KB kept); over the LocalTalk cable, 2027-01-01: a text page, 1.01 MB in 73 s,
     about 13.9 KB/s, as fast as Wi-Fi. Each drawn and printed in 26 to 34 s, 0 bad bits. An
     emulated Mac OS 8.1 over the UDP tunnel: a two-page job, and a cancel from the page.
+    And a detailed 900 x 800 picture (784 KB kept) that had no room for its Apple-screen page:
+    drawn twice, 30 s each, out 78 s after the last byte, approved on paper by Wells.
     Not tried: an LS or a Select 300, System 6 or 7.0, rev 2026.11, more than two pages on the
     board, EPS, paper running out and a phone printing during a Mac's job.
 - **Bench (rev A, board 1, with Wells's Personal LaserWriter 300, 2026-11-12 and 13).** Found

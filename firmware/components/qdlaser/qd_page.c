@@ -20,7 +20,9 @@ struct qd_page {
     uint32_t rows, krows;   // image rows seen in each screen
     uint32_t sent, kept;    // bytes of codes sent, and kept
     size_t   keep_len;
-    int      over, kover;   // past the budget (or the keep buffer)
+    int      over, kover;   // past the budget
+    int      noroom;        // past the keep buffer: `kept` still counts
+    int      second;        // the same page again, its rows sent in Apple's screen
     int      err;
     ht_t     ht;
     int      ht_ready;
@@ -31,7 +33,8 @@ struct qd_page {
 
 ht_algo_t qd_page_rip_screen(const qd_page_cfg_t *cfg)
 {
-    if (cfg->screen == HT_APPLE || cfg->screen == HT_APPLE_LW || !cfg->keep || !cfg->keep_cap)
+    if (cfg->screen == HT_APPLE || cfg->screen == HT_APPLE_LW ||
+        ((!cfg->keep || !cfg->keep_cap) && !cfg->again))
         return HT_APPLE_LW;
     return cfg->screen;
 }
@@ -113,8 +116,13 @@ static void keep(qd_page_t *p, size_t n)
 {
     p->krows++;
     if (p->kover) return;
-    if (p->kept + n > p->budget || p->keep_len + 2 + n > p->cfg.keep_cap) {
+    if (p->kept + n > p->budget) {
         p->kover = 1;
+        return;
+    }
+    p->kept += (uint32_t)n;
+    if (p->noroom || p->keep_len + 2 + n > p->cfg.keep_cap) {
+        p->noroom = 1;
         return;
     }
     uint8_t *k = p->cfg.keep + p->keep_len;
@@ -122,7 +130,6 @@ static void keep(qd_page_t *p, size_t n)
     k[1] = (uint8_t)(n >> 8);
     memcpy(k + 2, p->codes, n);
     p->keep_len += 2 + n;
-    p->kept += (uint32_t)n;
 }
 
 static int in_area(const qd_page_t *p, uint32_t y)
@@ -142,7 +149,7 @@ static int st_begin(void *ctx, int index, uint32_t w, uint32_t h)
     p->y = p->gy = p->rows = p->krows = 0;
     p->sent = p->kept = 0;
     p->keep_len = 0;
-    p->over = p->kover = 0;
+    p->over = p->kover = p->noroom = 0;
     p->err = 0;
     if (p->keeping) {
         if (!(p->gbits = big_calloc((w + 7) / 8, 1))) return -1;
@@ -160,29 +167,37 @@ static void st_gray(void *ctx, const uint8_t *gray, uint32_t w)
     // Every row goes through the screen, as ripjob's would, so the tile sits where it would on
     // a page ripped in Apple's screen alone.
     ht_row(&p->ht, gray, p->gbits);
-    if (in_area(p, p->gy++) && !p->err) keep(p, code(p, p->gbits));
+    if (!in_area(p, p->gy++) || p->err) return;
+    size_t n = code(p, p->gbits);
+    if (p->second) send(p, n);
+    else keep(p, n);
 }
 
 static void st_row(void *ctx, const uint8_t *bits)
 {
     qd_page_t *p = ctx;
-    if (in_area(p, p->y++) && !p->err) send(p, code(p, bits));
+    if (in_area(p, p->y++) && !p->err && !p->second) send(p, code(p, bits));
 }
 
 static int st_end(void *ctx)
 {
     qd_page_t *p = ctx;
     int rc = 0;
+    const int second = p->second;
+    p->second = 0;
     if (p->err) goto out;
     // A page shorter than the image area ends in white.
     while (p->rows < p->md->img_h && !p->err) send(p, code_blank(p));
-    while (p->keeping && p->krows < p->md->img_h) keep(p, code_blank(p));
+    while (p->keeping && !second && p->krows < p->md->img_h) keep(p, code_blank(p));
     if (p->err) goto out;
     qd_sink_t *s = &p->cfg.sink;
     if (!p->over) {
         rc = s->print(s->ctx);
-        if (!rc && s->note) s->note(s->ctx, p->index, !p->keeping, p->sent, 0);
-    } else if (p->keeping && !p->kover) {
+        if (!rc && s->note) s->note(s->ctx, p->index, second || !p->keeping, p->sent, 0);
+    } else if (p->keeping && !second && !p->kover && p->noroom && p->cfg.again) {
+        p->second = 1;
+        rc = RIP_PAGE_AGAIN;
+    } else if (p->keeping && !second && !p->kover && !p->noroom) {
         if ((rc = s->open(s->ctx, p->index, p->md))) goto done;
         for (size_t at = 0; at < p->keep_len;) {
             const uint8_t *k = p->cfg.keep + at;

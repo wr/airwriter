@@ -252,6 +252,124 @@ static void test_over_budget_falls_back_to_apple(void)
     sink_free(s);
 }
 
+// A gray document that can be read again, as a vintage Mac's job is: two pages of noise, which
+// no screen but Apple's brings under the budget. URF rows of literal runs.
+typedef struct { int page, row, backs; size_t at, n; uint8_t buf[2600]; } doc_t;
+static uint8_t doc_gray(int page, uint32_t x, uint32_t y)
+{
+    uint32_t v = (x + 1) * 2654435761u ^ (y + 7u + (uint32_t)page * 5000u) * 2246822519u;
+    return (uint8_t)(100 + ((v ^ v >> 15) * 3266489917u >> 27));
+}
+static int doc_read(void *ctx, uint8_t *b, size_t n)
+{
+    doc_t *d = ctx;
+    for (; n; n--) {
+        if (d->at == d->n) {
+            d->at = 0;
+            memset(d->buf, 0, 32);
+            if (d->page < 0) {
+                memcpy(d->buf, "UNIRAST\0\0\0\0\2", 12);
+                d->n = 12; d->page = 0; d->row = -1;
+            } else if (d->page > 1) {
+                return 0;
+            } else if (d->row < 0) {
+                d->buf[0] = 8; d->buf[2] = 1; d->buf[3] = 4;
+                d->buf[14] = 2550 >> 8; d->buf[15] = 2550 & 255;
+                d->buf[18] = 3300 >> 8; d->buf[19] = 3300 & 255;
+                d->buf[22] = 300 >> 8;  d->buf[23] = 300 & 255;
+                d->n = 32; d->row = 0;
+            } else {
+                size_t o = 1;
+                for (uint32_t x = 0; x < 2550;) {
+                    uint32_t k = 2550 - x < 128 ? 2550 - x : 128;
+                    d->buf[o++] = (uint8_t)(257 - k);
+                    for (; k; k--, x++) d->buf[o++] = doc_gray(d->page, x, (uint32_t)d->row);
+                }
+                d->n = o;
+                if (++d->row == 3300) { d->page++; d->row = -1; }
+            }
+        }
+        *b++ = d->buf[d->at++];
+    }
+    return 1;
+}
+static int doc_again(void *ctx)
+{
+    doc_t *d = ctx;
+    if (d->row >= 0 || d->at != d->n) return -1;
+    d->page--;
+    d->backs++;
+    return 0;
+}
+static int g_done;
+static void count_page(void *ctx, int pages) { (void)ctx; g_done = pages; }
+
+static int rip_doc(sink_t *s, doc_t *d, size_t keep_cap, int again, uint32_t budget)
+{
+    static uint8_t keep[700000];
+    qd_page_cfg_t c = cfg_for(s, HT_BLUENOISE, keep_cap ? keep : NULL, keep_cap, budget);
+    c.again = again;
+    qd_page_t *p = qd_page_new(&c);
+    rip_stage_t st;
+    qd_page_stage(p, &st);
+    ripjob_cfg_t rc = { .caps = qd_caps(QD_PLW300), .stage = &st, .dither = HT_BLUENOISE,
+                        .lineart = 1, .page_done = count_page };
+    if (again) { rc.again = doc_again; rc.again_ctx = d; }
+    *d = (doc_t){ .page = -1 };
+    g_done = 0;
+    urf_t u;
+    ripjob_stats_t rs = { 0 };
+    CHECK_EQ_INT(urf_open(&u, doc_read, d), URF_OK);
+    CHECK_EQ_INT(ripjob_run(&u, &rc, &rs), 0);
+    CHECK_EQ_INT(rs.pages, 2);
+    CHECK_EQ_INT(g_done, 2);
+    urf_free(&u);
+    int failed = qd_page_failed(p);
+    qd_page_free(p);
+    return failed;
+}
+
+// No room to keep the page in Apple's screen beside a Mac's job: it is read a second time, and
+// the printer gets the very rows a kept page would have given it.
+static void test_no_room_reads_the_page_again(void)
+{
+    sink_t *a = sink_new(), *b = sink_new();
+    static doc_t d;
+    // Kept, as with room: what it should print, and how big that is.
+    CHECK_EQ_INT(rip_doc(a, &d, 700000, 0, 0), 0);
+    CHECK_EQ_INT(a->note_apple, 1);
+    CHECK(a->note_bytes > 68456 && a->note_bytes < 500000);
+    CHECK_EQ_INT(a->prints, 2);
+
+    const size_t caps[] = { 0, 68456, a->note_bytes };      // none, board 1's, all but the heads
+    for (int i = 0; i < 3; i++) {
+        memset(b->rows, 0, (size_t)MAXROWS * MAXB);
+        b->opens = b->prints = b->notes = 0;
+        CHECK_EQ_INT(rip_doc(b, &d, caps[i], 1, 0), 0);
+        CHECK_EQ_INT(d.backs, 2);
+        CHECK_EQ_INT(b->opens, 4);
+        CHECK(b->open_page[0] == 0 && b->open_page[1] == 0 && b->open_page[2] == 1 && b->open_page[3] == 1);
+        CHECK_EQ_INT(b->prints, 2);
+        CHECK_EQ_INT(b->notes, 2);
+        CHECK_EQ_INT(b->note_apple, 1);
+        CHECK_EQ_INT(b->note_too_big, 0);
+        CHECK_EQ_INT(b->note_bytes, a->note_bytes);
+        CHECK_EQ_INT(b->pass_rows, 3175);
+        CHECK(!memcmp(a->rows, b->rows, 3175 * MAXB));
+    }
+    // Room for it: kept, and read once.
+    CHECK_EQ_INT(rip_doc(b, &d, 700000, 1, 0), 0);
+    CHECK_EQ_INT(d.backs, 0);
+    // Too big for the printer in Apple's screen as well: not read again for nothing.
+    CHECK_EQ_INT(rip_doc(b, &d, 68456, 1, 60000), 2);
+    CHECK_EQ_INT(d.backs, 0);
+    CHECK_EQ_INT(b->note_too_big, 1);
+    // A document read once, with no room: as before, the page fails.
+    CHECK_EQ_INT(rip_doc(b, &d, 68456, 0, 0), 2);
+    sink_free(a);
+    sink_free(b);
+}
+
 static void test_both_over_fails_page_and_job_goes_on(void)
 {
     sink_t *s = sink_new();
@@ -504,6 +622,7 @@ int main(void)
     test_small_page_goes_in_record_screen();
     test_rows_cropped_to_image_area();
     test_over_budget_falls_back_to_apple();
+    test_no_room_reads_the_page_again();
     test_both_over_fails_page_and_job_goes_on();
     test_apple_record_keeps_nothing();
     test_no_keep_buffer_is_apple_only();

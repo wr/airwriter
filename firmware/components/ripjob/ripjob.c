@@ -343,7 +343,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
          * breaking directly, so nothing allocated for this page is ever
          * leaked and ht_free/rs_free only run on state that was actually
          * initialised. */
-        int  ht_ready = 0, inks_ready = 0, rs_ready = 0;
+        int  ht_ready = 0, inks_ready = 0, rs_ready = 0, again = 0;
         rs_t rs;
 
         if (colour) {
@@ -464,7 +464,10 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
                 say(cfg, "page %d incomplete, stream is truncated", pages + 1);
                 rc = r;
             } else if (stage) {
-                if (stage->page_end(stage->ctx)) {
+                int e = stage->page_end(stage->ctx);
+                if (e == RIP_PAGE_AGAIN && cfg->again && !cfg->again(cfg->again_ctx)) {
+                    again = 1;
+                } else if (e) {
                     say(cfg, "page %d: the output stage failed", pages + 1);
                     rc = -1;
                 }
@@ -487,7 +490,7 @@ int ripjob_run(urf_t *u, const ripjob_cfg_t *cfg, ripjob_stats_t *st)
                     (unsigned)(p->t_line / 1000));
             }
             // W-1141: the page's last byte has left the rip.
-            if (rc >= 0 && cfg->page_done) cfg->page_done(cfg->page_ctx, pages + 1);
+            if (rc >= 0 && !again && cfg->page_done) cfg->page_done(cfg->page_ctx, pages + 1);
         }
 
 page_cleanup:
@@ -512,6 +515,11 @@ page_cleanup:
         free(p->iwc);
         p->iwc = NULL;
 
+        if (again) {
+            say(cfg, "page %d: read again, for its other screen", pages + 1);
+            u->pages_seen--;
+            continue;
+        }
         pages++;
         if (rc < 0) break;
     }

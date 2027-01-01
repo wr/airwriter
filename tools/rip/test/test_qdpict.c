@@ -287,6 +287,16 @@ static void as_urf(void)
         if (urf_next_row(&u, &row) != URF_OK || memcmp(row, page[r], 2550)) bad++;
     }
     CHECK_EQ_INT(bad, 0);
+    // The page again: its header and the same rows, and the second copy still follows.
+    CHECK_EQ_INT(qdp_urf_again(q), 0);
+    u.pages_seen--;
+    CHECK_EQ_INT(urf_next_page(&u), URF_OK);
+    for (int r = 0; r < 3300; r++) {
+        const uint8_t *row;
+        if (r == 7) CHECK_EQ_INT(qdp_urf_again(q), -1);  // not in the middle of one
+        if (urf_next_row(&u, &row) != URF_OK || memcmp(row, page[r], 2550)) bad++;
+    }
+    CHECK_EQ_INT(bad, 0);
     CHECK_EQ_INT(urf_next_page(&u), URF_OK);            // the second copy
     urf_free(&u);
     qdp_free(q);
