@@ -1521,7 +1521,7 @@ and the rest are there again after the next update.
   else), "remove", "use_anyway", "dither", "gain", "dark", "clean"}`; 400 with a sentence for the page
   ("<model> is already in Printers." for `add_port` or `model` naming a model another port
   record has, "Something else is already in Printers." for `model` `none` while another port
-  record is one, "You can share up to 6 printers." at the cap, W-1116). A StyleWriter's record
+  record is one, "You can share up to 32 printers." at the cap, W-1116). A StyleWriter's record
   also carries `cartridge` and `fault` (3.16), an ImageWriter's `dark`.
 - **Darkness** (W-1286; 3.8). `dark`, an ImageWriter's only, port or AppleTalk: true for Dark.
   It is bit 0x80 of the record's `ribbon` byte (`PR_IW_DARK`, `pr_dark`), which no firmware has
