@@ -2452,6 +2452,7 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
     its bitmaps enlarged; Geneva comes as its 9 and 12 point bitmaps only, even from a Mac with a
     TrueType one, so it prints in blocks at large sizes. Copies, page ranges, landscape, Scale and
     the manual feed slot are taken. QuickTime-compressed images are left blank and counted in the log.
+    A file whose pages can't all be found prints nothing.
     The drawing takes about 200 KB of the pool behind the Mac's files, before the copy of the
     printer's pages (W-1144) is made.
   - **Too big.** A job the pool can't hold prints nothing. The Mac is told -108 when it has sent the

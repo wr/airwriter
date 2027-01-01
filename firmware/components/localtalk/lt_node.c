@@ -936,6 +936,12 @@ const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node)
 
 const uint8_t *lt_node_rx_name(const lt_node_t *n) { return lt_node_name(n, n->rx_net, n->rx_node); }
 
+const uint8_t *lt_node_route_name(const lt_node_t *n, const lt_route_t *r)
+{
+    if (!r) return NULL;
+    return n->link == LT_LINK_ELAP ? lt_node_name(n, r->addr.net, r->addr.node) : lt_node_name(n, 0, r->via);
+}
+
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node)
 {
     return seen_printer(n, seen_find(n, net, node));

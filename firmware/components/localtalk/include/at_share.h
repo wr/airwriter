@@ -49,7 +49,7 @@ typedef struct {
     void    (*send)(void *ctx, const lt_route_t *to, uint8_t src_sock, const uint8_t *p, size_t n);
     void    (*log)(void *ctx, const char *line);
     void    (*stop)(void *ctx);
-    void    (*asks)(void *ctx);
+    void    (*asks)(void *ctx, const lt_route_t *from);     // whose job it is: note who (at_mac_note)
 } at_lws_owner_t;
 
 // A shared printer for a link, in PSRAM; `o` must outlive it. NULL with no memory.

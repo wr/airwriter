@@ -710,6 +710,14 @@ static volatile int        s_qd_skipped;       // W-1141: pages of the job too b
 // sink's ctx (printers.c's slot_ctx). The job's end goes back to the slot; the record is the
 // job's own family (doc_begin) and the ImageWriter gate's (colour_ok), not the port's.
 static int                 s_port_job_slot, s_port_job_record;
+
+// A port job's last lines: the job lock back, then its phone told. The slot is the caller's copy:
+// a Mac waiting for the printer (W-1301) may take the lock in between and set s_port_job_slot.
+static void port_job_over(int slot, int printed)
+{
+    xSemaphoreGive(s_job_lock);
+    ipp_server_job_done_for(slot, printed);
+}
 // W-1116: what an ImageWriter job's (or test page's) own ESC ? and plain questions got, for its
 // gate (pr_job_gate): the family (pr_heard_t) and the model it named. Reset as the job's wait
 // begins; never the list's history, so a printer that answered before the job and was
@@ -1401,8 +1409,7 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
             printer_state_post(PS_EV_JOB_FAILED);
         }
         s_ipp_owns = 0;
-        xSemaphoreGive(s_job_lock);
-        ipp_server_job_done_for(s_port_job_slot, 0);
+        port_job_over(s_port_job_slot, 0);
         return;
     }
 
@@ -1433,8 +1440,7 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
             printer_state_post(PS_EV_JOB_FAILED);
         }
         s_ipp_owns = 0;
-        xSemaphoreGive(s_job_lock);
-        ipp_server_job_done_for(s_port_job_slot, 0);
+        port_job_over(s_port_job_slot, 0);
         return;
     }
     printer_state_post(PS_EV_JOB_DONE);
@@ -1462,8 +1468,7 @@ static void job_finished(const job_pipe_stats_t *st, int ok)
     // W-1141: every page printed. Under the job lock, as each finisher's is, so the slot is
     // still this job's.
     ipp_server_job_pages_for(s_port_job_slot, st->pages);
-    xSemaphoreGive(s_job_lock);
-    ipp_server_job_done_for(s_port_job_slot, 1);
+    port_job_over(s_port_job_slot, 1);
 }
 
 static void laser_finished(const job_pipe_stats_t *st, int ok);
@@ -1806,8 +1811,7 @@ static void sw_finished(const job_pipe_stats_t *st, int ok)
     s_ipp_owns = 0;
     line_source();
     if (printed) ipp_server_job_pages_for(s_port_job_slot, st->pages);   // W-1141
-    xSemaphoreGive(s_job_lock);
-    ipp_server_job_done_for(s_port_job_slot, printed);
+    port_job_over(s_port_job_slot, printed);
     printers_apply();                   // W-1088: a change to the port's printer waited for it
 }
 
@@ -1904,6 +1908,7 @@ static void qd_finished(const job_pipe_stats_t *st, int ok)
     int rc = qdlaser_job_end(!(st->rc == 0 && ok && !cancelled));
     uint32_t end_ms = (uint32_t)((esp_timer_get_time() - t_end) / 1000);
     int printed = rc == QD_OK;
+    if (!printed) cancelled = s_job_cancelled;      // or while its last sheet was printing
     s_printing = 0;
     job_touch();
     memdiag_mark("job done");           // W-1094
@@ -1952,8 +1957,7 @@ static void qd_finished(const job_pipe_stats_t *st, int ok)
     portEXIT_CRITICAL(&s_tap_mux);
     line_source();
     if (printed) ipp_server_job_pages_for(s_port_job_slot, st->pages - s_qd_skipped);   // W-1141
-    xSemaphoreGive(s_job_lock);
-    ipp_server_job_done_for(s_port_job_slot, printed);
+    port_job_over(s_port_job_slot, printed);
     printers_apply();                   // a change to the port's printer waited for it
 }
 

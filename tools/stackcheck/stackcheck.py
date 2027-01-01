@@ -56,12 +56,20 @@ def roots(build):
         ('swa_port_close', define(os.path.join(comp, 'localtalk/at_adapter.c'), 'PUMP_STACK'),
          "the StyleWriter adapter's pump, a job's end (main.c), PUMP_STACK"),
         # W-1301: a Mac's LaserWriter 300 job, handed over once its files are in; and its page drawn
-        # on the pipeline's task, under the rip and the decoder (a pointer apart, 1 KB or so more).
+        # on the pipeline's task, under the rip and the decoder (POINTERS).
         ('lws_port_done', define(os.path.join(comp, 'localtalk/at_share.c'), 'JOB_STACK'),
          "a Mac's LaserWriter 300 job, its files in (main.c), JOB_STACK"),
-        ('qdp_urf_read', define(os.path.join(comp, 'job_pipe/job_pipe.c'), 'PIPE_STACK'),
+        ('pipe_task', define(os.path.join(comp, 'job_pipe/job_pipe.c'), 'PIPE_STACK'),
          "that job's page drawn on the pipeline's task, PIPE_STACK"),
     ]
+
+
+# Calls through a pointer that are followed all the same: the rip reading a Mac's job, which is
+# drawn as it is read.
+POINTERS = [('urf_open', 'doc_read'), ('urf_next_page', 'doc_read'), ('urf_next_row', 'doc_read'),
+            ('doc_read', 'qdp_urf_read')]
+# Functions that call themselves, and how many of their frames there can be at once.
+RECURSES = {'outline': 6}       # qdp_font.c: depths 0 to 4, and the call that finds 5 too deep
 
 
 def compile_all(build, out):
@@ -94,6 +102,16 @@ def graph(out):
             frame[m.group(1)] = max(frame.get(m.group(1)) or 0, int(s.group(1))) if s else frame.get(m.group(1))
         for m in re.finditer(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"', txt):
             calls.setdefault(m.group(1), set()).add(m.group(2))
+    def title(fn):
+        t = [f for f in frame if short(f) == fn]
+        if len(t) != 1:
+            sys.exit(f'stackcheck: {len(t)} functions called {fn}, for POINTERS or RECURSES')
+        return t[0]
+
+    for a, b in POINTERS:
+        calls.setdefault(title(a), set()).add(title(b))
+    for fn, n in RECURSES.items():
+        frame[title(fn)] *= n
     return frame, calls
 
 

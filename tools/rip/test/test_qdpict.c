@@ -505,6 +505,8 @@ static void damage(void)
             if (which & 1) S.b[140 + at % (S.n - 140)] = (uint8_t)v;
             else F.b[at % F.n] = (uint8_t)v;
         }
+        // Where its one page starts stays right in most, or none of it would be drawn.
+        if (k % 4) memcpy(S.b + S.n - 4, s0.b + S.n - 4, 4);
         if (k % 5 == 0) S.n = rnd() % S.n;
         if (k % 7 == 0) F.n = rnd() % F.n;
         static qdp_recv_t r;
@@ -515,8 +517,33 @@ static void damage(void)
         for (uint32_t y = 200; y < 1400; y += 48) qdp_row(q, 0, y);
         qdp_free(q);
     }
-    CHECK(opened > 100);
+    CHECK(opened > 250);
     CHECK(!qdp_open(NULL, 0, NULL, 0, NULL));
+}
+
+// A file whose pages can't all be found is not opened, or the lost ones would print blank.
+static void lost_pages(void)
+{
+    spool_begin(&S, 3, 0);
+    size_t at[3];
+    for (int i = 0; i < 3; i++) page_end(&S, at[i] = page_begin(&S));
+    spool_end(&S);
+    int err = QDP_OK;
+    qdp_t *q = qdp_open(S.b, S.n, NULL, 0, &err);
+    CHECK(q);
+    qdp_free(q);
+    const size_t n = S.n;
+    for (size_t cut = 1; cut < n - at[0]; cut += 7) {
+        CHECK(!qdp_open(S.b, n - cut, NULL, 0, &err));
+        CHECK_EQ_INT(err, QDP_E_FILE);
+    }
+    at32(&S, at[2] - 4, 7);                             // page 2's start, before the first page
+    CHECK(!qdp_open(S.b, n, NULL, 0, &err));
+    CHECK_EQ_INT(err, QDP_E_FILE);
+    at32(&S, at[2] - 4, (uint32_t)at[1]);
+    at32(&S, 8, 4);                                     // one more than there are
+    CHECK(!qdp_open(S.b, n, NULL, 0, &err));
+    CHECK_EQ_INT(err, QDP_E_FILE);
 }
 
 // Drawn in memory of the caller's, or partly, a page is the same, and nothing past it is touched.
@@ -553,6 +580,7 @@ int main(void)
     sideways();
     letters();
     as_urf();
+    lost_pages();
     repeats(0);
     repeats(1);
     damage();

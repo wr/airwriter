@@ -74,14 +74,19 @@ static void t_log(void *ctx, const char *line)
     if (o->log) o->log(o->ctx, line);
 }
 
-static int t_begin(void *ctx, uint8_t id)
+static int t_begin(void *ctx, uint8_t id, const lt_route_t *from)
 {
     const at_lws_owner_t *o = ctx;
     if (!s_inited || s_active) return 1;
-    if (!s_recv) s_recv = heap_caps_calloc(1, sizeof *s_recv, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!s_recv || s_port.claim(s_port.ctx, o->link, id)) return 1;
-    if (o->asks) o->asks(o->ctx);
+    if (s_port.claim(s_port.ctx, o->link, id)) return 1;
     // The job lock is ours from here, so no other link is past this line.
+    if (!s_active && !s_recv)
+        s_recv = heap_caps_calloc(1, sizeof *s_recv, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (s_active || !s_recv) {              // the last job's task is at its last lines, or no memory
+        s_port.unclaim(s_port.ctx);
+        return 1;
+    }
+    if (o->asks) o->asks(o->ctx, from);
     size_t cap = 0;
     uint8_t *buf = s_port.room(s_port.ctx, &cap);
     qdp_recv_init(s_recv, buf, buf ? cap : 0);

@@ -151,7 +151,7 @@ static int job_try(lw_share_t *s, int c)
 {
     lws_conn_t *k = &s->conn[c];
     if (s->job >= 0 || !s->names[k->name].id || !s->ops.job_begin ||
-        s->ops.job_begin(s->ops.ctx, s->names[k->name].id)) return 0;
+        s->ops.job_begin(s->ops.ctx, s->names[k->name].id, adsp_peer(&s->adsp, c))) return 0;
     s->job = (int8_t)c;
     s->heard = s->now;
     s->job_id = s->names[k->name].id;

@@ -47,8 +47,9 @@ typedef struct {
     void  *ctx;
     void (*send)(void *ctx, const lt_route_t *to, uint8_t src_sock, const uint8_t *p, size_t n);
     void (*log)(void *ctx, const char *line);
-    // Take the printer of record id: 0 taken, nonzero busy. Must not wait.
-    int  (*job_begin)(void *ctx, uint8_t id);
+    // Take the printer of record id for the Mac at `from`, which may have asked a while ago: 0
+    // taken, nonzero busy. Must not wait.
+    int  (*job_begin)(void *ctx, uint8_t id, const lt_route_t *from);
     // A file of the job: 0 its pages, 1 its fonts; then its bytes in order; then 0 when it is
     // kept whole, nonzero when there was no room for it.
     void (*job_file)(void *ctx, int which, uint32_t len);

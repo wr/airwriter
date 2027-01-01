@@ -87,9 +87,9 @@ static void t_send(void *ctx, const lt_route_t *to, uint8_t src_sock, const uint
     lt_node_send_ddp(&s_link.node, to, src_sock, DDP_ADSP, p, n);
 }
 
-static int t_begin(void *ctx, uint8_t id)
+static int t_begin(void *ctx, uint8_t id, const lt_route_t *from)
 {
-    (void)ctx;
+    (void)ctx; (void)from;
     if (now_ms() < s_busy_until) { fprintf(stderr, "busy id=%u\n", id); return 1; }
     s_job++;
     s_in = 0;

@@ -418,6 +418,8 @@ size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);
 // That of whoever sent the frame lt_node_rx is handling: the Mac a job op is about.
 const uint8_t *lt_node_rx_name(const lt_node_t *n);
+// The same, of whoever that route answers, whatever came since.
+const uint8_t *lt_node_route_name(const lt_node_t *n, const lt_route_t *r);
 
 // W-1082, the laser printers design's "AppleTalk roles": a link runs when
 // the ImageWriter or a LaserWriter needs it, and answers as the ImageWriter

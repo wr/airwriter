@@ -44,10 +44,12 @@ static void b_send(void *c, const lt_route_t *to, uint8_t s, const uint8_t *p, s
     put(1, to->addr.sock, p, n);
 }
 static void b_log(void *c, const char *l) { (void)c; snprintf(last_log, sizeof last_log, "%s", l); }
-static int  b_begin(void *c, uint8_t id)
+static lt_route_t begun_for;
+static int  b_begin(void *c, uint8_t id, const lt_route_t *from)
 {
     (void)c;
     if (busy) return 1;
+    begun_for = *from;
     begun++;
     begun_id = id;
     memset(file_got, 0, sizeof file_got);
@@ -331,6 +333,8 @@ static void test_waits(void)
     CHECK(answered(20));
     CHECK_EQ_INT(result(), 0);
     CHECK_EQ_INT(begun, 1);
+    // For the Mac that waited, not whoever was heard last.
+    CHECK(begun_for.addr.node == MAC.addr.node && begun_for.via == MAC.via);
     job_id = g32(ans + 12);
     CHECK_EQ_INT(send_file(c, 0, 50), 0);
     CHECK_EQ_INT(end_job(c), 0);

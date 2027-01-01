@@ -349,12 +349,19 @@ static void swa_put(lt_side_t *sd, int fresh)
     swa_offer(sd->swa, o ? o->swa : NULL, o ? o->n_swa : 0, now_ms());
 }
 
+// The Mac whose job it is, which may have waited while others were heard.
+static void lws_asks(void *ctx, const lt_route_t *from)
+{
+    lt_side_t *sd = ctx;
+    at_mac_note((int)sd->owner.link, lt_node_route_name(&sd->mem->node, from));
+}
+
 // And its shared LaserWriters (W-1301), as swa_put.
 static void lws_put(lt_side_t *sd, int fresh)
 {
     const lt_offers_t *o = sd->offers;
     if (!sd->lws && o && o->n_lws) {
-        sd->lws_owner = (at_lws_owner_t){ at_link_of_sock(sd->sock), sd, swa_send, op_log, lws_halt, op_asks };
+        sd->lws_owner = (at_lws_owner_t){ at_link_of_sock(sd->sock), sd, swa_send, op_log, lws_halt, lws_asks };
         sd->lws = at_lws_make(&sd->lws_owner, esp_random());
         fresh = 1;
     }

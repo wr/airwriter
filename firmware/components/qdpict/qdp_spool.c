@@ -148,6 +148,10 @@ qdp_t *qdp_open_in(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t 
     q->draw.edge = take(q, QDP_EDGES * sizeof(qdp_edge_t), 0);
     if (!q->play || !q->band || !q->line || !q->draw.qx || !q->draw.edge) goto fail;
     q->info.rows = q->rows;
+    if (!page_pict(q, 0).p) {           // the way to the first page is by every other
+        e = QDP_E_FILE;
+        goto fail;
+    }
     q->info.room = q->room ? off + q->room_used : 0;
     q->draw.clip = &q->rgn[0];
     q->draw.mask = &q->rgn[1];
