@@ -118,9 +118,16 @@ void job_pipe_out(const uint8_t *buf, size_t n);
 esp_err_t job_pipe_data(const uint8_t *buf, size_t n);
 
 // The pool's second half (512 KB) for the job in the pipeline, when its target asked to keep a
-// page there (job_pipe_target_t.keep, W-1102): from its colour_ok until its done. NULL with
+// page there (job_pipe_target_t.keep, W-1102): from its colour_ok until its done. For a job
+// with a document of its own (`read`), all the pool that document leaves. NULL with
 // *cap 0 otherwise, or on a board with no PSRAM.
 uint8_t  *job_pipe_keep(size_t *cap);
+
+// W-1301: the whole pool, for a document that has to be here before it can be read: from when
+// the caller took the job lock, with no job in the pipeline, until that job is done
+// (job_pipe_begin_to, its target's `read` and `held`) or the lock is given. NULL with a job in
+// the pipeline, or on a board with no PSRAM.
+uint8_t  *job_pipe_lend(size_t *cap);
 
 // Abandons the page in flight. Safe to call from another task -- the pipeline
 // notices at its next read and unwinds through the normal truncation path.

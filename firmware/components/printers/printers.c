@@ -897,20 +897,31 @@ void printers_offers(int at_link, int on, const char *host, lt_offers_t *o)
         x->id = sw[k];
         o->n_swa++;
     }
+    // W-1301: and its QuickDraw LaserWriters, for Apple's LaserWriter 300 driver.
+    n_sw = pr_offers_lws(s_l, cable_port_of(at_link), sw);
+    for (int k = 0; k < n_sw && o->n_lws < SWA_NAMES; k++) {
+        swa_name_t *x = &o->lws[o->n_lws];
+        if (!pr_offer_lws_as(s_l, sw[k], cable_port_of(at_link), x->obj, x->type)) continue;
+        x->id = sw[k];
+        o->n_lws++;
+    }
     unlock();
 }
 
-int printers_swa_offered(int at_link, int id)
+static int offered_by(int (*offers)(const pr_list_t *, int, uint8_t *), int at_link, int id)
 {
     if (!s_started) return 0;
-    uint8_t sw[PR_SWA_MAX];
+    uint8_t ids[PR_SWA_MAX];
     int hit = 0;
     lock();
-    int n = pr_offers_swa(s_l, cable_port_of(at_link), sw);
-    for (int k = 0; k < n; k++) hit |= sw[k] == id;
+    int n = offers(s_l, cable_port_of(at_link), ids);
+    for (int k = 0; k < n; k++) hit |= ids[k] == id;
     unlock();
     return hit;
 }
+
+int printers_swa_offered(int at_link, int id) { return offered_by(pr_offers_swa, at_link, id); }
+int printers_lws_offered(int at_link, int id) { return offered_by(pr_offers_lws, at_link, id); }
 
 int printers_rename(int id, const char *name)
 {

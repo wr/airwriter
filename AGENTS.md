@@ -83,7 +83,8 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   on board 1. A Personal LaserWriter LS is found and shared the same way, built from its own
   driver and expected to work, untested; docs say so. A LaserWriter Select 300 is found and
   shared the same way, built from its own driver (its page memory as well as the 300's path),
-  untested; docs say so. Up to 32 printers are shared at once, any mix of the port's records
+  untested; docs say so. A vintage Mac's own LaserWriter 300 driver prints to all three too
+  (Ways in). Up to 32 printers are shared at once, any mix of the port's records
   and AppleTalk printers: 32 run on board 1, 28 of them software LaserWriters.
 - **Ways in.** AirPrint (`image/urf`, Print-Job only) for phones and Macs. For vintage Macs, the
   LocalTalk port (TashTalk 2.1.3 in U7, which the ESP32 flashes over LVP) and three EtherTalk
@@ -96,6 +97,11 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   Tested on board 1: an SE/30 printed to the Color StyleWriter 2500 with Apple's Color SW 2500
   driver, on EtherTalk over Wi-Fi and on the LocalTalk cable. The Color SW 1500 driver's
   printers are host-tested only.
+  Apple's LaserWriter 300 driver prints to a shared port QuickDraw LaserWriter the same way, with
+  AirWriter as a Mac that shares it (W-1301: SPEC §3.18). That driver sends QuickDraw pictures and
+  the fonts they use, and the board draws the page, in gray. Tested on board 1: an SE/30 printed
+  text and a picture to the Personal LaserWriter 300 on EtherTalk over Wi-Fi, and text on the
+  LocalTalk cable. The LS and Select 300 are untested.
 - **Password.** A sold board's password is burned into its chip with its serial at the bench
   (`tools/bench`) and printed on its label. The setup network takes it and the settings page
   signs in with it; printing never asks. A board with none burned (rev A, a dev board) is open
@@ -108,8 +114,7 @@ reads clear or LocalTalk is heard there, and never into a printer with power.
   v0.6.0; a rev 2026.11 board never has.
 - **Not built:** Mini vMac (LToUDP), PWG raster, HP LaserJets over serial (designed), colour
   on a colour LaserWriter (it prints gray), a StyleWriter's
-  fast mode, a Select 300's PhotoGrade and its lower cassette, vintage Macs printing to a
-  QuickDraw LaserWriter.
+  fast mode, a Select 300's PhotoGrade and its lower cassette.
 
 Where things are (`firmware/components/` unless a path is given):
 
@@ -128,6 +133,7 @@ Where things are (`firmware/components/` unless a path is given):
 | The printer list, what the port asks | `printers` (`port_policy.c`) | SPEC §3.15, port-printers design |
 | StyleWriters | `stylewriter` | SPEC §3.16, StyleWriters design |
 | QuickDraw LaserWriters | `qdlaser` | SPEC §3.18, QuickDraw LaserWriters design |
+| A Mac's LaserWriter 300 driver: the sharing Mac's side, and drawing its pictures and fonts | `localtalk` (`lw_share.c`, `at_share.c`), `qdpict`; main's `lws_*` | SPEC §3.18, QuickDraw LaserWriters design |
 | The log | `logbook` | SPEC §3.17, log design |
 | Status panel | `led_grid`; `tools/lights` renders every effect | status-language design |
 | The chip's temperature (`/api/status` `temp`, `temp_max`) | `chip_temp` | SPEC §3.19 |
@@ -319,6 +325,14 @@ http://192.168.4.1/.
   [--printer plwls|sel300]` the test page, and `qdfake.py decode F [--engine 0d|31] [--plain]`
   draws either. Apple's drivers live in `~/.config/airwriter/lw300-driver/`, `plw-ls-driver/`
   and `sel300-driver/`, never committed.
+- **A Mac's LaserWriter 300 jobs** (W-1301): `make -C tools/rip test` holds the link's side
+  (`test_lw_share`) and the drawing, what is left out on the way in and damaged files
+  (`test_qdpict`; run it under `-fsanitize=address,undefined` after a change to `qdpict`). `make -C
+  tools/rip build/lwshost` is the board's side on the host, for a Mac in Basilisk II to print to over
+  its UDP tunnel, and `build/qdpview SPOOL FONTS OUT` draws a job's two files as the board does.
+  `tools/qdpict/mkpict.py` makes a picture with one of each thing a job draws. Jobs captured from
+  Apple's driver hold Apple's fonts: they live in `~/.config/airwriter/lw300-sharing-captures/`,
+  never committed.
 - **Firmware:** both boards' builds clean, then `python3 tools/stackcheck/stackcheck.py` and
   `python3 tools/stackcheck/stackcheck.py firmware/build-2026.11` (needs the toolchain
   `export.sh` puts on PATH): every task that makes ESP-IDF's deep calls keeps 1 KB of
@@ -400,13 +414,15 @@ firmware/             ESP-IDF 5.5 app (components/, above); bootloader_component
 tools/rip/            host build of the raster path + host tests for the pure-C cores; swhost
                       (swprint for owners) is the StyleWriter session on the host, qdhost the
                       Personal LaserWriter 300's and LS's, swahost the StyleWriter adapter
-                      a Mac's driver prints through
+                      a Mac's driver prints through, lwshost the shared LaserWriter 300 and
+                      qdpview its drawing
 tools/stylewriter/    swfake.py (a software StyleWriter and page decoder), mktables.py and
                       untome.py (Apple's tables and icon out of its drivers), the owners'
                       README, capture.md (the Apple-driver capture rig), and their tests
 tools/qdlaser/        qdfake.py (a software Personal LaserWriter 300 or LS and page decoder),
                       mkqdtables.py (Apple's 300 screen and curve, and the LS's icon, out of their drivers),
                       and their tests
+tools/qdpict/         mkpict.py, a QuickDraw test picture for a Mac's LaserWriter 300 jobs
 tools/ipp/            IPP host tests and gpa_server (the real encoder on localhost for ipptool)
 tools/ippcap/         stub IPP server that captures a Print-Job body (how fixtures were made)
 tools/ethertalk/      etpeer.py, a software EtherTalk Mac for the tunnel and the relay (PAP

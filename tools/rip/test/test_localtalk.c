@@ -1522,7 +1522,7 @@ static void test_pap_relayed_jobs(void)
 // node given none answers only as itself.
 static void test_register_needs_room(void)
 {
-    CHECK(sizeof(lt_node_t) <= 6168);                     // 6072 before W-1088, 6152 with W-1098 (host)
+    CHECK(sizeof(lt_node_t) <= 6176);                     // 6072 before W-1088, 6152 with W-1098 (host), a pointer more with W-1301
     lt_node_t n;
     lt_cfg_t cfg = { "ImageWriter II", "ImageWriter", 0x0000, 200, 1, NULL, NULL, NULL, 0 };
     lt_node_init(&n, &cfg, &OPS_REG, 0);

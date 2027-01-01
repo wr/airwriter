@@ -3,6 +3,7 @@
 #include "et_link.h"
 #include "pap_client.h"
 #include "sw_adapter.h"
+#include "lw_share.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -374,5 +375,6 @@ void et_link_down(et_link_t *l, uint64_t now)
     lt_node_pap_abort(&l->node, now);
     if (l->node.client) papc_link_down(l->node.client, now);   // W-1082
     if (l->node.swa) swa_reset(l->node.swa);                   // W-1193: its job too
+    if (l->node.lws) lws_reset(l->node.lws);                   // W-1301
     l->pend_len = 0;
 }

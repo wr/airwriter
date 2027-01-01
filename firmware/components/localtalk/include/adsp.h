@@ -27,8 +27,9 @@
 //   takes one sequence number. An ack for every packet that asks, and one
 //   unasked when the window opens (adsp_window).
 // - Sends with an ack asked on every packet, inside the far window, again
-//   after ADSP_RESEND_MS and at once on Retransmit Advice. It never sends an
-//   end of message.
+//   after ADSP_RESEND_MS and at once on Retransmit Advice. An end of message
+//   only where the owner says so (adsp_write_eom, W-1301): the StyleWriter's
+//   drivers count bytes, the LaserWriter 300's waits for it.
 // - Attention messages, received only: their own sequence, an ack (13 bytes)
 //   for every one whether or not it asks, a repeat acked and not delivered.
 //   They never touch the stream's acks or window.
@@ -121,6 +122,7 @@ typedef struct {
     uint32_t   tx_una;            // sequence of tx[0], the oldest byte unacknowledged
     uint32_t   tx_limit;          // the end of the far end's window
     uint16_t   tx_len, tx_sent;   // bytes kept; those of them sent
+    uint16_t   tx_eom;            // 1 + where in tx an end of message is, a byte's place; 0 none
     uint64_t   heard;             // when the far end last sent anything
     uint64_t   timer;             // the last Open Request, or the last probe
     uint64_t   tx_at;             // the last data transmission
@@ -142,6 +144,9 @@ void   adsp_rx(adsp_t *a, uint8_t local_sock, const lt_route_t *from,
                const uint8_t *p, size_t n, uint64_t now);
 int    adsp_open(adsp_t *a, uint8_t local_sock, const lt_route_t *to, uint64_t now); // c, or -1
 size_t adsp_write(adsp_t *a, int c, const uint8_t *d, size_t n, uint64_t now);       // bytes taken
+// The last n bytes of a message (or none) and its end: all of it, 1, or nothing yet, 0, with too
+// little room (n + 1) or the last message's end still unacknowledged.
+int    adsp_write_eom(adsp_t *a, int c, const uint8_t *d, size_t n, uint64_t now);
 size_t adsp_tx_free(const adsp_t *a, int c);
 int    adsp_tx_idle(const adsp_t *a, int c);            // nothing unacknowledged
 // Room changed. Said unasked when the window the far end was last told is

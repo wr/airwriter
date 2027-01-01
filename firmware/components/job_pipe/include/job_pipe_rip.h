@@ -65,6 +65,13 @@ typedef struct {
     int                   dark;
     // And whether the job asked for the continuous roll (job_pipe_begin's `continuous`).
     int                   continuous;
+    // W-1301: a document already here, or made as it is read (a vintage Mac's LaserWriter 300
+    // job, drawn from its pictures): the URF comes from this, a urf_read_fn, on the pipeline
+    // task, and job_pipe_data and job_pipe_end are not called. NULL: from the ring.
+    int                 (*read)(void *ctx, uint8_t *buf, size_t n);
+    void                 *read_ctx;
+    // What the document takes at the start of the pool (job_pipe_lend); `keep` gets the rest.
+    size_t                held;
 } job_pipe_target_t;
 
 // `base` with this job's printer in it. An ImageWriter job (t NULL) asks

@@ -23,6 +23,7 @@
 #include "lt_node.h"
 #include "lt_tashtalk.h"
 #include "at_adapter.h"
+#include "at_share.h"
 
 static const char *TAG = "lt";
 
@@ -85,6 +86,9 @@ typedef struct lt_side {
     // StyleWriter, and how the board's one job reaches it (at_adapter.h).
     sw_adapter_t  *swa;
     at_swa_owner_t swa_owner;
+    // W-1301: and a shared QuickDraw LaserWriter's, the same way (at_share.h).
+    lw_share_t    *lws;
+    at_lws_owner_t lws_owner;
     // W-1049: the node's counters as last seen, to tell the panel what changed.
     // The LocalTalk task alone touches these.
     void      (*on_event)(int sock, lt_event_t ev);
@@ -317,6 +321,15 @@ static void swa_halt(void *ctx)
     xSemaphoreGive(s_lock);
 }
 
+// The same for a shared LaserWriter's job.
+static void lws_halt(void *ctx)
+{
+    lt_side_t *sd = ctx;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (sd->lws) lws_stop(sd->lws, now_ms());
+    xSemaphoreGive(s_lock);
+}
+
 // The side's adapter on its node, answering for the StyleWriters its cable is offered. `fresh`:
 // the node was made anew (lt_node_init forgot the adapter), so a job on the old one ends.
 // Under s_lock, the side started.
@@ -334,6 +347,30 @@ static void swa_put(lt_side_t *sd, int fresh)
         lt_node_attach_swa(&sd->mem->node, sd->swa);
     }
     swa_offer(sd->swa, o ? o->swa : NULL, o ? o->n_swa : 0, now_ms());
+}
+
+// The Mac whose job it is, which may have waited while others were heard.
+static void lws_asks(void *ctx, const lt_route_t *from)
+{
+    lt_side_t *sd = ctx;
+    at_mac_note((int)sd->owner.link, lt_node_route_name(&sd->mem->node, from));
+}
+
+// And its shared LaserWriters (W-1301), as swa_put.
+static void lws_put(lt_side_t *sd, int fresh)
+{
+    const lt_offers_t *o = sd->offers;
+    if (!sd->lws && o && o->n_lws) {
+        sd->lws_owner = (at_lws_owner_t){ at_link_of_sock(sd->sock), sd, swa_send, op_log, lws_halt, lws_asks };
+        sd->lws = at_lws_make(&sd->lws_owner, esp_random());
+        fresh = 1;
+    }
+    if (!sd->lws) return;
+    if (fresh) {
+        lws_reset(sd->lws);
+        lt_node_attach_lws(&sd->mem->node, sd->lws);
+    }
+    lws_offer(sd->lws, o ? o->lws : NULL, o ? o->n_lws : 0, now_ms());
 }
 
 static void on_frame(void *ctx, tt_event_t ev, const uint8_t *f, size_t n)
@@ -545,6 +582,7 @@ static esp_err_t start_now(lt_side_t *sd, const localtalk_cfg_t *cfg)
     offers_put(sd);
     lt_node_attach(&sd->mem->node, sd->client);
     swa_put(sd, 1);
+    lws_put(sd, 1);
     if (sd->hold) {                                // W-1179: listening from the start
         sd->quiet = 1;
         sd->want_on = 1;
@@ -610,6 +648,7 @@ static void quiet_now(lt_side_t *sd, int quiet, const char *line)
         if (node->pap.open) lt_node_pap_abort(node, now);
         if (sd->client) papc_link_down(sd->client, now);
         if (sd->swa) swa_reset(sd->swa);         // W-1193: a Mac's StyleWriter job ends with the node
+        if (sd->lws) lws_reset(sd->lws);
         op_claim(sd, 0);                         // TashTalk answers for no node now
         sd->quiet = 1;
     } else {
@@ -622,6 +661,7 @@ static void quiet_now(lt_side_t *sd, int quiet, const char *line)
         offers_put(sd);
         lt_node_attach(node, sd->client);
         swa_put(sd, 1);
+        lws_put(sd, 1);
         sd->quiet = 0;
     }
     if (line) op_log(sd, line);
@@ -705,6 +745,7 @@ void localtalk_set_offers(int sock, const lt_offers_t *o)
     if (sd->started) {
         offers_put(sd);
         swa_put(sd, 0);
+        lws_put(sd, 0);
     }
     if (s_lock) xSemaphoreGive(s_lock);
 }

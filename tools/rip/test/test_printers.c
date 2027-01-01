@@ -4184,6 +4184,45 @@ static void test_swa_two_stylewriters(void)
     CHECK_EQ_MEM(obj[1], P("123456789012345678901234567890 2"), 33);
 }
 
+// W-1301: the port's QuickDraw LaserWriters, for Apple's LaserWriter 300 driver: every model
+// under that driver's one type, on the terms a StyleWriter is offered on, and in its own list.
+static void test_lws_offers(void)
+{
+    static const struct { uint8_t engine; pr_model_t m; } M[] = {
+        { 0x29, PR_MODEL_PLW300 }, { 0x0D, PR_MODEL_PLWLS }, { 0x31, PR_MODEL_SEL300 },
+    };
+    uint8_t ids[PR_SWA_MAX], obj[33], type[33];
+    pr_live_t live[PR_MAX];
+    memset(live, 0, sizeof live);
+    static char js[4096];
+    for (size_t i = 0; i < sizeof M / sizeof M[0]; i++) {
+        fresh();
+        int qd = seen_qd(M[i].engine);
+        CHECK(qd > 0);
+        CHECK_EQ_INT(pr_offers_lws(&L, 0, ids), 1);
+        CHECK_EQ_INT(ids[0], qd);
+        CHECK_EQ_INT(pr_offers_swa(&L, 0, ids), 0);
+        CHECK_EQ_INT(pr_offer_swa_as(&L, qd, 0, obj, type), 0);
+        CHECK_EQ_INT(pr_offer_lws_as(&L, qd, 0, obj, type), 1);
+        CHECK_EQ_MEM(type, P("LWSelect300"), 12);
+        CHECK_EQ_MEM(obj, P(pr_model_name(M[i].m)), 1 + strlen(pr_model_name(M[i].m)));
+        CHECK(pr_json(&L, live, js, sizeof js) > 0);
+        char want[64];
+        snprintf(want, sizeof want, "\"chooser\":[\"%s\"]", pr_model_name(M[i].m));
+        CHECK(strstr(js, want) != NULL);
+        // Not on the cable its own socket is, nor unshared, nor with another printer in its place.
+        CHECK_EQ_INT(pr_offers_lws(&L, 1, ids), 0);
+        pr_set_shared(&L, qd, 0);
+        CHECK_EQ_INT(pr_offers_lws(&L, 0, ids), 0);
+        pr_set_shared(&L, qd, 1);
+        CHECK_EQ_INT(pr_offers_lws(&L, 0, ids), 1);
+        CHECK(seen_sw(PR_MODEL_SWC2500) > 0);
+        CHECK_EQ_INT(pr_offers_lws(&L, 0, ids), 0);
+        CHECK_EQ_INT(pr_offers_swa(&L, 0, ids), 1);
+        CHECK_EQ_INT(pr_offer_lws_as(&L, qd, 0, obj, type), 0);
+    }
+}
+
 int main(void)
 {
     test_icons();
@@ -4283,6 +4322,7 @@ int main(void)
     test_one_socket_reads_no_port_byte();
     test_swa_offers_by_model_and_type();
     test_swa_not_offered();
+    test_lws_offers();
     test_swa_two_stylewriters();
     TEST_END;
 }
