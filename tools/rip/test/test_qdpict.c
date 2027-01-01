@@ -540,7 +540,14 @@ static void lost_pages(void)
     at32(&S, at[2] - 4, 7);                             // page 2's start, before the first page
     CHECK(!qdp_open(S.b, n, NULL, 0, &err));
     CHECK_EQ_INT(err, QDP_E_FILE);
-    at32(&S, at[2] - 4, (uint32_t)at[1]);
+    for (int i = 0; i < 3; i++) {                       // in the file, but not where a page is
+        const size_t from = i < 2 ? at[i + 1] - 4 : n - 4;
+        at32(&S, at[2] - 4, (uint32_t)at[1]);
+        at32(&S, from, (uint32_t)at[i] + 2);
+        CHECK(!qdp_open(S.b, n, NULL, 0, &err));
+        CHECK_EQ_INT(err, QDP_E_FILE);
+        at32(&S, from, (uint32_t)at[i]);
+    }
     at32(&S, 8, 4);                                     // one more than there are
     CHECK(!qdp_open(S.b, n, NULL, 0, &err));
     CHECK_EQ_INT(err, QDP_E_FILE);

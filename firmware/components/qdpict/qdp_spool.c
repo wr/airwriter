@@ -44,6 +44,20 @@ static qdp_buf_t page_pict(const qdp_t *q, int n)
     return qbsub(q->spool, at + 4, end - at - 4);
 }
 
+// Every page is there: the chain of starts runs back to the first page's place, and a version 2
+// picture (its size word, its frame, then 0011 02FF) is at each.
+static int pages_there(const qdp_t *q)
+{
+    size_t end = q->spool.n - 4;
+    for (int i = q->info.pages - 1; i >= 0; i--) {
+        const size_t at = qb32(q->spool, end);
+        if (at < FIRST_PAGE || at + 4 >= end || qb32(q->spool, at + 14) != 0x001102FF) return 0;
+        if (!i) return at == FIRST_PAGE;
+        end = at - 4;
+    }
+    return 0;
+}
+
 // A sheet's dots by its size in points, near enough: the ones a page's URF can say.
 static void sheet_dots(float w, float h, uint32_t *dw, uint32_t *dh)
 {
@@ -148,7 +162,7 @@ qdp_t *qdp_open_in(const uint8_t *spool, size_t n, const uint8_t *fonts, size_t 
     q->draw.edge = take(q, QDP_EDGES * sizeof(qdp_edge_t), 0);
     if (!q->play || !q->band || !q->line || !q->draw.qx || !q->draw.edge) goto fail;
     q->info.rows = q->rows;
-    if (!page_pict(q, 0).p) {           // the way to the first page is by every other
+    if (!pages_there(q)) {              // or the lost ones would print blank
         e = QDP_E_FILE;
         goto fail;
     }

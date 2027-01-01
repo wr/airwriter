@@ -112,6 +112,7 @@ def graph(out):
         calls.setdefault(title(a), set()).add(title(b))
     for fn, n in RECURSES.items():
         frame[title(fn)] *= n
+        calls.get(title(fn), set()).discard(title(fn))      # its own call is counted in that
     return frame, calls
 
 
