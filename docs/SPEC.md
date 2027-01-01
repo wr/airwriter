@@ -2483,6 +2483,8 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
     with 1.3 MB of fonts (702 KB kept); over the LocalTalk cable, 2027-01-01: a text page, 1.01 MB in 73 s,
     about 13.9 KB/s, as fast as Wi-Fi. Each drawn and printed in 26 to 34 s, 0 bad bits. An
     emulated Mac OS 8.1 over the UDP tunnel: a two-page job, and a cancel from the page.
+    And a detailed 900 x 800 picture (784 KB kept) that had no room for its Apple-screen page:
+    drawn twice, 30 s each, out 78 s after the last byte, approved on paper by Wells.
     Not tried: an LS or a Select 300, System 6 or 7.0, rev 2026.11, more than two pages on the
     board, EPS, paper running out and a phone printing during a Mac's job.
 - **Bench (rev A, board 1, with Wells's Personal LaserWriter 300, 2026-11-12 and 13).** Found
