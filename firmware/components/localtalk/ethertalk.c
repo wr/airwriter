@@ -31,6 +31,7 @@
 #include "et_transport.h"
 #include "et_radio_hook.h"
 #include "at_adapter.h"
+#include "at_share.h"
 
 static const char *TAG = "et";
 
@@ -64,6 +65,9 @@ typedef struct {
     // StyleWriter, and how the board's one job reaches it (at_adapter.h).
     sw_adapter_t  *swa;
     at_swa_owner_t swa_owner;
+    // W-1301: and a shared QuickDraw LaserWriter's, the same way (at_share.h).
+    lw_share_t    *lws;
+    at_lws_owner_t lws_owner;
 } et_side_t;
 
 // W-1094: the three links and the buffers each context keeps between calls,
@@ -265,6 +269,15 @@ static void swa_halt(void *ctx)
     xSemaphoreGive(s_lock);
 }
 
+// The same for a shared LaserWriter's job.
+static void lws_halt(void *ctx)
+{
+    et_side_t *s = ctx;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s->lws) lws_stop(s->lws, now_ms());
+    xSemaphoreGive(s_lock);
+}
+
 // The link's adapter on its node, answering for the StyleWriters the link is offered. `fresh`:
 // the link was made anew (et_link_init forgot the adapter). Under s_lock, or before the task
 // starts.
@@ -282,6 +295,30 @@ static void swa_put(et_side_t *s, int fresh)
         lt_node_attach_swa(&s->link.node, s->swa);
     }
     swa_offer(s->swa, o ? o->swa : NULL, o ? o->n_swa : 0, now_ms());
+}
+
+// The Mac whose job it is, which may have waited while others were heard.
+static void lws_asks(void *ctx, const lt_route_t *from)
+{
+    et_side_t *s = ctx;
+    at_mac_note((int)s->owner.link, lt_node_route_name(&s->link.node, from));
+}
+
+// And its shared LaserWriters (W-1301), as swa_put.
+static void lws_put(et_side_t *s, int fresh)
+{
+    const lt_offers_t *o = s->offers;
+    if (!s->lws && o && o->n_lws) {
+        s->lws_owner = (at_lws_owner_t){ s->owner.link, s, swa_send, op_log, lws_halt, lws_asks };
+        s->lws = at_lws_make(&s->lws_owner, esp_random());
+        fresh = 1;
+    }
+    if (!s->lws) return;
+    if (fresh) {
+        lws_reset(s->lws);
+        lt_node_attach_lws(&s->link.node, s->lws);
+    }
+    lws_offer(s->lws, o ? o->lws : NULL, o ? o->n_lws : 0, now_ms());
 }
 
 // et_send_patiently's: a burst Wi-Fi has not sent yet leaves no buffer.
@@ -389,6 +426,7 @@ static void side_init(et_side_t *s, const uint8_t mac[ETH_ALEN])
     if (s->offers)
         lt_node_offer(&s->link.node, s->offers->own, s->offers->rel, s->offers->n_rel, s->offers->marker);
     swa_put(s, 1);
+    lws_put(s, 1);
 }
 
 // ------------------------------------------------------------- the tunnel
@@ -724,7 +762,8 @@ static void zone_timeout(uint64_t now)
     if (s_zone_on && minutes) {
         uint64_t ms = s_zone_ran * 60000ull + (now > s_zone_since ? now - s_zone_since : 0);
         ran = (uint16_t)(ms / 60000);
-        int printing = s_zone.link.node.pap.open || (s_zone.swa && swa_job(s_zone.swa));
+        int printing = s_zone.link.node.pap.open || (s_zone.swa && swa_job(s_zone.swa)) ||
+                       (s_zone.lws && lws_job(s_zone.lws));
         if (et_zone_timed_out(ms, minutes, printing)) {
             s_zone_on = 0;
             s_want_zone = 1;
@@ -919,6 +958,7 @@ void ethertalk_set_offers(int link, const lt_offers_t *o)
     if (s_running) {
         lt_node_offer(&s->link.node, o->own, o->rel, o->n_rel, o->marker);
         swa_put(s, 0);
+        lws_put(s, 0);
     }
     if (s_lock) xSemaphoreGive(s_lock);
 }

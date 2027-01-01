@@ -49,6 +49,10 @@ typedef struct lt_reg { uint8_t obj[NBP_NAME_MAX + 1], type[NBP_NAME_MAX + 1], s
 #define SWA_NAMES    2
 #define SWA_SOCK(i)  (0x89 + (i))
 typedef struct { uint8_t obj[NBP_NAME_MAX + 1], type[NBP_NAME_MAX + 1], id; } swa_name_t;
+// W-1301: a port's QuickDraw LaserWriters, as Apple's LaserWriter 300 driver finds them shared
+// (lw_share.h), up to SWA_NAMES too, each on a socket of its own (0x8C, 0x8D). Their NBP
+// enumerators follow the StyleWriters'.
+#define LWS_SOCK(i)  (0x8C + (i))
 #define LT_FLOW       8         // our flow quantum: 512-byte packets per SendData
 #define LT_READ_MAX   (LT_FLOW * PAP_QUANTUM)   // the most one SendData can bring
 
@@ -369,6 +373,7 @@ typedef struct {
     uint8_t    lkup_id;        // the last lt_node_lookup's NBP id
     struct pap_client *client; // the PAP client riding this node, or NULL
     struct sw_adapter *swa;    // W-1193: the StyleWriter adapter riding it, or NULL
+    struct lw_share   *lws;    // W-1301: the shared LaserWriters riding it, or NULL
     // W-1088: more names on this node, each with its own listening socket:
     // printers offered to Macs here, and the AirWriter marker. reg[0] is
     // unused (the node's own is obj:type above). The link's room (cfg.regs),
@@ -413,6 +418,8 @@ size_t lt_node_printers(const lt_node_t *n, uint64_t now, uint8_t *nodes, size_t
 const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node);
 // That of whoever sent the frame lt_node_rx is handling: the Mac a job op is about.
 const uint8_t *lt_node_rx_name(const lt_node_t *n);
+// The same, of whoever that route answers, whatever came since.
+const uint8_t *lt_node_route_name(const lt_node_t *n, const lt_route_t *r);
 
 // W-1082, the laser printers design's "AppleTalk roles": a link runs when
 // the ImageWriter or a LaserWriter needs it, and answers as the ImageWriter
@@ -447,6 +454,9 @@ typedef struct {
     // each a socket by its id, not by its place here (swa_offer).
     swa_name_t swa[SWA_NAMES];
     int        n_swa;
+    // W-1301: and the port's QuickDraw LaserWriters, for lws_offer, the same way.
+    swa_name_t lws[SWA_NAMES];
+    int        n_lws;
 } lt_offers_t;
 // Which registration the open connection is on (0 the node's own).
 int      lt_node_pap_reg(const lt_node_t *n);
@@ -472,3 +482,6 @@ void     lt_node_attach(lt_node_t *n, struct pap_client *c);
 // attaches again after every init, and resets the adapter (swa_reset) then. An ELAP node
 // whose address changes or goes resets it itself, as it ends a PAP job.
 void     lt_node_attach_swa(lt_node_t *n, struct sw_adapter *a);
+// W-1301: the shared LaserWriters riding this node (lw_share.h), on the same terms: lws_lookup,
+// lws_rx at an LWS_SOCK, lws_tick and lws_reset.
+void     lt_node_attach_lws(lt_node_t *n, struct lw_share *s);

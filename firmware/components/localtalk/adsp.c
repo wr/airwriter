@@ -196,19 +196,32 @@ static void send_attn_ack(adsp_t *a, int i)
 
 // ------------------------------------------------------------- our bytes
 
+// One packet of what is kept, from `off` and at most `most` sequence numbers of it: sends it, and
+// returns how many it took. An end of message has a number of its own and no byte.
+static size_t send_piece(adsp_t *a, int i, size_t off, size_t most)
+{
+    const adsp_conn_t *c = &a->c[i];
+    size_t n = most < ADSP_MAX_DATA ? most : ADSP_MAX_DATA;
+    int eom = 0;
+    if (c->tx_eom && c->tx_eom - 1u >= off && c->tx_eom - 1u - off <= n) {
+        n = c->tx_eom - 1u - off;
+        eom = n < most;
+    }
+    send_stream(a, i, (uint8_t)(ADSP_ACK_REQ | (eom ? ADSP_EOM : 0)), c->tx_una + (uint32_t)off,
+                c->tx + off, n);
+    return n + (size_t)eom;
+}
+
 // Send what is kept and not yet sent, as far as the far window allows.
 static void pump(adsp_t *a, int i, uint64_t now)
 {
     adsp_conn_t *c = &a->c[i];
     while (c->state == ST_OPEN && c->tx_sent < c->tx_len) {
-        uint32_t at = c->tx_una + c->tx_sent;
-        int32_t  allowed = (int32_t)(c->tx_limit - at);
-        size_t   n = (size_t)(c->tx_len - c->tx_sent);
+        int32_t allowed = (int32_t)(c->tx_limit - (c->tx_una + c->tx_sent));
+        size_t  n = (size_t)(c->tx_len - c->tx_sent);
         if (allowed <= 0) break;
-        if (n > ADSP_MAX_DATA) n = ADSP_MAX_DATA;
         if (n > (size_t)allowed) n = (size_t)allowed;
-        send_stream(a, i, ADSP_ACK_REQ, at, c->tx + c->tx_sent, n);
-        c->tx_sent = (uint16_t)(c->tx_sent + n);
+        c->tx_sent = (uint16_t)(c->tx_sent + send_piece(a, i, c->tx_sent, n));
         c->tx_at = now;
     }
 }
@@ -217,12 +230,7 @@ static void pump(adsp_t *a, int i, uint64_t now)
 static void resend(adsp_t *a, int i, uint64_t now)
 {
     adsp_conn_t *c = &a->c[i];
-    for (size_t at = 0; at < c->tx_sent; ) {
-        size_t n = c->tx_sent - at;
-        if (n > ADSP_MAX_DATA) n = ADSP_MAX_DATA;
-        send_stream(a, i, ADSP_ACK_REQ, c->tx_una + (uint32_t)at, c->tx + at, n);
-        at += n;
-    }
+    for (size_t at = 0; at < c->tx_sent; ) at += send_piece(a, i, at, c->tx_sent - at);
     c->tx_at = now;
 }
 
@@ -238,6 +246,7 @@ static void apply_ack(adsp_conn_t *c, const adsp_hdr_t *h)
         c->tx_len = (uint16_t)(c->tx_len - k);
         c->tx_sent = (uint16_t)(c->tx_sent - k);
         c->tx_una += k;
+        c->tx_eom = (uint16_t)(c->tx_eom > k ? c->tx_eom - k : 0);
         c->resends = 0;
         c->fresh = 0;
     }
@@ -457,6 +466,19 @@ size_t adsp_write(adsp_t *a, int i, const uint8_t *d, size_t n, uint64_t now)
     c->tx_len = (uint16_t)(c->tx_len + n);
     pump(a, i, now);
     return n;
+}
+
+int adsp_write_eom(adsp_t *a, int i, const uint8_t *d, size_t n, uint64_t now)
+{
+    if (i < 0 || i >= ADSP_CONNS) return 0;
+    adsp_conn_t *c = &a->c[i];
+    if (c->state != ST_OPEN || c->tx_eom || n + 1 > (size_t)(ADSP_TX_CAP - c->tx_len)) return 0;
+    if (n) memcpy(c->tx + c->tx_len, d, n);
+    c->tx_len = (uint16_t)(c->tx_len + n);
+    c->tx[c->tx_len++] = 0;                             // its number's place
+    c->tx_eom = c->tx_len;
+    pump(a, i, now);
+    return 1;
 }
 
 size_t adsp_tx_free(const adsp_t *a, int i)

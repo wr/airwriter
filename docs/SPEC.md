@@ -2091,12 +2091,13 @@ job with the screen open, or the ImageWriter checker on this build.
 
 ---
 
-### 3.18 QuickDraw LaserWriters (W-1102, W-1144, W-1145, W-1146)
+### 3.18 QuickDraw LaserWriters (W-1102, W-1144, W-1145, W-1146, W-1301)
 
 `W-1102 QuickDraw LaserWriters on the printer port (Personal LaserWriter LS/300, Select 300)`;
 `W-1144 Personal LaserWriter 300: load the next page while one prints, so multi-page jobs finish sooner`;
 `W-1145 Personal LaserWriter LS on the printer port`;
-`W-1146 LaserWriter Select 300 on the printer port`.
+`W-1146 LaserWriter Select 300 on the printer port`;
+`W-1301 Vintage Macs print to a LaserWriter 300 on the printer port, with Apple's own driver`.
 Design: `docs/superpowers/specs/2026-11-12-quickdraw-laserwriters-design.md`, which holds the
 command table and the measurements this section stands on. `components/qdlaser`: `qd_model`,
 `qd_wire`, `qd_status`, `qd_page`, `qd_session` and `qd_testpage` are pure and host-tested in
@@ -2424,6 +2425,47 @@ from its own driver, but neither has been tried (W-1145 and W-1146, below).**
   - `qdfake.py --engine 31` is a Select on page memory (`--plain`: on the 300's path), with
     addressable memory, the probe, the addresses and the PGRD table, and logs anything
     AirWriter never sends a Select; `qdcheck` and `qdinterop` print to it on both paths.
+- **A vintage Mac, through Apple's own driver (W-1301).** To a Mac with Apple's LaserWriter 300
+  driver, each link's node is also a Mac that shares a LaserWriter 300 plugged into it. Each
+  shared QuickDraw LaserWriter on a port is `<name>:LWSelect300@*`, under the rules a StyleWriter
+  is offered by (3.13), at most two. The driver sends what the page is made of and not its dots,
+  since these printers have no PostScript and the sharing Mac would do the drawing; so the board
+  draws it. Worked out from the driver's traffic; nothing of Apple's is in it.
+  - **The link** (`lw_share.c`, pure C, on the ADSP engine; `at_share.c` is the board's side). A
+    connection for each question. A request is ten bytes (command, a byte, a long the answer
+    repeats, a long of what follows) and its body; the answer is the command + 1 and ends with an
+    ADSP end of message, which the driver waits for. `00` hello, `02` goodbye, `06` Gestalt (`qd  `
+    gets `0230`, Color QuickDraw, or the driver offers no grays), `08` which of the Mac's fonts are
+    here (-1 for each, so the driver sends those the job uses), `12` a free resource ID for one,
+    `10` a resource of the driver's own (-192, not found), `0A` starts a job, `0E` is one of its
+    two files, `0C` ends it. Busy, `0A` is answered once the printer is free, asked for twice a
+    second: a busy result makes the driver give up. 120 s with nothing from the Mac ends the job.
+  - **What is kept** (`qdp_recv.c`). The pages (a spool file of version 2 pictures) and the fonts
+    (a resource file) go into the job pool as they arrive, 1 MB on rev A and 6.5 MB on rev
+    2026.11. The driver sends a font again for every page that uses it, so a repeat is dropped. An
+    outline font is cut to the tables it is drawn from, less its instructions (`qdp_slim.c`), and a
+    16 or 32-bit image is made gray a row at a time (`qdp_gray.c`); each page draws dot for dot the
+    same. The log has the bytes of each, and the size, depth and packing of the first six images.
+  - **Drawing** (`components/qdpict`, pure C). A band of 48 rows at a time, the whole picture played
+    for each, into the URF a phone would have sent (8-bit gray, 300 dpi), so the rip, its screens
+    and the page after it are AirPrint's. Text is the Mac's own outlines at the printer's dots, or
+    its bitmaps enlarged; Geneva comes as its 9 and 12 point bitmaps only, even from a Mac with a
+    TrueType one, so it prints in blocks at large sizes. Copies, page ranges, landscape, Scale and
+    the manual feed slot are taken. QuickTime-compressed images are left blank and counted in the log.
+    A file whose pages can't all be found prints nothing.
+    The drawing takes about 200 KB of the pool behind the Mac's files, before the copy of the
+    printer's pages (W-1144) is made.
+  - **Too big.** A job the pool can't hold prints nothing. The Mac is told -108 when it has sent the
+    file, and says there is not enough memory to print; the job is "The job didn’t fit in AirWriter’s
+    memory." It is not told sooner: the driver reads no answer until the file is out, and a
+    connection closed part way reads as "Unable to communicate with shared printer".
+  - **Bench (board 1, the Personal LaserWriter 300, driver 1.2).** Wells's SE/30 on EtherTalk over
+    Wi-Fi, 2026-12-31: a page of text styles, a 1.25 MB JPEGView picture (415 KB kept) and a page
+    with 1.3 MB of fonts (702 KB kept); over the LocalTalk cable, 2027-01-01: a text page, 1.01 MB in 73 s,
+    about 13.9 KB/s, as fast as Wi-Fi. Each drawn and printed in 26 to 34 s, 0 bad bits. An
+    emulated Mac OS 8.1 over the UDP tunnel: a two-page job, and a cancel from the page.
+    Not tried: an LS or a Select 300, System 6 or 7.0, rev 2026.11, more than two pages on the
+    board, EPS, paper running out and a phone printing during a Mac's job.
 - **Bench (rev A, board 1, with Wells's Personal LaserWriter 300, 2026-11-12 and 13).** Found
   by itself at 533.5 to 533.7 kHz, duty 49 to 51%; switched off, Offline in about 2 s; switched
   on, the same record. Mac pages and an iPhone page; a manual-slot page chosen from a Mac; a

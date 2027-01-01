@@ -382,6 +382,11 @@ enum { PR_SWA_MAX = 2 };
 int  pr_offers_swa(const pr_list_t *l, int cable_port, uint8_t ids[PR_SWA_MAX]);
 int  pr_offer_swa_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[33], uint8_t type[33]);
 const char *pr_swa_type(int model);
+// W-1301: the same for the port's QuickDraw LaserWriters, which Apple's LaserWriter 300 driver
+// is offered as printers another Mac shares (lw_share.h): each under its record's name, all of
+// its one type. AirWriter draws the page, so it offers the driver every model it prints to.
+int  pr_offers_lws(const pr_list_t *l, int cable_port, uint8_t ids[PR_SWA_MAX]);
+int  pr_offer_lws_as(const pr_list_t *l, int id, int cable_port, uint8_t obj[33], uint8_t type[33]);
 
 pr_box_t pr_box_state(const pr_list_t *l, const pr_live_t live[PR_MAX]);
 // Where the test page goes (W-1116): the printer on the port (pr_port_current, an ImageWriter

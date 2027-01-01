@@ -3,6 +3,7 @@
 #include "lt_node.h"
 #include "pap_client.h"
 #include "sw_adapter.h"
+#include "lw_share.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -163,6 +164,7 @@ static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
     for (int r = 0; r < LT_REG_MAX; r++) hit |= hits[r];
     // W-1193: and the adapter's StyleWriters, each under its driver's type.
     hit |= n->swa && swa_lookup(n->swa, &q.t, 0, NULL) >= 0;
+    hit |= n->lws && lws_lookup(n->lws, &q.t, 0, NULL) >= 0;     // W-1301
 
     // Log a lookup once, not every second the Chooser repeats it.
     uint8_t key[sizeof n->last_lkup];
@@ -203,19 +205,24 @@ static void on_nbp(lt_node_t *n, const ddp_t *d, uint64_t now)
             n->st.replies++;
         }
     }
+    // Then the StyleWriters' (W-1193) and the shared LaserWriters' (W-1301).
     const swa_name_t *nm;
-    for (int i = 0; n->swa && (i = swa_lookup(n->swa, &q.t, i, &nm)) >= 0; i++) {
-        nbp_tuple_t me = { .addr = { n->net, n->node, (uint8_t)SWA_SOCK(i) },
-                           .enumerator = (uint8_t)(LT_REG_MAX + i) };
-        memcpy(me.obj, nm->obj, sizeof me.obj);
-        memcpy(me.type, nm->type, sizeof me.type);
-        me.zone[0] = 1;
-        me.zone[1] = '*';
-        uint8_t pkt[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
-        size_t pl = nbp_build(pkt, sizeof pkt, NBP_LKUP_REPLY, q.id, &me);
-        if (pl) {
-            send_ddp(n, &to, SOCK_NIS, DDP_NBP, pkt, pl);
-            n->st.replies++;
+    for (int w = 0; w < 2; w++) {
+        for (int i = 0; w ? !!n->lws : !!n->swa; i++) {
+            i = w ? lws_lookup(n->lws, &q.t, i, &nm) : swa_lookup(n->swa, &q.t, i, &nm);
+            if (i < 0) break;
+            nbp_tuple_t me = { .addr = { n->net, n->node, (uint8_t)(w ? LWS_SOCK(i) : SWA_SOCK(i)) },
+                               .enumerator = (uint8_t)(LT_REG_MAX + w * SWA_NAMES + i) };
+            memcpy(me.obj, nm->obj, sizeof me.obj);
+            memcpy(me.type, nm->type, sizeof me.type);
+            me.zone[0] = 1;
+            me.zone[1] = '*';
+            uint8_t pkt[2 + 5 + 3 * (NBP_NAME_MAX + 1)];
+            size_t pl = nbp_build(pkt, sizeof pkt, NBP_LKUP_REPLY, q.id, &me);
+            if (pl) {
+                send_ddp(n, &to, SOCK_NIS, DDP_NBP, pkt, pl);
+                n->st.replies++;
+            }
         }
     }
 }
@@ -688,6 +695,11 @@ void lt_node_attach_swa(lt_node_t *n, struct sw_adapter *a)
     n->swa = a;
 }
 
+void lt_node_attach_lws(lt_node_t *n, struct lw_share *s)
+{
+    n->lws = s;
+}
+
 // ------------------------------------------------------------- the rest
 
 static void on_rtmp(lt_node_t *n, const ddp_t *d)
@@ -809,6 +821,7 @@ void lt_node_set_address(lt_node_t *n, uint16_t net, uint8_t node, uint64_t now)
     if (n->pap.open && (net != n->net || node != n->node)) pap_close(n, "the address changed", 0);
     // W-1193: the adapter's connections were to the old address: its job ends too.
     if (n->swa && (net != n->net || node != n->node)) swa_reset(n->swa);
+    if (n->lws && (net != n->net || node != n->node)) lws_reset(n->lws);
     n->net = node ? net : 0;
     n->node = node;
     n->phase = node ? LT_ONLINE : LT_ACQUIRING;
@@ -922,6 +935,12 @@ const uint8_t *lt_node_name(const lt_node_t *n, uint16_t net, uint8_t node)
 }
 
 const uint8_t *lt_node_rx_name(const lt_node_t *n) { return lt_node_name(n, n->rx_net, n->rx_node); }
+
+const uint8_t *lt_node_route_name(const lt_node_t *n, const lt_route_t *r)
+{
+    if (!r) return NULL;
+    return n->link == LT_LINK_ELAP ? lt_node_name(n, r->addr.net, r->addr.node) : lt_node_name(n, 0, r->via);
+}
 
 int lt_node_is_printer(const lt_node_t *n, uint16_t net, uint8_t node)
 {
@@ -1233,6 +1252,9 @@ void lt_node_rx(lt_node_t *n, const uint8_t *f, size_t len, uint64_t now)
         if (n->swa && d.dst.node == n->node && d.dst.sock >= SWA_SOCK(0) &&
             d.dst.sock < SWA_SOCK(SWA_NAMES))
             swa_rx(n->swa, &d, now);
+        if (n->lws && d.dst.node == n->node && d.dst.sock >= LWS_SOCK(0) &&
+            d.dst.sock < LWS_SOCK(SWA_NAMES))
+            lws_rx(n->lws, &d, now);
         break;
     default: break;
     }
@@ -1248,6 +1270,7 @@ void lt_node_tick(lt_node_t *n, uint64_t now)
         checks_tick(n, now);
         if (n->client) papc_tick(n->client, now);
         if (n->swa) swa_tick(n->swa, now);
+        if (n->lws) lws_tick(n->lws, now);
         return;
     }
     if (n->link == LT_LINK_ELAP) return;

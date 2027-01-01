@@ -98,6 +98,21 @@ static int ring_read(void *ctx, uint8_t *buf, size_t n)
     return 1;
 }
 
+// The document's own reader (job_pipe_target_t.read, W-1301). A page may take seconds to draw
+// with nothing to wait for, so the tasks below this one get a turn twice a second.
+static int64_t s_breath;
+static int doc_read(void *ctx, uint8_t *buf, size_t n)
+{
+    (void)ctx;
+    if (s_aborted) return 0;
+    int64_t now = esp_timer_get_time();
+    if (now - s_breath > 500000) {
+        vTaskDelay(1);
+        s_breath = now;
+    }
+    return s_target.read(s_target.read_ctx, buf, n);
+}
+
 // ripjob's clock (W-1143): each page's log line says where its time went.
 static uint32_t rip_clock_us(void)
 {
@@ -191,7 +206,7 @@ static void pipe_task(void *arg)
 {
     (void)arg;
     urf_t u;
-    int rc = urf_open(&u, ring_read, NULL);
+    int rc = urf_open(&u, s_has_target && s_target.read ? doc_read : ring_read, NULL);
     if (rc != URF_OK) {
         ESP_LOGE(TAG, "not a URF stream (%d)%s", rc,
                  u.is_pwg ? " -- looks like PWG raster, which is not supported" : "");
@@ -377,7 +392,9 @@ static esp_err_t begin(const char *job_name, const job_pipe_target_t *t, int con
     portEXIT_CRITICAL(&s_pages_mux);
     s_t0 = esp_timer_get_time();
     s_wait_us = 0;
-    s_eof = s_aborted = 0;
+    s_aborted = 0;
+    s_eof = t && t->read;           // nothing comes through the ring then
+    if (s_eof) s_st.doc_bytes = t->held;
     strncpy(s_name, job_name && job_name[0] ? job_name : "Untitled", sizeof s_name - 1);
     s_name[sizeof s_name - 1] = '\0';
 
@@ -412,8 +429,20 @@ uint8_t *job_pipe_keep(size_t *cap)
         if (cap) *cap = 0;
         return NULL;
     }
+    if (s_target.read) {
+        size_t at = (s_target.held + 7) & ~(size_t)7;
+        if (at >= s_pool_bytes) at = s_pool_bytes;
+        if (cap) *cap = s_pool_bytes - at;
+        return at < s_pool_bytes ? s_pool + at : NULL;
+    }
     if (cap) *cap = OUT_BYTES;
     return s_pool + s_pool_bytes - OUT_BYTES;
+}
+
+uint8_t *job_pipe_lend(size_t *cap)
+{
+    *cap = s_task ? 0 : s_pool_bytes;
+    return *cap ? s_pool : NULL;
 }
 
 void job_pipe_abort(void)
