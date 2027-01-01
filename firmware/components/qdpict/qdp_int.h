@@ -8,6 +8,13 @@
 // An sfnt made smaller in place, by what is never read from it: its new length (qdp_slim.c).
 size_t qdp_slim(uint8_t *d, size_t n);
 
+// The spool file's color images made gray as they come, and the page offsets put right once it is
+// all in (qdp_gray.c).
+void qdp_gray(qdp_recv_t *r);
+void qdp_gray_end(qdp_recv_t *r);
+
+enum { QDP_FIRST_PAGE = 132 };    // where it is in a spool file
+
 // ---- Big-endian reads that cannot leave the buffer: 0 past its end.
 typedef struct { const uint8_t *p; size_t n; } qdp_buf_t;
 static inline uint8_t  qb8(qdp_buf_t b, size_t o)  { return o < b.n ? b.p[o] : 0; }
@@ -28,6 +35,51 @@ static inline qdp_buf_t qbsub(qdp_buf_t b, size_t o, size_t n)
     if (o <= b.n && n <= b.n - o) { r.p = b.p + o; r.n = n; }
     return r;
 }
+
+// ---- Color as its gray, and image rows
+static inline uint8_t qdp_luma(unsigned r, unsigned g, unsigned b)     // 16-bit parts
+{
+    return (uint8_t)((r * 77u + g * 151u + b * 28u) >> 16);
+}
+// Pixel x of an unpacked row, w wide, of an image with no color table: 32 or 16 bits, or the 8 of
+// one that qdp_gray.c made gray.
+static inline uint8_t qdp_direct(const uint8_t *r, int size, int pack, int comps, int w, int x)
+{
+    if (size == 8) return r[x];
+    if (size == 16) {
+        const unsigned c = (unsigned)r[x * 2] << 8 | r[x * 2 + 1];
+        return qdp_luma((c >> 10 & 31) * 2114u, (c >> 5 & 31) * 2114u, (c & 31) * 2114u);
+    }
+    if (pack == 4) {                                    // its reds, then its greens, its blues
+        const uint8_t *c = r + (comps == 4 ? w : 0) + x;
+        return qdp_luma(c[0] * 257u, c[w] * 257u, c[2 * w] * 257u);
+    }
+    const uint8_t *c = r + (pack == 2 ? x * 3 : x * 4 + 1);
+    return qdp_luma(c[0] * 257u, c[1] * 257u, c[2] * 257u);
+}
+// PackBits, a unit of 1 or 2 bytes, into row: want bytes, the rest left as they are.
+static inline void qdp_unpack(uint8_t *row, qdp_buf_t in, size_t want, size_t unit)
+{
+    size_t o = 0, w = 0;
+    while (o < in.n && w < want) {
+        int8_t c = (int8_t)in.p[o++];
+        if (c == -128) continue;
+        size_t n = (size_t)(c < 0 ? 1 - c : c + 1) * unit;
+        if (c >= 0) {
+            size_t take = n;
+            if (take > in.n - o) take = in.n - o;
+            if (take > want - w) take = want - w;
+            memcpy(row + w, in.p + o, take);
+            w += take;
+            o += n;
+        } else {
+            if (in.n - o < unit) return;
+            for (size_t i = 0; i < n && w < want; i++) row[w++] = in.p[o + i % unit];
+            o += unit;
+        }
+    }
+}
+
 static inline int qfloor(float v) { int i = (int)v; return (float)i > v ? i - 1 : i; }
 static inline int qceil(float v)  { int i = (int)v; return (float)i < v ? i + 1 : i; }
 

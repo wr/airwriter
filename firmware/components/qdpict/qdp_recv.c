@@ -39,6 +39,11 @@ void qdp_recv_begin(qdp_recv_t *r, int which, uint32_t len)
     r->have[r->which] = 0;
     r->used += r->used & 1;
     r->at[r->which] = r->used;
+    if (which != 1) {
+        r->state = 0;
+        r->scan = r->used;
+        r->grayed = 0;
+    }
 }
 
 static void keep(qdp_recv_t *r, const uint8_t *d, size_t n)
@@ -199,6 +204,7 @@ void qdp_recv_data(qdp_recv_t *r, const uint8_t *d, size_t n)
     if (r->which == 1) { font_byte_run(r, d, n); return; }
     keep(r, d, n);
     r->got += (uint32_t)n;
+    qdp_gray(r);
 }
 
 // Where a resource sent at `at` is now.
@@ -240,7 +246,8 @@ int qdp_recv_end(qdp_recv_t *r)
     const int w = r->which;
     r->which = -1;
     if (w < 0 || r->got != r->want || r->full) return -1;
-    if (r->dropped) fix_map(r);
+    if (w == 1 && r->dropped) fix_map(r);
+    if (w == 0) qdp_gray_end(r);
     r->len[w] = r->used - r->at[w];
     r->have[w] = 1;
     return 0;

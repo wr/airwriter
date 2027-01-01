@@ -5,7 +5,7 @@
 // COPIES: where the driver leaves its dialog's Copies, a field of its own. iCopies, at 66,
 // always says 1.
 // SOURCE: the first sheet's paper source and the others', a byte each: 0 by hand, 1 the cassette.
-enum { PRINT_REC = 12, COPIES = 46, SOURCE = 54, FIRST_PAGE = 132, URF_ROW_CAP = 3600 * 2 };
+enum { PRINT_REC = 12, COPIES = 46, SOURCE = 54, FIRST_PAGE = QDP_FIRST_PAGE, URF_ROW_CAP = 3600 * 2 };
 
 struct qdp {
     qdp_buf_t   spool, fork;

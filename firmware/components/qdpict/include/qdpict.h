@@ -76,6 +76,13 @@ typedef struct {
     struct { uint64_t sum; uint32_t len, as; } slim[32];    // fonts cut down, as they were sent
     int      n_slim;
     uint32_t slimmed;               // of dropped, what that saved
+    // The spool file's color images, made gray (qdp_gray.c).
+    uint8_t  state;
+    size_t   scan;                  // gone through up to here
+    int32_t  grayed;                // bytes that saved
+    uint32_t page_at, page_was;     // the page it is in: where it is, and where it was sent
+    int      g_w, g_rows, g_size, g_pack, g_comps, g_bytes, g_count;
+    uint8_t  row[0x4000], gray[4096], enc[4096 + 64];
 } qdp_recv_t;
 
 // The next pixel image in a spool file, whole or cut short, from *at on, as a line for the log;

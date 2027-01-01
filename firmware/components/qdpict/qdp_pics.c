@@ -21,7 +21,7 @@ int qdp_pics(const uint8_t *d, size_t n, size_t *at, char *line, size_t cap)
             pack = qb16(b, h + 12);
             bits = qb16(b, h + 28);
             if (qb16(b, h + 10) || pack > 4 || qb16(b, h + 26) != (direct ? 16 : 0)) continue;
-            if (direct ? bits != 16 && bits != 32 : bits != 1 && bits != 2 && bits != 4 && bits != 8) continue;
+            if (direct ? bits != 8 && bits != 16 && bits != 32 : bits != 1 && bits != 2 && bits != 4 && bits != 8) continue;
         } else if (w < 16 || rb & 0x8000) continue;
         const int need = (w * bits + 7) / 8;
         if (row < need || row > need + 32) continue;

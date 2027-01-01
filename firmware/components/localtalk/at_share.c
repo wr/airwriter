@@ -41,8 +41,8 @@ static void job_task(void *arg)
     e.spool = qdp_recv_file(s_recv, 0, &e.spool_len);
     e.fonts = qdp_recv_file(s_recv, 1, &e.fonts_len);
     ESP_LOGI(TAG, "shared LaserWriter: %u bytes of pages, %u of fonts, %u sent twice and "
-             "%u of hints not kept", (unsigned)e.spool_len, (unsigned)e.fonts_len,
-             (unsigned)(s_recv->dropped - s_recv->slimmed), (unsigned)s_recv->slimmed);
+             "%u of hints not kept, %d of color", (unsigned)e.spool_len, (unsigned)e.fonts_len,
+             (unsigned)(s_recv->dropped - s_recv->slimmed), (unsigned)s_recv->slimmed, (int)s_recv->grayed);
     // Of a job that did not fit, as much as was kept.
     size_t at = 0, held = e.spool ? e.spool_len : s_recv->used;
     char line[112];

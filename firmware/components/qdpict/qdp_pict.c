@@ -34,23 +34,18 @@ struct qdp_play {
 
 size_t qdp_play_size(void) { return sizeof(qdp_play_t); }
 
-static uint8_t luma(unsigned r, unsigned g, unsigned b)     // 16-bit parts
-{
-    return (uint8_t)((r * 77u + g * 151u + b * 28u) >> 16);
-}
-
 // The eight colors an old application names, as the gray of each.
 static uint8_t old_color(uint32_t c)
 {
     switch (c) {
     case 30:  return 255;                               // white
     case 33:  return 0;
-    case 69:  return luma(0xFC00, 0xF37D, 0x052F);      // yellow
-    case 137: return luma(0xF2D7, 0x0856, 0x84EC);      // magenta
-    case 205: return luma(0xDD6B, 0x08C2, 0x06A2);      // red
-    case 273: return luma(0x0241, 0xAB54, 0xEAFF);      // cyan
-    case 341: return luma(0x0000, 0x8000, 0x11B0);      // green
-    case 409: return luma(0x0000, 0x0000, 0xD400);      // blue
+    case 69:  return qdp_luma(0xFC00, 0xF37D, 0x052F);      // yellow
+    case 137: return qdp_luma(0xF2D7, 0x0856, 0x84EC);      // magenta
+    case 205: return qdp_luma(0xDD6B, 0x08C2, 0x06A2);      // red
+    case 273: return qdp_luma(0x0241, 0xAB54, 0xEAFF);      // cyan
+    case 341: return qdp_luma(0x0000, 0x8000, 0x11B0);      // green
+    case 409: return qdp_luma(0x0000, 0x0000, 0xD400);      // blue
     default:  return 0;
     }
 }
@@ -141,30 +136,7 @@ static void read_clut(qdp_play_t *s)
         int v = r16(s);
         unsigned r = r16(s), g = r16(s), b = r16(s);
         if (flags & 0x8000) v = i;
-        if (v < 256) s->clut[v] = luma(r, g, b);
-    }
-}
-
-// PackBits, a unit of 1 or 2 bytes, into row[]: want bytes, the rest left as they are.
-static void unpack(qdp_play_t *s, qdp_buf_t in, size_t want, size_t unit)
-{
-    size_t o = 0, w = 0;
-    while (o < in.n && w < want) {
-        int8_t c = (int8_t)in.p[o++];
-        if (c == -128) continue;
-        size_t n = (size_t)(c < 0 ? 1 - c : c + 1) * unit;
-        if (c >= 0) {
-            size_t take = n;
-            if (take > in.n - o) take = in.n - o;
-            if (take > want - w) take = want - w;
-            memcpy(s->row + w, in.p + o, take);
-            w += take;
-            o += n;
-        } else {
-            if (in.n - o < unit) return;
-            for (size_t i = 0; i < n && w < want; i++) s->row[w++] = in.p[o + i % unit];
-            o += unit;
-        }
+        if (v < 256) s->clut[v] = qdp_luma(r, g, b);
     }
 }
 
@@ -173,18 +145,7 @@ static inline uint8_t pixel(const qdp_play_t *s, const image_t *m, int w, int x)
 {
     const uint8_t *r = s->row;
     if (!m->pixmap) return r[x >> 3] >> (7 - (x & 7)) & 1;
-    if (m->size == 32 && m->pack == 4) {                // its reds, then its greens, its blues
-        const uint8_t *c = r + (m->comps == 4 ? w : 0) + x;
-        return luma(c[0] * 257u, c[w] * 257u, c[2 * w] * 257u);
-    }
-    if (m->size == 32) {
-        const uint8_t *c = r + (m->pack == 2 ? x * 3 : x * 4 + 1);
-        return luma(c[0] * 257u, c[1] * 257u, c[2] * 257u);
-    }
-    if (m->size == 16) {
-        const unsigned c = (unsigned)r[x * 2] << 8 | r[x * 2 + 1];
-        return luma((c >> 10 & 31) * 2114u, (c >> 5 & 31) * 2114u, (c & 31) * 2114u);
-    }
+    if (m->direct) return qdp_direct(r, m->size, m->pack, m->comps, w, x);
     const int per = 8 / m->size, sh = (per - 1 - x % per) * m->size;
     return s->clut[r[x / per] >> sh & ((1 << m->size) - 1)];
 }
@@ -249,7 +210,7 @@ static void bits(qdp_play_t *s, int op)
         if (raw) memcpy(s->row, in.p, in.n);
         else {
             memset(s->row, 0, bytes);
-            unpack(s, in, bytes, m.direct && m.size == 16 ? 2 : 1);
+            qdp_unpack(s->row, in, bytes, m.direct && m.size == 16 ? 2 : 1);
         }
         for (int y = a; y < b; y++) {
             const int c = qdp_clip_row(d, y);
@@ -292,7 +253,7 @@ static void read_pixpat(qdp_play_t *s, qdp_paint_t *p)
     read_pat(s, p);
     if (type == 2) {
         unsigned r = r16(s), g = r16(s), b = r16(s);
-        memset(p->tile, luma(r, g, b), sizeof p->tile);
+        memset(p->tile, qdp_luma(r, g, b), sizeof p->tile);
         p->tiled = 1;
         p->solid = 0;
         return;
@@ -316,7 +277,7 @@ static void read_pixpat(qdp_play_t *s, qdp_paint_t *p)
         if (r >= 8) continue;
         memset(s->row, 0, (size_t)m.row_bytes);
         if (m.row_bytes < 8) memcpy(s->row, in.p, in.n);
-        else unpack(s, in, (size_t)m.row_bytes, 1);
+        else qdp_unpack(s->row, in, (size_t)m.row_bytes, 1);
         for (int x = 0; x < 8; x++) p->tile[r * 8 + x] = pixel(s, &m, w, x % w);
     }
     for (int r = h; r < 8; r++) memcpy(p->tile + r * 8, p->tile + (r % h) * 8, 8);
@@ -551,8 +512,8 @@ void qdp_play(qdp_play_t *s, qdp_draw_t *d, qdp_buf_t pict, qdp_buf_t fork, qdp_
         case 0x0014: read_pixpat(s, &s->fill); break;
         case 0x0015: skip(s, 2); break;
         case 0x0016: s->ch_extra = (float)rs16(s) / 4096; break;
-        case 0x001A: { unsigned r = r16(s), g = r16(s), b = r16(s); s->fg = luma(r, g, b); break; }
-        case 0x001B: { unsigned r = r16(s), g = r16(s), b = r16(s); s->bg = luma(r, g, b); break; }
+        case 0x001A: { unsigned r = r16(s), g = r16(s), b = r16(s); s->fg = qdp_luma(r, g, b); break; }
+        case 0x001B: { unsigned r = r16(s), g = r16(s), b = r16(s); s->bg = qdp_luma(r, g, b); break; }
         case 0x001D: case 0x001F: skip(s, 6); break;
         case 0x0020: s->pn_v = rs16(s); s->pn_h_pos = rs16(s); /* fall through */
         case 0x0021: { int v = rs16(s), h = rs16(s); line_to(s, v, h); break; }

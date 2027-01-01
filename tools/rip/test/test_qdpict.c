@@ -348,6 +348,138 @@ static void repeats(int hints)
     hinted = 0;
 }
 
+static uint32_t rnd(void);
+
+// ---- Color images, made gray on the way in
+// One 32 or 16-bit image: noise, with some runs in it.
+static void picture(out_t *o, int size, int pack, int comps, int w, int h, int rgn, int top)
+{
+    const int rb = w * size / 8, planar = size == 32 && (pack == 4 || !pack);
+    const int raw = pack == 1 || pack == 2;
+    w16(o, rgn ? 0x9B : 0x9A);
+    w32(o, 0xFF);
+    w16(o, 0x8000 | rb);
+    w16(o, 0); w16(o, 0); w16(o, h); w16(o, w);
+    w16(o, 0); w16(o, pack); w32(o, 0); w32(o, 72 << 16); w32(o, 72 << 16);
+    w16(o, 16); w16(o, size); w16(o, comps); w16(o, size == 32 ? 8 : 5);
+    w32(o, 0); w32(o, 0); w32(o, 0);
+    w16(o, 0); w16(o, 0); w16(o, h); w16(o, w);
+    w16(o, top); w16(o, 20); w16(o, top + h * 2); w16(o, 20 + w * 2);
+    w16(o, 0);
+    if (rgn) { w16(o, 10); w16(o, top); w16(o, 25); w16(o, top + h); w16(o, 20 + w); }
+    const int unit = size == 16 ? 2 : 1;
+    const int bytes = planar ? w * comps : pack == 2 ? w * 3 : rb;
+    for (int y = 0; y < h; y++) {
+        const size_t at = o->n;
+        if (!raw) { w8(o, 0); if (rb > 250) w8(o, 0); }
+        const size_t from = o->n;
+        for (int i = 0; i < bytes;) {
+            if (raw) { w8(o, rnd() >> 7 & 255); i++; continue; }
+            int k = 1 + (int)(rnd() >> 9) % 20;             // units
+            if (k > (bytes - i) / unit) k = (bytes - i) / unit;
+            if (k > 1 && rnd() & 64) {
+                w8(o, 257 - (unsigned)k);
+                for (int j = 0; j < unit; j++) w8(o, rnd() >> 7 & 255);
+            } else {
+                w8(o, (unsigned)k - 1);
+                for (int j = 0; j < k * unit; j++) w8(o, rnd() >> 7 & 255);
+            }
+            i += k * unit;
+        }
+        const size_t n = o->n - from;
+        o->n = at;
+        if (!raw) { if (rb > 250) w16(o, (int)n); else w8(o, (unsigned)n); }
+        o->n = from + n;
+    }
+    o->n += o->n & 1;
+}
+
+// Three pages of them among other drawing; the page `broken`, if any, cannot be followed to its
+// end. Every page is drawn the same from what is kept.
+static void colour(int broken)
+{
+    static uint8_t want[3][3300][2550];
+    F.n = 0;
+    spool_begin(&S, 3, 0);
+    for (int p = 0; p < 3; p++) {
+        const size_t at = page_begin(&S);
+        picture(&S, 32, 4, 3, 101, 9, 0, 10 + p);
+        w16(&S, 0xA1); w16(&S, 100); w16(&S, 301); S.n += 301; S.n += S.n & 1;      // a comment
+        rect(&S, 0x31, 40, 10, 44, 300);
+        picture(&S, 32, 4, 4, 60, 7, 1, 60);
+        picture(&S, 16, 3, 3, 77, 8, 0, 90);
+        picture(&S, 32, 0, 3, 31, 5, 1, 120);
+        w16(&S, 0x28); w16(&S, 150); w16(&S, 20); w8(&S, 1); w8(&S, 'A');
+        picture(&S, 32, 1, 3, 20, 5, 0, 160);
+        picture(&S, 32, 2, 3, 21, 5, 0, 180);
+        picture(&S, 16, 1, 3, 30, 5, 0, 200);
+        picture(&S, 32, 4, 3, 5, 5, 0, 220);                // too narrow to bother with
+        if (broken == p + 1) {                              // a bitmap of no width
+            w16(&S, 0x90); w16(&S, 4); w32(&S, 0); w32(&S, 0); S.n += 18;
+        }
+        rect(&S, 0x31, 240, 10, 244, 300);
+        page_end(&S, at);
+    }
+    spool_end(&S);
+    for (int p = 0; p < 3; p++) {
+        CHECK_EQ_INT(draw(p), 0);
+        memcpy(want[p], page, sizeof page);
+    }
+    int ink = 0;
+    for (int i = 0; i < 2550; i++) ink += want[2][dy(20)][i] != 255;
+    CHECK(ink > 400);
+    static const size_t steps[] = { 1, 7, 572, sizeof S.b };
+    for (int k = 0; k < 4; k++) {
+        static qdp_recv_t r;
+        static uint8_t big[sizeof S.b];
+        size_t sn = 0;
+        for (int pass = 0; pass < 2; pass++) {              // room to spare; less than it takes
+            qdp_recv_init(&r, big, pass ? sn - 1 : sizeof big);
+            qdp_recv_begin(&r, 0, (uint32_t)S.n);
+            for (size_t i = 0; i < S.n; i += steps[k])
+                qdp_recv_data(&r, S.b + i, S.n - i < steps[k] ? S.n - i : steps[k]);
+            CHECK_EQ_INT(qdp_recv_end(&r), pass ? -1 : 0);
+            if (pass) continue;
+            const uint8_t *s = qdp_recv_file(&r, 0, &sn);
+            CHECK(s && sn == S.n - (size_t)r.grayed);
+            CHECK(r.grayed > 2000 * (broken ? broken : 3));
+            qdp_t *q = qdp_open(s, sn, NULL, 0, NULL);
+            CHECK(q != NULL);
+            if (!q) continue;
+            int bad = 0;
+            for (int p = 0; p < 3; p++)
+                for (uint32_t y = 0; y < 3300; y++) bad += memcmp(qdp_row(q, p, y), want[p][y], 2550) != 0;
+            CHECK_EQ_INT(bad, 0);
+            qdp_free(q);
+        }
+    }
+}
+
+// Those jobs with bytes changed or cut short: what is kept of them is opened and drawn.
+static void damage_colour(void)
+{
+    static out_t s0;
+    static uint8_t big[sizeof s0.b];
+    s0 = S;
+    for (int k = 0; k < 600; k++) {
+        S = s0;
+        for (int i = 0; i < 1 + k % 6; i++) S.b[120 + rnd() % (S.n - 120)] = (uint8_t)(rnd() >> 5);
+        if (k % 5 == 0) S.n = 1 + rnd() % S.n;
+        static qdp_recv_t r;
+        qdp_recv_init(&r, big, k % 3 ? sizeof big : rnd() % S.n);
+        qdp_recv_begin(&r, 0, (uint32_t)S.n);
+        const size_t n = 1 + rnd() % 900;
+        for (size_t i = 0; i < S.n; i += n) qdp_recv_data(&r, S.b + i, S.n - i < n ? S.n - i : n);
+        if (qdp_recv_end(&r)) continue;
+        size_t sn;
+        const uint8_t *s = qdp_recv_file(&r, 0, &sn);
+        qdp_t *q = qdp_open(s, sn, NULL, 0, NULL);
+        if (!q) continue;
+        for (uint32_t y = 100; y < 1100; y += 144) qdp_row(q, k % 3, y);
+        qdp_free(q);
+    }
+}
+
 static uint32_t rnd(void)
 {
     static uint32_t x = 12345;
@@ -424,5 +556,7 @@ int main(void)
     repeats(0);
     repeats(1);
     damage();
+    for (int i = 0; i < 4; i++) colour(i);
+    damage_colour();
     TEST_END;
 }
