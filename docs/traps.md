@@ -700,6 +700,13 @@ Traps already explained in a code comment are listed only when the comment is ea
   on. The button goes by `port_line_speaks()`, false when the port's printer is a StyleWriter or
   a 300, so a 300 gets its test page.
 
+- **Apple's LaserWriter 300 driver waits for an ADSP end of message on every answer** (W-1301).
+  Without one it hangs after the hello. The StyleWriter drivers count bytes and never needed it, so
+  only `adsp_write_eom` sends one.
+- **Never answer that driver busy.** A busy result when a job starts makes it say "Unable to
+  communicate with shared printer" and give the page up. Hold the answer until the printer is free,
+  and it waits. Closing the connection part way through a file reads the same way.
+
 ## LaserWriters (W-1082)
 
 - **`gs` is aliased to `git status` in Wells's shell.** Call Ghostscript by path,

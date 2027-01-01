@@ -7,6 +7,20 @@ run coder, the port's questions), `W-1082` (LaserWriters: the 300 dpi rip) and `
 printer's own Apple icon). Reverses the QuickDraw non-goal in
 `2026-10-21-laser-printers-design.md`.
 
+**Amended 2027-01-01 by `W-1301 Vintage Macs print to a LaserWriter 300 on the printer port,
+with Apple's own driver`** (SPEC §3.18, "A vintage Mac, through Apple's own driver", is the
+record). The non-goal was wrong: the driver also prints to a 300 that another Mac shares, over
+ADSP, and the board stands in for that Mac. The choices:
+
+- **The board draws the page.** The sharing Mac gets QuickDraw pictures, so `components/qdpict`
+  plays them into the URF a phone would send, and everything after that is AirPrint's.
+- **No fonts on the board.** It says it has none, and the driver sends the ones the job uses.
+  Geneva is the cost: only its small bitmaps are sent, and they print in blocks when enlarged.
+  Rounding them was tried and looked distorted, and Wells chose not to carry a font for one typeface.
+- **Less is kept, not less drawn.** Repeated fonts, font instructions and color go as they arrive,
+  for rev A's 1 MB. A job that still doesn't fit is refused whole, after it is sent, because only
+  then does the Mac give the right reason.
+
 **Amended 2026-12-13 by `W-1280 Docs: the LS's and Select 300's 909 kHz clock, and rev A's
 U3 measured to 5 MHz`** (SPEC §2.4 is the record). Apple's spec sheets give the LS and the
 Select 300 a 909 kHz clock. Rev A's U3 passes it: on board 1 a bench build drove J2's TxD+
@@ -185,8 +199,8 @@ that plug into a Mac's printer port. AirWriter makes them AirPrint printers.
   but keep the page differently (page memory with pointers), have their own tray and density
   commands, and the Select 300 has a Fuji Xerox engine where the 300 has a Canon one. Nobody here
   can test them. Docs list them as not yet. A board that finds one says so (below).
-- **Vintage Macs printing to the 300 through AirWriter.** Apple's driver wants the printer on
-  the Mac's own port. Like the StyleWriters' phase 2, a design of its own.
+- **Vintage Macs printing to the 300 through AirWriter.** Left out at first; built in W-1301
+  (the amendment at the top).
 - **PhotoGrade** (never on the 300), **print density** (Apple's default, 32, always), the Select
   300's lower cassette, and printing while a page still loads (`8A 02`, page-memory models only).
 - **Copies.** `copies-supported` is advertised 1–99 for every printer today and no printer
