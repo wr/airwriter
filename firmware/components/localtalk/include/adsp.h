@@ -25,7 +25,9 @@
 // - Stream, in order only: a packet ahead is dropped, an overlap gives its
 //   new bytes, bytes beyond the taker's room are not taken. End of message
 //   takes one sequence number. An ack for every packet that asks, and one
-//   unasked when the window opens (adsp_window).
+//   unasked when the window opens (adsp_window). Whatever shows the far end
+//   is past a byte we miss gets Retransmit Advice, at once and then each
+//   ADSP_ADVISE_MS: a Mac may not send it again on its own.
 // - Sends with an ack asked on every packet, inside the far window, again
 //   after ADSP_RESEND_MS and at once on Retransmit Advice. An end of message
 //   only where the owner says so (adsp_write_eom, W-1301): the StyleWriter's
@@ -36,7 +38,7 @@
 // - Answers a probe with one ack; probes a silent far end itself and closes
 //   on the fourth silent ADSP_PROBE_MS in a row.
 // - Answers a Forward Reset; takes a Close Advice as final and sends one.
-// Not built: sending attention messages, Forward Reset or Retransmit Advice;
+// Not built: sending attention messages or Forward Reset;
 // buffering out of order; Open Denial (an Open Request nobody wants gets
 // silence).
 //
@@ -61,6 +63,7 @@
 #define ADSP_OPEN_RETRIES  5      // after the first request
 #define ADSP_RESEND_MS     3000   // after the last transmission, with bytes unacknowledged
 #define ADSP_RESENDS       5
+#define ADSP_ADVISE_MS 1000   // the same missing byte asked for again
 #define ADSP_PROBE_MS      5000   // of silence from the far end
 #define ADSP_PROBE_EXPIRIES 4     // in a row: three probes, then Close Advice
 
@@ -117,6 +120,10 @@ typedef struct {
     uint16_t   id, far_id;
     lt_route_t peer;
     uint32_t   rx_seq;            // next stream byte expected
+    uint32_t   far_seq;           // the far end's place in its stream, by its last packet
+    uint32_t   advised;           // the missing byte last asked for,
+    uint64_t   advised_at;        // when (0: none yet),
+    uint16_t   n_advised;         // and how many times any was
     uint32_t   rx_limit;          // the end of the window the far end was last told
     uint32_t   attn_rx;           // next attention expected
     uint32_t   tx_una;            // sequence of tx[0], the oldest byte unacknowledged

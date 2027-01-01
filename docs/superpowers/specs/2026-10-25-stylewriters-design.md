@@ -573,7 +573,9 @@ packets and events out. DDP type 7, the 13-byte header, the 8-byte open paramete
   15 s sleep survives.
 - **Forward Reset** is answered (lpstyl sends one at a job's end). Close Advice is sent once
   and taken as final.
-- Not built: sending attention messages, Forward Reset or Retransmit Advice; buffering out
+- **Retransmit Advice** goes out when a packet shows the far end past a byte that never came, and
+  again each second until it comes (W-1301: a Mac's job stopped for good without it).
+- Not built: sending attention messages or Forward Reset; buffering out
   of order; Open Denial (an unknown socket stays silent).
 
 ### The adapter (`components/localtalk/sw_adapter.c`, pure C)

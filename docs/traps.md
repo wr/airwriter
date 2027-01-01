@@ -607,6 +607,11 @@ Traps already explained in a code comment are listed only when the comment is ea
   `00 FF FF FF 49` would then count as that block's data; InkTalk sends the same five bytes
   knowing no more. The pipe counts bytes and reads none of them, so it cannot pad the block
   out. Not tried on a printer.
+- **Ask a Mac for lost ADSP bytes; don't wait for it to send them again** (W-1301). An SE/30
+  printing over EtherTalk stopped mid-job twice on a poor Wi-Fi day: it stayed connected and kept
+  sending for 38 s, and none of it was the next byte. `adsp.c` sends Retransmit Advice for a gap. A
+  job cut short logs `no data for N ms; its Mac N bytes past ours, asked again N times`: past
+  ours is lost data, 0 is a Mac that paused.
 - **The adapter asks before it tells** (W-1193). The ADSP engine asks `room` for a connection
   before `opened` names it (inside `adsp_open`, and for the Request+Ack that accepts one), so
   `sw_adapter.c` answers for the pipe from its `opening` flag; and the adapter asks

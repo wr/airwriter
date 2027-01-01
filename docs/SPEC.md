@@ -957,8 +957,11 @@ been tried.
   for every one, a repeat acked and not delivered, nothing of them reaching the stream's ack
   or window. A probe gets one ack; 5 s of silence from the far end sends one, and the fourth
   silent 5 s closes, so a Mac that vanishes is noticed in 20 s. Forward Reset is answered,
-  Close Advice is final and sent once. Sequence numbers wrap. Not built: sending attentions,
-  Forward Reset or Retransmit Advice, keeping packets that come out of order, Open Denial.
+  Close Advice is final and sent once. Sequence numbers wrap. A packet
+  from the far end past a byte that never came, an ack or a probe's answer too, gets Retransmit
+  Advice, and again each second until it comes: on a lossy Wi-Fi link an SE/30's LaserWriter 300
+  job stopped for good without it. Not built: sending attentions,
+  Forward Reset, keeping packets that come out of order, Open Denial.
 - **Names and sockets** (`sw_adapter.c`, pure C, one a link, made when the link is first
   offered a StyleWriter). Each shared port StyleWriter whose printer is on its port now
   (3.15) is `<name>:ColorStyleWriter2400AT@*` (2200, 2400, 2500) or
