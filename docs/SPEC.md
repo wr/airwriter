@@ -2100,7 +2100,8 @@ Report a Problem… downloads the same file (3.15).
 **Bench (rev A, board 1).** A NULL dereference and an abort each left their line with earlier lines
 intact. RAM wiped and restarted lost no lines, and neither did unplugging an idle board. A
 StyleWriter page printed normally with the screen open and a forced flash save each second, with
-`ipp0` at 340 bytes of stack spare, about 80 of them the hook's. Not run: a LaserWriter or LocalTalk
+`ipp0` at 340 bytes of stack spare, about 80 of them the hook's (a job's state has since moved off
+that stack, and a job to a LaserWriter leaves 1.7 KB in the emulator: `docs/traps.md`). Not run: a LaserWriter or LocalTalk
 job with the screen open, or the ImageWriter checker on this build.
 
 ---

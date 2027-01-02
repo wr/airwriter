@@ -84,6 +84,10 @@ typedef struct {
     lwc_t      core;                                // under s_mu
     tgt_t     *tg[LWC_TARGETS];                     // under s_mu: made as printers come (1 KB each)
     int        n_tg;
+    // laser_set_targets' scratch, under s_mu: 1.3 KB at 32 printers, too much for the stacks it
+    // runs on (an AirPrint worker's, when a job is refused).
+    lwc_target_in_t set_in[LWC_TARGETS];
+    tgt_t     *set_old[LWC_TARGETS];
     lw_caps_t  job_caps;                            // the job's, steady while it prints
     pap_relay_t relay;                              // W-1088: a Mac's job for another link's printer
     lw_parse_t parse;                               // the query's answers (link task, then ours)
@@ -406,14 +410,14 @@ void laser_set_targets(const laser_target_t *in, int n)
 {
     if (!s_started) return;
     if (n > LWC_TARGETS) n = LWC_TARGETS;
-    lwc_target_in_t ci[LWC_TARGETS];
     lock();
+    lwc_target_in_t *ci = s_big->set_in;
     // Each printer keeps its block as the list moves; the others' are for the new ones, and wait
     // past n_tg when there are too many. None is freed: the laser task may be reading one.
-    tgt_t *old[LWC_TARGETS];
+    tgt_t **old = s_big->set_old;
     const int old_n = s_big->n_tg;
-    memcpy(old, s_tg, sizeof old);
-    memset(s_tg, 0, sizeof old);
+    memcpy(old, s_tg, sizeof s_big->tg);
+    memset(s_tg, 0, sizeof s_big->tg);
     for (int k = 0; k < n; k++)
         for (int j = 0; j < old_n && !s_tg[k]; j++)
             if (old[j] && old[j]->id == in[k].id) {

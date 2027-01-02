@@ -62,6 +62,7 @@ typedef struct {
     size_t    saved_n[PR_PARTS];    // 0: no such part in NVS; 1: not known, so written again
     uint8_t   seen[SEEN_MAX], seen_saved[SEEN_MAX];   // W-1098: key "seen", beside "list"
     size_t    seen_saved_n;
+    slot_t    put;                     // others_apply's, under s_apply_mx: off its callers' stacks
     slot_t   *want[IPP_PRINTERS], *now[IPP_PRINTERS];  // slot_see(); [0] unused: slot 0 is s_slot0's
     laser_target_t targets[PR_MAX];
     lw_caps_t caps;
@@ -458,53 +459,54 @@ static int targets_fill(void)
 static int others_apply(void)
 {
     int changed = 0;
+    slot_t *w = &s_big->put;
     for (int k = 1; k < IPP_PRINTERS; k++) {
         lock();
-        slot_t w = *slot_see(s_big->want, k);
-        int same = !memcmp(&w, slot_see(s_big->now, k), sizeof w) || !slot_make(s_big->now, k);
+        *w = *slot_see(s_big->want, k);
+        int same = !memcmp(w, slot_see(s_big->now, k), sizeof *w) || !slot_make(s_big->now, k);
         unlock();
         if (same) continue;
         esp_err_t err;
-        if (w.id) {
+        if (w->id) {
             char own[16];
-            snprintf(own, sizeof own, "ipp/p%u", w.id);
-            ipp_printer_cfg_t c = { .resource = own, .name = w.name, .uuid = w.uuid };
-            if (w.kind == PR_KIND_LASERWRITER) {
+            snprintf(own, sizeof own, "ipp/p%u", w->id);
+            ipp_printer_cfg_t c = { .resource = own, .name = w->name, .uuid = w->uuid };
+            if (w->kind == PR_KIND_LASERWRITER) {
                 // W-1082's LaserWriter keeps its path, so a Mac's queue for it still prints.
-                if (w.legacy) {
+                if (w->legacy) {
                     c.resource = IPP_RESOURCE_LASER;
                     c.legacy_resource = own;
                 }
-                lw_caps_fill(&s_big->caps, &w.lw);    // s_apply_mx held: the scratch is ours
+                lw_caps_fill(&s_big->caps, &w->lw);    // s_apply_mx held: the scratch is ours
                 c.caps = &s_big->caps.caps;
-                c.info = w.info;
-                c.icon = pr_icon(w.kind, w.model, &w.lw);
+                c.info = w->info;
+                c.icon = pr_icon(w->kind, w->model, &w->lw);
                 c.sink = s_cfg.at_sink;
-            } else if (w.kind == PR_KIND_AT_IMAGEWRITER) {
+            } else if (w->kind == PR_KIND_AT_IMAGEWRITER) {
                 // W-1090: an ImageWriter with the LocalTalk Option Card, as an ImageWriter II
                 // (an LQ's card says nothing that tells them apart), printing over AppleTalk.
                 // Its colour and ribbon follow the card's word (laser.c's push_states).
                 c.caps = printer_caps_imagewriter_model(PR_MODEL_IW2);
                 c.info = c.caps->make_model;
-                c.icon = pr_icon(w.kind, w.model, NULL);
+                c.icon = pr_icon(w->kind, w->model, NULL);
                 c.sink = s_cfg.at_sink;
             } else {
                 // W-1116: a port record, as slot 0's but at its own path.
-                c.caps = port_caps(w.kind, w.model);
+                c.caps = port_caps(w->kind, w->model);
                 c.info = c.caps->make_model;
-                c.icon = pr_icon(w.kind, w.model, NULL);
+                c.icon = pr_icon(w->kind, w->model, NULL);
                 c.sink = s_cfg.port_sink;
             }
-            c.sink.ctx = slot_ctx(k, w.id);
+            c.sink.ctx = slot_ctx(k, w->id);
             err = ipp_server_set_printer(k, &c);
         } else {
             err = ipp_server_set_printer(k, NULL);
         }
         if (err == ESP_OK) {
             lock();
-            *s_big->now[k] = w;
-            if (w.id && w.kind == PR_KIND_LASERWRITER) {    // W-1137: a Mac's Supply Levels
-                const pr_seen_t *seen = pr_seen_of(s_l, w.id);
+            *s_big->now[k] = *w;
+            if (w->id && w->kind == PR_KIND_LASERWRITER) {    // W-1137: a Mac's Supply Levels
+                const pr_seen_t *seen = pr_seen_of(s_l, w->id);
                 ipp_server_set_supply_for(k, IPP_SUPPLY_TONER);
                 ipp_server_set_pages_for(k, seen ? seen->pages : 0);
             }
