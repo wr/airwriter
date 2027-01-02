@@ -7,7 +7,7 @@
 #include "freertos/task.h"
 #include "esp_timer.h"
 
-#define BTN_STACK     2560
+#define BTN_STACK     3840      // a tap tells the port's state to ipp_server, which logs it
 #define BTN_PRIO      2
 
 _Static_assert(pdMS_TO_TICKS(BTN_POLL_MS) >= 1, "the button's poll is under one tick");

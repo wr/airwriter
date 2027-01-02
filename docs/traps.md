@@ -94,6 +94,12 @@ Traps already explained in a code comment are listed only when the comment is ea
   not free when a job starts: raising `PIPE_STACK` made jobs fail at once. Keep big state off
   it: `pipe_t` (ImageWriter encoder, ink screens, ~3.8 KB) is `big_calloc`'d; a LaserWriter job
   then leaves ~4.2 KB of 7 KB spare.
+- **A log line costs about 2 KB of its task's stack**, nearly all of it newlib's `vprintf`, which
+  GCC's count leaves out. With 32 printers an AirPrint job to a LaserWriter logged from 3.1 KB
+  down its worker's 5 KB stack: 5,112 of 5,120 bytes, and the next interrupt crashed the board
+  (2027-01-02). `tools/stackcheck` counts it for AirWriter's own lines, and follows the worker
+  into `main.c`, where a refused job ends on it, `printers_apply` included. Keep anything with an
+  entry per printer, and the request itself, off it: in the component's PSRAM block or `work_t`.
 - **`esp_websocket_client` holds its lock while it runs your event handler.** A handler that
   takes a lock your own task holds while calling `esp_websocket_client_send_text` deadlocks. The
   relay handler only queues and sets flags; sends happen outside the EtherTalk lock.

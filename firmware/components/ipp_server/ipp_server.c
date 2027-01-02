@@ -64,6 +64,14 @@ static const char *TAG = "ipp";
 #define BUSY_GRACE_MS        300
 #define FIRST_REQ_GRACE_MS  3000   // a fresh connection's request is still in flight
 
+// A copy of a printer's job, whether it is stopped and its job message,
+// consistent with each other.
+typedef struct {
+    ipp_job_rec_t job;
+    int           stopped;
+    char          msg[128];
+} job_snap_t;
+
 // Per-connection scratch, too big for a task stack and allocated once per
 // worker rather than once per request. In PSRAM (W-1102): four of them are
 // ~67 KB, which internal RAM, where Wi-Fi buffers, cannot spare.
@@ -72,6 +80,8 @@ typedef struct {
     uint8_t resp[RESP_MAX];
     uint8_t hdr[HDRBUF_MAX];
     uint8_t chunk[CHUNK];
+    ipp_req_t  req;     // the request, and the job it starts: a refused job ends on the worker,
+    job_snap_t snap;    // through main.c and the whole printer list, so its frames stay small
 } work_t;
 
 static int s_listen_fd = -1;
@@ -225,14 +235,6 @@ static void fill_job(const printer_t *p, ipp_job_t *j, const ipp_job_rec_t *src,
     j->time_at_creation = src->created_s;
 }
 
-// A copy of a printer's job, whether it is stopped and its job message,
-// consistent with each other.
-typedef struct {
-    ipp_job_rec_t job;
-    int           stopped;
-    char          msg[128];
-} job_snap_t;
-
 static void job_snapshot(const printer_t *p, job_snap_t *out)
 {
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
@@ -329,15 +331,16 @@ static int run_document(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
 {
     const ipp_doc_sink_t *sink = &p->sink;
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
-    ipp_job_rec_t kept = p->job;
+    ipp_job_rec_t *kept = &w->snap.job;
+    *kept = p->job;
     xSemaphoreGive(s_job_lock);
 
     int ok = 1;
     ipp_job_opts_t opts = r->opts;
     opts.job_id = job_id;
     opts.agent = r->opts.agent ? r->opts.agent : "";
-    opts.user = kept.user;
-    if (sink->begin && sink->begin(sink->ctx, r->document_format, kept.name, &opts) != ESP_OK)
+    opts.user = kept->user;
+    if (sink->begin && sink->begin(sink->ctx, r->document_format, kept->name, &opts) != ESP_OK)
         ok = 0;
 
     // A sink without claim waits in begin(), and a Cancel-Job in that time
@@ -402,15 +405,14 @@ static int run_document(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
     // and the rest is lost. The job may already be over -- a sink that could
     // not take it -- and its printer handed to the next job, in which case
     // the slot holds that one and the copy kept here is finished instead.
-    job_snap_t snap;
+    job_snap_t *snap = &w->snap;
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
-    if (p->job.id == job_id) kept = p->job;
-    else ipp_job_finish(&kept, 0);
-    snap.job = kept;
-    snap.stopped = p->stop_reason != NULL;
-    snprintf(snap.msg, sizeof snap.msg, "%s", p->job.id == job_id ? p->job_message : "");
+    if (p->job.id == job_id) *kept = p->job;
+    else ipp_job_finish(kept, 0);
+    snap->stopped = p->stop_reason != NULL;
+    snprintf(snap->msg, sizeof snap->msg, "%s", p->job.id == job_id ? p->job_message : "");
     xSemaphoreGive(s_job_lock);
-    return send_job(w, fd, r, p, &snap, keep_alive);
+    return send_job(w, fd, r, p, snap, keep_alive);
 }
 
 static int op_print_job(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
@@ -488,23 +490,23 @@ static int dispatch(work_t *w, int fd, const ipp_req_t *r, hbody_t *body,
         return op_print_job(w, fd, r, body, pre, pre_len, keep_alive, p);
 
     case IPP_OP_GET_JOB_ATTRIBUTES: {
-        job_snap_t snap;
-        job_snapshot(p, &snap);
-        if (!ipp_job_matches(&snap.job, r->job_id))
+        job_snap_t *snap = &w->snap;
+        job_snapshot(p, snap);
+        if (!ipp_job_matches(&snap->job, r->job_id))
             return send_status(w, fd, r, IPP_STATUS_ERR_NOT_FOUND, keep_alive);
-        return send_job(w, fd, r, p, &snap, keep_alive);
+        return send_job(w, fd, r, p, snap, keep_alive);
     }
 
     case IPP_OP_GET_JOBS: {
-        job_snap_t snap;
-        job_snapshot(p, &snap);
+        job_snap_t *snap = &w->snap;
+        job_snapshot(p, snap);
         ipp_resp_begin(&e, resp_version(r), IPP_STATUS_OK, r->request_id);
         ipp_write_op_attrs(&e);
         // An empty list is a complete answer, and the only honest one while no
         // job is in flight.
-        if (ipp_job_active(&snap.job)) {
+        if (ipp_job_active(&snap->job)) {
             ipp_job_t j;
-            fill_job(p, &j, &snap.job, snap.stopped, snap.msg);
+            fill_job(p, &j, &snap->job, snap->stopped, snap->msg);
             ipp_write_job_attrs(&e, &j);
         }
         ipp_end(&e);
@@ -572,10 +574,10 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
     // Read until the attribute section parses. It arrives split across chunks,
     // so a short read is the normal case and not an error.
     size_t have = 0;
-    ipp_req_t r;
+    ipp_req_t *r = &w->req;
     int rc;
     for (;;) {
-        rc = ipp_req_parse(&r, w->hdr, have);
+        rc = ipp_req_parse(r, w->hdr, have);
         if (rc != IPP_REQ_SHORT) break;
         if (have == HDRBUF_MAX) {
             ESP_LOGE(TAG, "attribute section over %d bytes", HDRBUF_MAX);
@@ -594,16 +596,16 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
         return hresp_send(fd, 400, "Bad Request", "text/plain", "malformed ipp\n", 14, 0);
 
 
-    r.opts.agent = hr->agent;
+    r->opts.agent = hr->agent;
     // Major version 1 and 2 share this encoding; anything else we cannot
     // speak, but the client still needs a well-formed answer.
-    if ((r.version >> 8) != 1 && (r.version >> 8) != 2) {
+    if ((r->version >> 8) != 1 && (r->version >> 8) != 2) {
         hbody_drain(&body);
-        return send_status(w, fd, &r, IPP_STATUS_ERR_BAD_REQUEST, hr->keep_alive);
+        return send_status(w, fd, r, IPP_STATUS_ERR_BAD_REQUEST, hr->keep_alive);
     }
 
     // W-1082: which printer, by the request's path.
-    const char *res[IPP_PRINTERS], *legacy[IPP_PRINTERS];
+    static const char *res[IPP_PRINTERS], *legacy[IPP_PRINTERS];    // under s_job_lock, off the stack
     xSemaphoreTake(s_job_lock, portMAX_DELAY);
     for (int i = 0; i < IPP_PRINTERS; i++) {
         const printer_t *p = s_p[i];
@@ -615,15 +617,15 @@ static int handle_post(work_t *w, int fd, const hreq_t *hr)
     // Which printer and what was asked: an iPhone that asks and never sends
     // a job says why only here (W-1044, W-1082 bench).
     char asked[160];
-    names_str(&r.requested, asked, sizeof asked);
-    ESP_LOGI(TAG, "op 0x%04x id %u v%u.%u to %s (%d) asks %s", r.op,
-             (unsigned)r.request_id, (unsigned)(r.version >> 8), (unsigned)(r.version & 0xFF),
+    names_str(&r->requested, asked, sizeof asked);
+    ESP_LOGI(TAG, "op 0x%04x id %u v%u.%u to %s (%d) asks %s", r->op,
+             (unsigned)r->request_id, (unsigned)(r->version >> 8), (unsigned)(r->version & 0xFF),
              hr->uri, idx, asked);
     if (idx < 0) {
         hbody_drain(&body);
-        return send_status(w, fd, &r, IPP_STATUS_ERR_NOT_FOUND, hr->keep_alive);
+        return send_status(w, fd, r, IPP_STATUS_ERR_NOT_FOUND, hr->keep_alive);
     }
-    return dispatch(w, fd, &r, &body, w->hdr + r.header_len, have - r.header_len,
+    return dispatch(w, fd, r, &body, w->hdr + r->header_len, have - r->header_len,
                     hr->keep_alive, s_p[idx]);
 }
 
